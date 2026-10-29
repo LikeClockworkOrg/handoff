@@ -6,9 +6,9 @@
 |---|---|---|
 | `handoff-store` | rusqlite | Schema, migrations, models, queries. Owns no files, only paths. |
 | `handoff-capture` | store (types), xcap, rdev, active-win-pos-rs, image_hasher | Active window poll, global input hub, screenshots, dedupe, exclusion gate, the `Session` worker. |
-| `handoff-analyze` | store, ocrs, reqwest | Duration statistics, idle gaps, step segmentation, OCR (ocrs), Ollama client and prompts. |
-| `handoff-export` | store, analyze, imageproc | Markdown guide, JSON playbook and click-annotated screenshots. HTML export later. |
-| `handoff` (src-tauri) | all of the above, tauri | Commands, tray, app state, the `StoreSink` that wires capture into the store and emits status to the UI. |
+| `handoff-analyze` | store, ocrs, reqwest, regex | Duration statistics, idle gaps, step segmentation, OCR (ocrs), redaction, Ollama client and prompts. |
+| `handoff-export` | store, analyze, imageproc | `guide.md`, `guide.html`, `playbook.json` and click-annotated screenshots; pixelation for the hide tool. |
+| `handoff` (src-tauri) | all of the above, tauri | Commands, tray, global stop shortcut, app state, the `StoreSink` that wires capture into the store and emits status to the UI. |
 
 The library crates never touch the UI, so a CLI can drive them later.
 
@@ -16,10 +16,11 @@ The library crates never touch the UI, so a CLI can drive them later.
 
 ```
 task      id, name (unique, case-insensitive), created_at, notes
-run       id, task_id, started_at, ended_at, paused_ms, status (recording | review | final), notes
+run       id, task_id, started_at, ended_at, paused_ms, status (recording | review | final), notes,
+          summary, prerequisites (JSON array)        <- written by analysis
 pause     id, run_id, started_at, ended_at, reason ("user" | "exclusion:<label>")
 frame     id, run_id, ts, path, phash, app, window_title, w, h, trigger (click | window | heartbeat),
-          ocr_text, redacted, deleted
+          ocr_text, redacted, deleted, mon_x, mon_y, mon_w, mon_h   <- monitor rect for click mapping
 event     id, run_id, ts, kind (click | shortcut | keycount | typed | window_change | idle),
           x, y, button, keys, app, window_title, payload (JSON)
 exclusion id, scope ("global" | "task:<id>"), kind (app | title_regex), pattern, mode (pause | blur)
@@ -88,9 +89,18 @@ global coordinates onto the image through the monitor rectangle stored with the 
 
 ## UI
 
-Svelte 5 with runes, no router: three tabs today (Record, Library, Settings), Review and Export
-to follow. The backend pushes `capture-status` events; the Record screen keeps its own clock
-between events so the timer is smooth.
+Svelte 5 with runes, no router: Record, Library and Settings tabs plus a Review screen (with the
+Guide panel for analysis, step editing and export) reached from Record or Library. The backend
+pushes `capture-status`, `analyze-progress` and `recording-finished` events; the Record screen
+keeps its own clock between events so the timer is smooth.
+
+## Redaction
+
+`analyze::redact` runs over typed text and OCR text at export time: card numbers, 13-digit ID
+numbers, emails, phone numbers and the value after labels such as password, PIN, OTP or API key
+are replaced with `[redacted]`. A typed burst is masked entirely when the screen just before it
+showed a password-style label. The hide tool in Review pixelates a region of the stored frame
+and clears its OCR text, so the original never reaches an export.
 
 ## Platform notes
 

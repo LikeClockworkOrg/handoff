@@ -18,11 +18,16 @@ front, and you can remove anything from a recording before it is exported.
    time is not counted. After recording, the Review screen can also purge everything from an app.
 3. **Repeat.** Record the same task name again on another day. The Library then shows
    "usually takes 14 min (9 to 22), 5 runs".
-4. **Export.** A Markdown guide with annotated screenshots and a JSON playbook, written to a folder
-   you choose, ready to hand to a colleague or an agent.
+4. **Review.** Check what was captured: remove every screenshot from an app, delete or hide part
+   of a screenshot, mark a long gap as a break so it does not count, then press Finish.
+5. **Write the guide.** Handoff splits the recording into steps and, with a local model through
+   [Ollama](https://ollama.com), writes a sentence for each. Without Ollama the steps get plain
+   names. Every title and description can be edited.
+6. **Export.** A folder with `guide.md`, `guide.html`, screenshots with the clicks marked in red,
+   and `playbook.json` for an AI agent, written wherever you choose.
 
-Step descriptions are written by a local model through [Ollama](https://ollama.com); without it,
-the export still works with plain descriptions.
+Read [docs/user-guide.md](docs/user-guide.md) for the walkthrough, and
+[docs/export-format.md](docs/export-format.md) for what the recipient gets.
 
 ## Status
 
@@ -83,13 +88,24 @@ Wayland screenshots depend on the compositor's portal and global input hooks are
 
 ```
 crates/capture   screenshots (xcap), active window, global input hook (rdev), exclusion gate
-crates/store     SQLite schema and queries (rusqlite)
-crates/analyze   duration statistics; segmentation and model prompts (M2)
-crates/export    Markdown, JSON and HTML writers (M2)
-src-tauri        Tauri app: commands, tray, state
-src              Svelte UI: Record, Library, Settings (Review and Export follow)
-docs             architecture, permissions, prior art
+crates/store     SQLite schema, migrations and queries (rusqlite)
+crates/analyze   durations, idle gaps, step segmentation, OCR (ocrs), redaction, Ollama prompts
+crates/export    guide.md, guide.html, playbook.json, click-annotated screenshots
+src-tauri        Tauri app: commands, tray, stop shortcut, state
+src              Svelte UI: Record, Library, Review (with the Guide panel), Settings
+docs             user guide, export format, architecture, macOS permissions, prior art, playbook schema
 ```
+
+## Documentation
+
+| Document | For whom |
+|---|---|
+| [docs/user-guide.md](docs/user-guide.md) | The person recording: first run, recording, review, guide, export |
+| [docs/export-format.md](docs/export-format.md) | Whoever receives the handover folder, human or agent |
+| [docs/permissions-macos.md](docs/permissions-macos.md) | macOS grants and how to verify them |
+| [docs/architecture.md](docs/architecture.md) | Developers: crates, data model, capture and analysis pipelines |
+| [docs/playbook-schema.json](docs/playbook-schema.json) | JSON Schema of `playbook.json` |
+| [docs/prior-art.md](docs/prior-art.md) | Tools considered before building this one |
 
 Data lives in the platform app-data folder (`~/Library/Application Support/org.likeclockwork.handoff`
 on macOS): `handoff.db` plus `runs/<id>/NNNN.webp` for the screenshots.
