@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, humanize, when, errorText, type TaskSummary, type Run } from "../lib/api";
+  import { openReview } from "../lib/nav.svelte";
 
   let tasks = $state<TaskSummary[]>([]);
   let open = $state<number | null>(null);
@@ -81,6 +82,9 @@
                 </div>
               </div>
               <div>
+                {#if r.ended_at}
+                  <button class="small" onclick={() => openReview(r.id)}>Review</button>
+                {/if}
                 {#if r.status === "review"}
                   <button class="small" onclick={() => finalize(r.id)}>Keep</button>
                 {/if}

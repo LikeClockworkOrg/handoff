@@ -1,0 +1,129 @@
+use super::err;
+use crate::state::AppState;
+use handoff_analyze::{idle_gaps, Gap};
+use handoff_store::{AppUsage, Frame, Pause, Run, Store, Task};
+use serde::Serialize;
+use tauri::State;
+
+/// Gaps shorter than this are reading time, not a break.
+const IDLE_THRESHOLD_MS: i64 = 5 * 60 * 1000;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FrameView {
+    #[serde(flatten)]
+    pub frame: Frame,
+    /// Absolute path, for the asset protocol in the UI.
+    pub abs_path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RunDetail {
+    pub run: Run,
+    pub task: Task,
+    pub frames: Vec<FrameView>,
+    pub apps: Vec<AppUsage>,
+    pub pauses: Vec<Pause>,
+    pub idle_gaps: Vec<Gap>,
+    pub events: usize,
+    pub active_ms: i64,
+}
+
+fn detail(store: &Store, run_id: i64) -> Result<RunDetail, String> {
+    let run = store.run(run_id).map_err(err)?;
+    let task = store.task(run.task_id).map_err(err)?;
+    let dir = store.run_dir(run_id);
+    let frames: Vec<FrameView> = store
+        .frames(run_id)
+        .map_err(err)?
+        .into_iter()
+        .map(|f| FrameView {
+            abs_path: dir.join(&f.path).display().to_string(),
+            frame: f,
+        })
+        .collect();
+    let events = store.events(run_id).map_err(err)?;
+    let pauses = store.pauses(run_id).map_err(err)?;
+    let covered: Vec<(i64, i64)> = pauses
+        .iter()
+        .filter_map(|p| p.ended_at.map(|e| (p.started_at, e)))
+        .collect();
+    let idle = match run.ended_at {
+        Some(end) => {
+            let mut ts: Vec<i64> = frames.iter().map(|f| f.frame.ts).collect();
+            ts.extend(events.iter().map(|e| e.ts));
+            idle_gaps(ts, run.started_at, end, IDLE_THRESHOLD_MS, &covered)
+        }
+        None => Vec::new(),
+    };
+    Ok(RunDetail {
+        apps: store.apps_in_run(run_id).map_err(err)?,
+        active_ms: run.active_ms().unwrap_or(0),
+        run,
+        task,
+        frames,
+        pauses,
+        idle_gaps: idle,
+        events: events.len(),
+    })
+}
+
+#[tauri::command]
+pub fn run_detail(state: State<AppState>, run_id: i64) -> Result<RunDetail, String> {
+    detail(&state.store.lock().unwrap(), run_id)
+}
+
+/// Remove every screenshot and event of one app from a recording, files included.
+#[tauri::command]
+pub fn purge_app(state: State<AppState>, run_id: i64, app: String) -> Result<RunDetail, String> {
+    let mut store = state.store.lock().unwrap();
+    let dir = store.run_dir(run_id);
+    let paths = store.purge_app(run_id, &app).map_err(err)?;
+    for p in paths {
+        let _ = std::fs::remove_file(dir.join(p));
+    }
+    tracing::info!(run = run_id, app = %app, "purged app from run");
+    detail(&store, run_id)
+}
+
+#[tauri::command]
+pub fn delete_frame(
+    state: State<AppState>,
+    run_id: i64,
+    frame_id: i64,
+) -> Result<RunDetail, String> {
+    let store = state.store.lock().unwrap();
+    let frame = store.frame(frame_id).map_err(err)?;
+    if frame.run_id != run_id {
+        return Err("That screenshot belongs to another recording.".into());
+    }
+    if let Some(path) = store.delete_frame(frame_id).map_err(err)? {
+        let _ = std::fs::remove_file(store.run_dir(run_id).join(path));
+    }
+    detail(&store, run_id)
+}
+
+/// Turn an idle gap into a pause so it stops counting toward the duration.
+#[tauri::command]
+pub fn mark_pause(
+    state: State<AppState>,
+    run_id: i64,
+    start: i64,
+    end: i64,
+) -> Result<RunDetail, String> {
+    let mut store = state.store.lock().unwrap();
+    store
+        .add_closed_pause(run_id, start, end, "idle")
+        .map_err(err)?;
+    detail(&store, run_id)
+}
+
+#[tauri::command]
+pub fn remove_pause(
+    state: State<AppState>,
+    run_id: i64,
+    pause_id: i64,
+) -> Result<RunDetail, String> {
+    let mut store = state.store.lock().unwrap();
+    store.remove_pause(run_id, pause_id).map_err(err)?;
+    detail(&store, run_id)
+}

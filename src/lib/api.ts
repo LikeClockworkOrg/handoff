@@ -75,6 +75,50 @@ export interface Exclusion {
   mode: "pause" | "blur";
 }
 
+export interface Frame {
+  id: number;
+  run_id: number;
+  ts: number;
+  path: string;
+  phash: string;
+  app: string;
+  window_title: string;
+  w: number;
+  h: number;
+  trigger: "click" | "window" | "heartbeat";
+  ocr_text: string | null;
+  redacted: boolean;
+  deleted: boolean;
+}
+
+export interface FrameView extends Frame {
+  abs_path: string;
+}
+
+export interface Pause {
+  id: number;
+  run_id: number;
+  started_at: number;
+  ended_at: number | null;
+  reason: string;
+}
+
+export interface Gap {
+  start: number;
+  end: number;
+}
+
+export interface RunDetail {
+  run: Run;
+  task: Task;
+  frames: FrameView[];
+  apps: { app: string; frames: number }[];
+  pauses: Pause[];
+  idle_gaps: Gap[];
+  events: number;
+  active_ms: number;
+}
+
 export interface Settings {
   capture_typed_text: boolean;
   data_dir: string;
@@ -92,6 +136,14 @@ export const api = {
   listRuns: (taskId: number) => invoke<Run[]>("list_runs", { taskId }),
   finalizeRun: (runId: number) => invoke<void>("finalize_run", { runId }),
   deleteRun: (runId: number) => invoke<void>("delete_run", { runId }),
+  runDetail: (runId: number) => invoke<RunDetail>("run_detail", { runId }),
+  purgeApp: (runId: number, app: string) => invoke<RunDetail>("purge_app", { runId, app }),
+  deleteFrame: (runId: number, frameId: number) =>
+    invoke<RunDetail>("delete_frame", { runId, frameId }),
+  markPause: (runId: number, start: number, end: number) =>
+    invoke<RunDetail>("mark_pause", { runId, start, end }),
+  removePause: (runId: number, pauseId: number) =>
+    invoke<RunDetail>("remove_pause", { runId, pauseId }),
   listExclusions: () => invoke<Exclusion[]>("list_exclusions"),
   addExclusion: (kind: Exclusion["kind"], pattern: string) =>
     invoke<Exclusion>("add_exclusion", { kind, pattern }),

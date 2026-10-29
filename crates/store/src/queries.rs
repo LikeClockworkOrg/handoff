@@ -264,6 +264,44 @@ impl Store {
         Ok(())
     }
 
+    /// Add an already-closed pause (for example an idle gap the user marked) and recompute the
+    /// run's `paused_ms`. Only meaningful for ended runs.
+    pub fn add_closed_pause(&mut self, run_id: i64, start: i64, end: i64, reason: &str) -> Result<Run> {
+        if end <= start {
+            return self.run(run_id);
+        }
+        self.conn.execute(
+            "INSERT INTO pause (run_id, started_at, ended_at, reason) VALUES (?1, ?2, ?3, ?4)",
+            params![run_id, start, end, reason],
+        )?;
+        self.recompute_paused(run_id)
+    }
+
+    pub fn remove_pause(&mut self, run_id: i64, pause_id: i64) -> Result<Run> {
+        self.conn.execute(
+            "DELETE FROM pause WHERE id = ?1 AND run_id = ?2",
+            params![pause_id, run_id],
+        )?;
+        self.recompute_paused(run_id)
+    }
+
+    /// Recompute `paused_ms` from the merged pause intervals of an ended run.
+    pub fn recompute_paused(&mut self, run_id: i64) -> Result<Run> {
+        let mut intervals: Vec<(i64, i64)> = {
+            let mut st = self.conn.prepare(
+                "SELECT started_at, ended_at FROM pause WHERE run_id = ?1 AND ended_at IS NOT NULL",
+            )?;
+            let rows = st.query_map([run_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let paused = merged_interval_ms(&mut intervals);
+        self.conn.execute(
+            "UPDATE run SET paused_ms = ?2 WHERE id = ?1 AND ended_at IS NOT NULL",
+            params![run_id, paused],
+        )?;
+        self.run(run_id)
+    }
+
     pub fn pauses(&self, run_id: i64) -> Result<Vec<Pause>> {
         let mut st = self.conn.prepare(
             "SELECT id, run_id, started_at, ended_at, reason FROM pause WHERE run_id = ?1 ORDER BY started_at",
@@ -308,6 +346,17 @@ impl Store {
         ))?;
         let rows = st.query_map([run_id], frame_from_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn frame(&self, frame_id: i64) -> Result<Frame> {
+        self.conn
+            .query_row(
+                &format!("SELECT {FRAME_COLS} FROM frame WHERE id = ?1"),
+                [frame_id],
+                frame_from_row,
+            )
+            .optional()?
+            .ok_or_else(|| StoreError::NotFound(format!("frame {frame_id}")))
     }
 
     pub fn frame_count(&self, run_id: i64) -> Result<i64> {
@@ -581,6 +630,25 @@ mod tests {
         assert!(s.final_durations(t.id).unwrap().is_empty());
         s.set_run_status(run.id, RunStatus::Final).unwrap();
         assert_eq!(s.final_durations(t.id).unwrap(), vec![3_000]);
+    }
+
+    #[test]
+    fn marked_idle_gap_recomputes_paused_ms() {
+        let (_d, mut s) = store();
+        let t = s.get_or_create_task("x", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        let run = s.end_run(run.id, 60_000).unwrap();
+        assert_eq!(run.paused_ms, 0);
+        let run = s.add_closed_pause(run.id, 10_000, 20_000, "idle").unwrap();
+        assert_eq!(run.paused_ms, 10_000);
+        let run = s.add_closed_pause(run.id, 15_000, 30_000, "idle").unwrap();
+        assert_eq!(run.paused_ms, 20_000, "overlap counted once");
+        let run = s.add_closed_pause(run.id, 50_000, 40_000, "idle").unwrap();
+        assert_eq!(run.paused_ms, 20_000, "inverted range ignored");
+        let p = s.pauses(run.id).unwrap();
+        let run = s.remove_pause(run.id, p[0].id).unwrap();
+        assert_eq!(run.paused_ms, 15_000);
+        assert!(s.frame(999).is_err());
     }
 
     #[test]

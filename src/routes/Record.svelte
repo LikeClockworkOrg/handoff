@@ -11,6 +11,7 @@
     type RunSummary,
     type TaskSummary,
   } from "../lib/api";
+  import { openReview } from "../lib/nav.svelte";
 
   let taskName = $state("");
   let tasks = $state<TaskSummary[]>([]);
@@ -107,6 +108,13 @@
     }
   }
 
+  function review() {
+    if (!finished) return;
+    const id = finished.run_id;
+    finished = null;
+    openReview(id);
+  }
+
   async function discard() {
     if (!finished) return;
     try {
@@ -163,10 +171,14 @@
         ? `, ${humanize(finished.paused_ms)} paused`
         : ""}
     </p>
-    <p>Keep this run so it counts toward how long the task usually takes, or discard it.</p>
+    <p>
+      Review what was captured and remove anything private, or keep it as it is so it counts
+      toward how long the task usually takes.
+    </p>
   </div>
   <div class="row">
     <button class="secondary danger" onclick={discard}>Discard</button>
+    <button class="secondary" onclick={review}>Review</button>
     <button class="big" onclick={keep}>Keep</button>
   </div>
 {:else}

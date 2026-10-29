@@ -39,6 +39,24 @@ for the tools that were considered first.
 | M3 | macOS permissions checklist, signed DMG, typed-text redaction, blur tool |
 | M4 | Windows and Linux installers |
 
+## Installing
+
+Prebuilt installers are attached to each
+[release](https://github.com/james-likeclockwork/handoff/releases). To build the macOS installer
+yourself, on the Mac:
+
+```sh
+git clone https://github.com/james-likeclockwork/handoff.git
+cd handoff
+npm install
+npm run tauri build
+open target/release/bundle/dmg/
+```
+
+The DMG is unsigned for now, so right-click Handoff and choose Open the first time, or run
+`xattr -cr /Applications/Handoff.app`. A macOS DMG can only be built on macOS; Linux and
+Windows installers are built the same way on their own platform.
+
 ## Building
 
 Requirements: Rust 1.90 or newer, Node 22, and the
