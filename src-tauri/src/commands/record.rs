@@ -1,0 +1,145 @@
+use super::err;
+use crate::state::{AppState, CurrentRun, StoreSink};
+use handoff_capture::{now_ms, ExclusionSet, Session, SessionConfig, StatusEvent};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RecordingInfo {
+    pub run_id: i64,
+    pub task_id: i64,
+    pub task_name: String,
+    pub status: StatusEvent,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RunSummary {
+    pub run_id: i64,
+    pub task_id: i64,
+    pub task_name: String,
+    pub active_ms: i64,
+    pub paused_ms: i64,
+    pub frames: i64,
+    pub events: u64,
+}
+
+#[tauri::command]
+pub fn start_recording(
+    app: AppHandle,
+    state: State<AppState>,
+    task_name: String,
+) -> Result<RecordingInfo, String> {
+    let task_name = task_name.trim().to_string();
+    if task_name.is_empty() {
+        return Err("Give the task a name first.".into());
+    }
+    if state.session.lock().unwrap().is_some() {
+        return Err("A recording is already running.".into());
+    }
+
+    let now = now_ms();
+    let (task, run, cfg) = {
+        let store = state.store.lock().unwrap();
+        let task = store.get_or_create_task(&task_name, now).map_err(err)?;
+        let run = store.start_run(task.id, now).map_err(err)?;
+        let rules = store.list_exclusions().map_err(err)?;
+        let mut cfg = SessionConfig::new(
+            run.id,
+            store.run_dir(run.id),
+            ExclusionSet::from_store(&rules, Some(task.id)),
+        );
+        cfg.capture_typed_text = store
+            .setting("capture_typed_text")
+            .map_err(err)?
+            .as_deref()
+            == Some("true");
+        (task, run, cfg)
+    };
+
+    let sink = StoreSink {
+        store: state.store.clone(),
+        app: app.clone(),
+    };
+    let session = Session::start(cfg, sink).map_err(err)?;
+    let status = session.status();
+    *state.session.lock().unwrap() = Some(session);
+    *state.current.lock().unwrap() = Some(CurrentRun {
+        run_id: run.id,
+        task_id: task.id,
+        task_name: task.name.clone(),
+    });
+    tracing::info!(run = run.id, task = %task.name, "recording started");
+    Ok(RecordingInfo {
+        run_id: run.id,
+        task_id: task.id,
+        task_name: task.name,
+        status,
+    })
+}
+
+#[tauri::command]
+pub fn pause_recording(state: State<AppState>) -> Result<(), String> {
+    match state.session.lock().unwrap().as_ref() {
+        Some(s) => {
+            s.pause();
+            Ok(())
+        }
+        None => Err("Nothing is recording.".into()),
+    }
+}
+
+#[tauri::command]
+pub fn resume_recording(state: State<AppState>) -> Result<(), String> {
+    match state.session.lock().unwrap().as_ref() {
+        Some(s) => {
+            s.resume();
+            Ok(())
+        }
+        None => Err("Nothing is recording.".into()),
+    }
+}
+
+#[tauri::command]
+pub fn stop_recording(app: AppHandle) -> Result<RunSummary, String> {
+    stop_current(&app)?.ok_or_else(|| "Nothing is recording.".to_string())
+}
+
+#[tauri::command]
+pub fn recording_status(state: State<AppState>) -> Option<RecordingInfo> {
+    let session = state.session.lock().unwrap();
+    let current = state.current.lock().unwrap();
+    match (session.as_ref(), current.as_ref()) {
+        (Some(s), Some(c)) => Some(RecordingInfo {
+            run_id: c.run_id,
+            task_id: c.task_id,
+            task_name: c.task_name.clone(),
+            status: s.status(),
+        }),
+        _ => None,
+    }
+}
+
+/// Stop the active session (if any), close the run in the store and return its summary.
+/// Shared by the Stop button and the tray's Quit.
+pub fn stop_current(app: &AppHandle) -> Result<Option<RunSummary>, String> {
+    let state = app.state::<AppState>();
+    let session = state.session.lock().unwrap().take();
+    let current = state.current.lock().unwrap().take();
+    let (Some(session), Some(current)) = (session, current) else {
+        return Ok(None);
+    };
+    let status = session.stop();
+    let mut store = state.store.lock().unwrap();
+    let run = store.end_run(current.run_id, now_ms()).map_err(err)?;
+    let frames = store.frame_count(run.id).map_err(err)?;
+    tracing::info!(run = run.id, frames, "recording stopped");
+    Ok(Some(RunSummary {
+        run_id: run.id,
+        task_id: current.task_id,
+        task_name: current.task_name,
+        active_ms: run.active_ms().unwrap_or(0),
+        paused_ms: run.paused_ms,
+        frames,
+        events: status.events,
+    }))
+}

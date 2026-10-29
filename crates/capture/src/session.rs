@@ -1,0 +1,737 @@
+//! One recording session: merges input, window and heartbeat signals, applies the exclusion
+//! gate, takes screenshots and hands everything to a [`CaptureSink`].
+
+use crate::dedupe::{hash_string, Deduper};
+use crate::exclusions::ExclusionSet;
+use crate::input::{self, InputEvent};
+use crate::screen;
+use crate::window::{active_window, ActiveWindow};
+use crossbeam_channel::{bounded, select, tick, unbounded, Receiver, Sender};
+use handoff_store::{FrameTrigger, NewEvent, NewFrame};
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+/// Where frames, events and pauses go. Implemented by the app over the store.
+pub trait CaptureSink: Send + 'static {
+    fn frame(&self, frame: NewFrame) -> anyhow::Result<i64>;
+    fn event(&self, event: NewEvent) -> anyhow::Result<i64>;
+    fn pause_started(&self, run_id: i64, ts: i64, reason: &str) -> anyhow::Result<i64>;
+    fn pause_ended(&self, pause_id: i64, ts: i64) -> anyhow::Result<()>;
+    /// Status changes for the UI. Default does nothing.
+    fn status(&self, _status: &StatusEvent) {}
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureState {
+    Recording,
+    PausedByUser,
+    PausedByExclusion,
+    Stopped,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StatusEvent {
+    pub run_id: i64,
+    pub state: CaptureState,
+    pub app: String,
+    pub title: String,
+    pub frames: u64,
+    pub events: u64,
+    /// Label of the exclusion rule currently pausing capture.
+    pub excluded_by: Option<String>,
+    pub elapsed_active_ms: i64,
+    pub started_at: i64,
+    /// Set when the platform cannot report the active window (titles and apps stay empty).
+    pub window_tracking: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct SessionConfig {
+    pub run_id: i64,
+    pub run_dir: PathBuf,
+    pub exclusions: ExclusionSet,
+    pub heartbeat: Duration,
+    pub click_delay: Duration,
+    pub click_debounce: Duration,
+    pub window_poll: Duration,
+    pub dedupe_threshold: u32,
+    pub capture_typed_text: bool,
+}
+
+impl SessionConfig {
+    pub fn new(run_id: i64, run_dir: PathBuf, exclusions: ExclusionSet) -> Self {
+        SessionConfig {
+            run_id,
+            run_dir,
+            exclusions,
+            heartbeat: Duration::from_secs(2),
+            click_delay: Duration::from_millis(120),
+            click_debounce: Duration::from_millis(150),
+            window_poll: Duration::from_millis(250),
+            dedupe_threshold: 10,
+            capture_typed_text: false,
+        }
+    }
+}
+
+enum Control {
+    Pause,
+    Resume,
+    Stop,
+}
+
+pub struct Session {
+    ctrl: Sender<Control>,
+    join: Option<JoinHandle<()>>,
+    shared: Arc<Mutex<StatusEvent>>,
+}
+
+impl Session {
+    pub fn start(config: SessionConfig, sink: impl CaptureSink) -> anyhow::Result<Session> {
+        std::fs::create_dir_all(&config.run_dir)?;
+        let (ctrl_tx, ctrl_rx) = unbounded();
+        let shared = Arc::new(Mutex::new(StatusEvent {
+            run_id: config.run_id,
+            state: CaptureState::Recording,
+            app: String::new(),
+            title: String::new(),
+            frames: 0,
+            events: 0,
+            excluded_by: None,
+            elapsed_active_ms: 0,
+            started_at: crate::now_ms(),
+            window_tracking: true,
+        }));
+        let worker_shared = shared.clone();
+        let join = std::thread::Builder::new()
+            .name("handoff-session".into())
+            .spawn(move || {
+                let mut w = Worker::new(config, Box::new(sink), worker_shared);
+                w.run(ctrl_rx);
+            })?;
+        Ok(Session {
+            ctrl: ctrl_tx,
+            join: Some(join),
+            shared,
+        })
+    }
+
+    pub fn pause(&self) {
+        let _ = self.ctrl.send(Control::Pause);
+    }
+
+    pub fn resume(&self) {
+        let _ = self.ctrl.send(Control::Resume);
+    }
+
+    /// Stop capturing, close open pauses and wait for the worker to finish writing.
+    pub fn stop(mut self) -> StatusEvent {
+        let _ = self.ctrl.send(Control::Stop);
+        if let Some(j) = self.join.take() {
+            let _ = j.join();
+        }
+        self.shared.lock().unwrap().clone()
+    }
+
+    pub fn status(&self) -> StatusEvent {
+        self.shared.lock().unwrap().clone()
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.ctrl.send(Control::Stop);
+        if let Some(j) = self.join.take() {
+            let _ = j.join();
+        }
+    }
+}
+
+struct Worker {
+    cfg: SessionConfig,
+    sink: Box<dyn CaptureSink>,
+    shared: Arc<Mutex<StatusEvent>>,
+    deduper: Deduper,
+    window: ActiveWindow,
+    window_tracking: bool,
+    user_paused: bool,
+    user_pause_id: Option<i64>,
+    exclusion_pause: Option<(i64, String)>,
+    /// Start of the current effective pause (user or exclusion), for elapsed-time tracking.
+    pause_started: Option<i64>,
+    paused_total_ms: i64,
+    frame_seq: u32,
+    last_click_grab: Option<Instant>,
+    key_count: u32,
+    key_count_started: Option<i64>,
+    typed: String,
+}
+
+impl Worker {
+    fn new(cfg: SessionConfig, sink: Box<dyn CaptureSink>, shared: Arc<Mutex<StatusEvent>>) -> Self {
+        let deduper = Deduper::new(cfg.dedupe_threshold);
+        Worker {
+            cfg,
+            sink,
+            shared,
+            deduper,
+            window: ActiveWindow::default(),
+            window_tracking: true,
+            user_paused: false,
+            user_pause_id: None,
+            exclusion_pause: None,
+            pause_started: None,
+            paused_total_ms: 0,
+            frame_seq: 0,
+            last_click_grab: None,
+            key_count: 0,
+            key_count_started: None,
+            typed: String::new(),
+        }
+    }
+
+    fn run(&mut self, ctrl: Receiver<Control>) {
+        let input_rx = input::subscribe();
+        let (win_tx, win_rx) = bounded::<Option<ActiveWindow>>(4);
+        let poll = self.cfg.window_poll;
+        let (stop_tx, stop_rx) = bounded::<()>(1);
+        let poller = std::thread::Builder::new()
+            .name("handoff-window".into())
+            .spawn(move || {
+                let mut last: Option<ActiveWindow> = None;
+                loop {
+                    if stop_rx.recv_timeout(poll).is_ok() {
+                        break;
+                    }
+                    let now = active_window();
+                    let changed = match (&now, &last) {
+                        (Some(a), Some(b)) => !a.same_window(b),
+                        (None, None) => false,
+                        _ => true,
+                    };
+                    if changed && win_tx.send(now.clone()).is_err() {
+                        break;
+                    }
+                    last = now;
+                }
+            })
+            .expect("spawn window poller");
+
+        let heartbeat = tick(self.cfg.heartbeat);
+        let flush = tick(Duration::from_secs(1));
+
+        // Initial window and first frame.
+        self.on_window(active_window());
+
+        loop {
+            select! {
+                recv(ctrl) -> c => match c {
+                    Ok(Control::Pause) => self.set_user_paused(true),
+                    Ok(Control::Resume) => self.set_user_paused(false),
+                    Ok(Control::Stop) | Err(_) => break,
+                },
+                recv(input_rx) -> ev => match ev {
+                    Ok(ev) => self.on_input(ev),
+                    Err(_) => {}
+                },
+                recv(win_rx) -> w => if let Ok(w) = w { self.on_window(w) },
+                recv(heartbeat) -> _ => self.on_heartbeat(),
+                recv(flush) -> _ => self.flush_keys(false),
+            }
+        }
+
+        let _ = stop_tx.send(());
+        let _ = poller.join();
+        self.finish();
+    }
+
+    // ---- state ----
+
+    fn recording(&self) -> bool {
+        !self.user_paused && self.exclusion_pause.is_none()
+    }
+
+    fn state(&self) -> CaptureState {
+        if self.exclusion_pause.is_some() {
+            CaptureState::PausedByExclusion
+        } else if self.user_paused {
+            CaptureState::PausedByUser
+        } else {
+            CaptureState::Recording
+        }
+    }
+
+    fn elapsed_active(&self, now: i64) -> i64 {
+        let started = self.shared.lock().unwrap().started_at;
+        let current_pause = self.pause_started.map(|p| now - p).unwrap_or(0);
+        (now - started - self.paused_total_ms - current_pause).max(0)
+    }
+
+    fn update_pause_clock(&mut self, now: i64) {
+        let paused = !self.recording();
+        match (paused, self.pause_started) {
+            (true, None) => self.pause_started = Some(now),
+            (false, Some(p)) => {
+                self.paused_total_ms += now - p;
+                self.pause_started = None;
+            }
+            _ => {}
+        }
+    }
+
+    fn publish_status(&mut self, final_state: Option<CaptureState>) {
+        let now = crate::now_ms();
+        let elapsed = self.elapsed_active(now);
+        let snapshot = {
+            let mut s = self.shared.lock().unwrap();
+            s.state = final_state.unwrap_or_else(|| self.state());
+            s.app = self.window.app.clone();
+            s.title = self.window.title.clone();
+            s.excluded_by = self.exclusion_pause.as_ref().map(|(_, l)| l.clone());
+            s.elapsed_active_ms = elapsed;
+            s.window_tracking = self.window_tracking;
+            s.clone()
+        };
+        self.sink.status(&snapshot);
+    }
+
+    fn set_user_paused(&mut self, paused: bool) {
+        if self.user_paused == paused {
+            return;
+        }
+        let now = crate::now_ms();
+        self.flush_keys(true);
+        self.user_paused = paused;
+        if paused {
+            self.user_pause_id = self
+                .sink
+                .pause_started(self.cfg.run_id, now, "user")
+                .map_err(|e| tracing::warn!(error = %e, "pause_started"))
+                .ok();
+        } else if let Some(id) = self.user_pause_id.take() {
+            if let Err(e) = self.sink.pause_ended(id, now) {
+                tracing::warn!(error = %e, "pause_ended");
+            }
+        }
+        self.update_pause_clock(now);
+        if !paused {
+            // Resume with a fresh frame so the guide shows where the user picked up.
+            self.deduper.reset();
+            self.grab(FrameTrigger::Window, now);
+        }
+        self.publish_status(None);
+    }
+
+    // ---- signals ----
+
+    fn on_window(&mut self, w: Option<ActiveWindow>) {
+        let now = crate::now_ms();
+        self.flush_keys(true);
+        self.window_tracking = w.is_some();
+        self.window = w.unwrap_or_default();
+
+        let hit = self
+            .cfg
+            .exclusions
+            .matches(&self.window.app, &self.window.title)
+            .map(|r| r.label());
+        match (hit, self.exclusion_pause.take()) {
+            (Some(label), None) => {
+                let reason = format!("exclusion:{label}");
+                let id = self
+                    .sink
+                    .pause_started(self.cfg.run_id, now, &reason)
+                    .map_err(|e| tracing::warn!(error = %e, "pause_started"))
+                    .unwrap_or(-1);
+                self.exclusion_pause = Some((id, label));
+            }
+            (Some(label), Some((id, old))) if old != label => {
+                let _ = self.sink.pause_ended(id, now);
+                let reason = format!("exclusion:{label}");
+                let id = self
+                    .sink
+                    .pause_started(self.cfg.run_id, now, &reason)
+                    .unwrap_or(-1);
+                self.exclusion_pause = Some((id, label));
+            }
+            (Some(_), Some(same)) => self.exclusion_pause = Some(same),
+            (None, Some((id, _))) => {
+                if let Err(e) = self.sink.pause_ended(id, now) {
+                    tracing::warn!(error = %e, "pause_ended");
+                }
+                self.deduper.reset();
+            }
+            (None, None) => {}
+        }
+        self.update_pause_clock(now);
+
+        if self.recording() {
+            self.record_event(NewEvent {
+                run_id: self.cfg.run_id,
+                ts: now,
+                kind: "window_change".into(),
+                x: None,
+                y: None,
+                button: None,
+                keys: None,
+                app: self.window.app.clone(),
+                window_title: self.window.title.clone(),
+                payload: None,
+            });
+            self.grab(FrameTrigger::Window, now);
+        }
+        self.publish_status(None);
+    }
+
+    fn on_input(&mut self, ev: InputEvent) {
+        if !self.recording() {
+            return;
+        }
+        match ev {
+            InputEvent::Click { ts, x, y, button } => {
+                self.flush_keys(true);
+                self.record_event(NewEvent {
+                    run_id: self.cfg.run_id,
+                    ts,
+                    kind: "click".into(),
+                    x: Some(x.round() as i32),
+                    y: Some(y.round() as i32),
+                    button: Some(button.to_string()),
+                    keys: None,
+                    app: self.window.app.clone(),
+                    window_title: self.window.title.clone(),
+                    payload: None,
+                });
+                let debounced = self
+                    .last_click_grab
+                    .map(|t| t.elapsed() < self.cfg.click_debounce)
+                    .unwrap_or(false);
+                if !debounced {
+                    std::thread::sleep(self.cfg.click_delay);
+                    self.last_click_grab = Some(Instant::now());
+                    self.grab(FrameTrigger::Click, crate::now_ms());
+                }
+            }
+            InputEvent::Key {
+                ts,
+                key,
+                modifiers,
+                text,
+            } => {
+                let is_shortcut = modifiers.iter().any(|m| *m != "Shift");
+                if is_shortcut {
+                    self.flush_keys(true);
+                    self.record_event(NewEvent {
+                        run_id: self.cfg.run_id,
+                        ts,
+                        kind: "shortcut".into(),
+                        x: None,
+                        y: None,
+                        button: None,
+                        keys: Some(input::shortcut_label(&modifiers, &key)),
+                        app: self.window.app.clone(),
+                        window_title: self.window.title.clone(),
+                        payload: None,
+                    });
+                } else {
+                    if self.key_count == 0 {
+                        self.key_count_started = Some(ts);
+                    }
+                    self.key_count += 1;
+                    if self.cfg.capture_typed_text {
+                        match (key.as_str(), text) {
+                            ("Return", _) => self.typed.push('\n'),
+                            ("Backspace", _) => {
+                                self.typed.pop();
+                            }
+                            (_, Some(t)) if !t.is_empty() && !t.chars().any(char::is_control) => {
+                                self.typed.push_str(&t)
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn on_heartbeat(&mut self) {
+        if !self.recording() {
+            return;
+        }
+        self.grab(FrameTrigger::Heartbeat, crate::now_ms());
+        self.publish_status(None);
+    }
+
+    /// Write out the pending key count (and typed text) as one event. With `force` false the
+    /// count is only flushed once it has been idle for a second.
+    fn flush_keys(&mut self, force: bool) {
+        if self.key_count == 0 {
+            return;
+        }
+        let now = crate::now_ms();
+        let started = self.key_count_started.unwrap_or(now);
+        if !force && now - started < 1000 {
+            return;
+        }
+        let payload = if self.cfg.capture_typed_text && !self.typed.is_empty() {
+            Some(
+                serde_json::json!({ "count": self.key_count, "text": self.typed }).to_string(),
+            )
+        } else {
+            Some(serde_json::json!({ "count": self.key_count }).to_string())
+        };
+        self.record_event(NewEvent {
+            run_id: self.cfg.run_id,
+            ts: started,
+            kind: if self.cfg.capture_typed_text && !self.typed.is_empty() {
+                "typed".into()
+            } else {
+                "keycount".into()
+            },
+            x: None,
+            y: None,
+            button: None,
+            keys: None,
+            app: self.window.app.clone(),
+            window_title: self.window.title.clone(),
+            payload,
+        });
+        self.key_count = 0;
+        self.key_count_started = None;
+        self.typed.clear();
+    }
+
+    // ---- output ----
+
+    fn record_event(&mut self, ev: NewEvent) {
+        match self.sink.event(ev) {
+            Ok(_) => self.shared.lock().unwrap().events += 1,
+            Err(e) => tracing::warn!(error = %e, "event"),
+        }
+    }
+
+    fn grab(&mut self, trigger: FrameTrigger, ts: i64) {
+        let (cx, cy) = self.window.centre();
+        let shot = match screen::capture_monitor_at(cx, cy) {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!(error = %e, "screenshot failed");
+                return;
+            }
+        };
+        let hash = self.deduper.hash(&shot.image);
+        if trigger == FrameTrigger::Heartbeat && self.deduper.is_duplicate(&hash) {
+            return;
+        }
+        let bytes = match screen::encode_webp(&shot.image) {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::warn!(error = %e, "encode failed");
+                return;
+            }
+        };
+        self.frame_seq += 1;
+        let name = format!("{:04}.webp", self.frame_seq);
+        if let Err(e) = std::fs::write(self.cfg.run_dir.join(&name), bytes) {
+            tracing::warn!(error = %e, "write frame");
+            return;
+        }
+        let (w, h) = shot.image.dimensions();
+        let frame = NewFrame {
+            run_id: self.cfg.run_id,
+            ts,
+            path: name,
+            phash: hash_string(&hash),
+            app: self.window.app.clone(),
+            window_title: self.window.title.clone(),
+            w,
+            h,
+            trigger,
+        };
+        match self.sink.frame(frame) {
+            Ok(_) => {
+                self.deduper.keep(hash);
+                self.shared.lock().unwrap().frames += 1;
+            }
+            Err(e) => tracing::warn!(error = %e, "frame"),
+        }
+    }
+
+    fn finish(&mut self) {
+        let now = crate::now_ms();
+        self.flush_keys(true);
+        if let Some(id) = self.user_pause_id.take() {
+            let _ = self.sink.pause_ended(id, now);
+        }
+        if let Some((id, _)) = self.exclusion_pause.take() {
+            let _ = self.sink.pause_ended(id, now);
+        }
+        self.user_paused = false;
+        self.update_pause_clock(now);
+        self.publish_status(Some(CaptureState::Stopped));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex as StdMutex;
+
+    #[derive(Default)]
+    struct MemSink {
+        frames: StdMutex<Vec<NewFrame>>,
+        events: StdMutex<Vec<NewEvent>>,
+        pauses: StdMutex<Vec<(i64, String, Option<i64>)>>,
+    }
+
+    impl CaptureSink for Arc<MemSink> {
+        fn frame(&self, frame: NewFrame) -> anyhow::Result<i64> {
+            let mut f = self.frames.lock().unwrap();
+            f.push(frame);
+            Ok(f.len() as i64)
+        }
+        fn event(&self, event: NewEvent) -> anyhow::Result<i64> {
+            let mut e = self.events.lock().unwrap();
+            e.push(event);
+            Ok(e.len() as i64)
+        }
+        fn pause_started(&self, _run_id: i64, ts: i64, reason: &str) -> anyhow::Result<i64> {
+            let mut p = self.pauses.lock().unwrap();
+            p.push((ts, reason.to_string(), None));
+            Ok(p.len() as i64)
+        }
+        fn pause_ended(&self, pause_id: i64, ts: i64) -> anyhow::Result<()> {
+            let mut p = self.pauses.lock().unwrap();
+            p[(pause_id - 1) as usize].2 = Some(ts);
+            Ok(())
+        }
+    }
+
+    fn worker(sink: Arc<MemSink>, exclusions: ExclusionSet) -> Worker {
+        let dir = std::env::temp_dir().join(format!("handoff-test-{}", std::process::id()));
+        let cfg = SessionConfig::new(1, dir, exclusions);
+        let shared = Arc::new(Mutex::new(StatusEvent {
+            run_id: 1,
+            state: CaptureState::Recording,
+            app: String::new(),
+            title: String::new(),
+            frames: 0,
+            events: 0,
+            excluded_by: None,
+            elapsed_active_ms: 0,
+            started_at: crate::now_ms(),
+            window_tracking: true,
+        }));
+        Worker::new(cfg, Box::new(sink), shared)
+    }
+
+    fn win(app: &str, title: &str) -> Option<ActiveWindow> {
+        Some(ActiveWindow {
+            app: app.into(),
+            title: title.into(),
+            x: 0,
+            y: 0,
+            w: 0,
+            h: 0,
+        })
+    }
+
+    #[test]
+    fn exclusion_opens_and_closes_pause_and_drops_input() {
+        let sink = Arc::new(MemSink::default());
+        let set = ExclusionSet::new(vec![crate::exclusions::Rule::new(
+            handoff_store::ExclusionKind::App,
+            "Mail",
+            handoff_store::ExclusionMode::Pause,
+        )]);
+        let mut w = worker(sink.clone(), set);
+        w.on_window(win("Mail", "Inbox"));
+        assert_eq!(w.state(), CaptureState::PausedByExclusion);
+        w.on_input(InputEvent::Click {
+            ts: 1,
+            x: 1.0,
+            y: 1.0,
+            button: "left",
+        });
+        assert!(sink.events.lock().unwrap().is_empty(), "input dropped while excluded");
+        assert_eq!(sink.pauses.lock().unwrap().len(), 1);
+        assert!(sink.pauses.lock().unwrap()[0].1.starts_with("exclusion:Mail"));
+
+        w.on_window(win("Safari", "Weather"));
+        assert_eq!(w.state(), CaptureState::Recording);
+        assert!(sink.pauses.lock().unwrap()[0].2.is_some(), "pause closed");
+        let events = sink.events.lock().unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind, "window_change");
+        assert_eq!(events[0].app, "Safari");
+    }
+
+    #[test]
+    fn user_pause_is_recorded_and_elapsed_excludes_it() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.set_user_paused(true);
+        assert_eq!(w.state(), CaptureState::PausedByUser);
+        std::thread::sleep(Duration::from_millis(30));
+        w.set_user_paused(false);
+        let pauses = sink.pauses.lock().unwrap();
+        assert_eq!(pauses.len(), 1);
+        assert_eq!(pauses[0].1, "user");
+        assert!(pauses[0].2.is_some());
+        assert!(w.paused_total_ms >= 25);
+    }
+
+    #[test]
+    fn shortcuts_and_key_counts() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.window_tracking = true;
+        w.on_input(InputEvent::Key {
+            ts: 10,
+            key: "S".into(),
+            modifiers: vec!["Ctrl"],
+            text: Some("s".into()),
+        });
+        for ch in ["h", "i"] {
+            w.on_input(InputEvent::Key {
+                ts: 20,
+                key: ch.to_uppercase(),
+                modifiers: vec![],
+                text: Some(ch.into()),
+            });
+        }
+        w.flush_keys(true);
+        let events = sink.events.lock().unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].kind, "shortcut");
+        assert_eq!(events[0].keys.as_deref(), Some("Ctrl+S"));
+        assert_eq!(events[1].kind, "keycount");
+        assert_eq!(events[1].payload.as_deref(), Some(r#"{"count":2}"#));
+    }
+
+    #[test]
+    fn typed_text_only_when_enabled() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.cfg.capture_typed_text = true;
+        for (k, t) in [("H", "H"), ("I", "i"), ("Backspace", ""), ("Return", "")] {
+            w.on_input(InputEvent::Key {
+                ts: 1,
+                key: k.into(),
+                modifiers: vec![],
+                text: Some(t.into()),
+            });
+        }
+        w.flush_keys(true);
+        let events = sink.events.lock().unwrap();
+        assert_eq!(events[0].kind, "typed");
+        let v: serde_json::Value = serde_json::from_str(events[0].payload.as_ref().unwrap()).unwrap();
+        assert_eq!(v["text"], "H\n");
+        assert_eq!(v["count"], 4);
+    }
+}

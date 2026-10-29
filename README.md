@@ -1,0 +1,77 @@
+# Handoff
+
+Records how you do a task on your computer and writes the handover guide: how long the task
+usually takes, and the steps to do it, with screenshots. For the person taking over your work,
+and for an AI agent that should be able to follow the same steps later.
+
+Everything stays on your machine. Recording pauses by itself while an app you have excluded is in
+front, and you can remove anything from a recording before it is exported.
+
+## How it works
+
+1. **Record.** Name the task (for example "Monthly supplier invoices"), press Record, do the work
+   as usual, press Stop. Handoff keeps screenshots when you click or switch windows, the name of
+   the app and window in front, where you clicked, which shortcuts you used and how much you typed.
+   What you typed is not kept unless you turn that on in Settings.
+2. **Exclude.** In Settings, list apps (Mail, Slack, a password manager) or window titles
+   ("payslip") that must never be recorded. While one of them is in front, recording pauses and the
+   time is not counted. After recording, the Review screen can also purge everything from an app.
+3. **Repeat.** Record the same task name again on another day. The Library then shows
+   "usually takes 14 min (9 to 22), 5 runs".
+4. **Export.** A Markdown guide with annotated screenshots and a JSON playbook, written to a folder
+   you choose, ready to hand to a colleague or an agent.
+
+Step descriptions are written by a local model through [Ollama](https://ollama.com); without it,
+the export still works with plain descriptions.
+
+## Status
+
+Milestone M0 (recorder skeleton). Record, pause, stop, exclusions and the Library with durations
+work. Step segmentation, model descriptions, the Review screen and export are next. See
+[docs/architecture.md](docs/architecture.md) for the design and [docs/prior-art.md](docs/prior-art.md)
+for the tools that were considered first.
+
+| Milestone | Contents |
+|---|---|
+| M0 | Tauri app, SQLite store, capture pipeline, Record and Library screens, exclusions |
+| M1 | Review screen: delete frames, purge by app, mark pauses, finalise |
+| M2 | OCR, step segmentation, Ollama descriptions, Markdown + JSON export |
+| M3 | macOS permissions checklist, signed DMG, typed-text redaction, blur tool |
+| M4 | Windows and Linux installers |
+
+## Building
+
+Requirements: Rust 1.90 or newer, Node 22, and the
+[Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. With
+[mise](https://mise.jdx.dev) installed, `mise install` in the repo provides Rust and Node.
+
+```sh
+npm install
+npm run tauri dev        # run the app with hot reload
+npm run tauri build      # produce the installer for this platform
+cargo test --workspace   # Rust tests
+npm run check            # Svelte and TypeScript checks
+```
+
+On macOS, grant Screen Recording, Accessibility and Input Monitoring when prompted; see
+[docs/permissions-macos.md](docs/permissions-macos.md). On Linux, X11 sessions are supported;
+Wayland screenshots depend on the compositor's portal and global input hooks are limited.
+
+## Layout
+
+```
+crates/capture   screenshots (xcap), active window, global input hook (rdev), exclusion gate
+crates/store     SQLite schema and queries (rusqlite)
+crates/analyze   duration statistics; segmentation and model prompts (M2)
+crates/export    Markdown, JSON and HTML writers (M2)
+src-tauri        Tauri app: commands, tray, state
+src              Svelte UI: Record, Library, Settings (Review and Export follow)
+docs             architecture, permissions, prior art
+```
+
+Data lives in the platform app-data folder (`~/Library/Application Support/org.likeclockwork.handoff`
+on macOS): `handoff.db` plus `runs/<id>/NNNN.webp` for the screenshots.
+
+## Licence
+
+MIT.

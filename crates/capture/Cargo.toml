@@ -1,0 +1,23 @@
+[package]
+name = "handoff-capture"
+description = "Screen, window and input capture for Handoff recording sessions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+handoff-store.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+tracing.workspace = true
+crossbeam-channel.workspace = true
+image.workspace = true
+image_hasher.workspace = true
+xcap = "0.9"
+active-win-pos-rs = "0.11"
+rdev = { git = "https://github.com/rustdesk-org/rdev", branch = "master" }

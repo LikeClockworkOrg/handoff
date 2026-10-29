@@ -1,0 +1,138 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+export type CaptureState = "recording" | "paused_by_user" | "paused_by_exclusion" | "stopped";
+
+export interface StatusEvent {
+  run_id: number;
+  state: CaptureState;
+  app: string;
+  title: string;
+  frames: number;
+  events: number;
+  excluded_by: string | null;
+  elapsed_active_ms: number;
+  started_at: number;
+  window_tracking: boolean;
+}
+
+export interface RecordingInfo {
+  run_id: number;
+  task_id: number;
+  task_name: string;
+  status: StatusEvent;
+}
+
+export interface RunSummary {
+  run_id: number;
+  task_id: number;
+  task_name: string;
+  active_ms: number;
+  paused_ms: number;
+  frames: number;
+  events: number;
+}
+
+export interface Task {
+  id: number;
+  name: string;
+  created_at: number;
+  notes: string;
+}
+
+export interface DurationStats {
+  count: number;
+  median_ms: number;
+  min_ms: number;
+  max_ms: number;
+  p25_ms: number | null;
+  p75_ms: number | null;
+}
+
+export interface TaskSummary {
+  task: Task;
+  runs: number;
+  last_run_at: number | null;
+  stats: DurationStats | null;
+  summary: string;
+}
+
+export interface Run {
+  id: number;
+  task_id: number;
+  started_at: number;
+  ended_at: number | null;
+  paused_ms: number;
+  status: "recording" | "review" | "final";
+  notes: string;
+}
+
+export interface Exclusion {
+  id: number;
+  scope: string;
+  kind: "app" | "title_regex";
+  pattern: string;
+  mode: "pause" | "blur";
+}
+
+export interface Settings {
+  capture_typed_text: boolean;
+  data_dir: string;
+  platform: string;
+  input: { started: boolean; events_seen: number; error: string | null };
+}
+
+export const api = {
+  startRecording: (taskName: string) => invoke<RecordingInfo>("start_recording", { taskName }),
+  pauseRecording: () => invoke<void>("pause_recording"),
+  resumeRecording: () => invoke<void>("resume_recording"),
+  stopRecording: () => invoke<RunSummary>("stop_recording"),
+  recordingStatus: () => invoke<RecordingInfo | null>("recording_status"),
+  listTasks: () => invoke<TaskSummary[]>("list_tasks"),
+  listRuns: (taskId: number) => invoke<Run[]>("list_runs", { taskId }),
+  finalizeRun: (runId: number) => invoke<void>("finalize_run", { runId }),
+  deleteRun: (runId: number) => invoke<void>("delete_run", { runId }),
+  listExclusions: () => invoke<Exclusion[]>("list_exclusions"),
+  addExclusion: (kind: Exclusion["kind"], pattern: string) =>
+    invoke<Exclusion>("add_exclusion", { kind, pattern }),
+  removeExclusion: (id: number) => invoke<void>("remove_exclusion", { id }),
+  getSettings: () => invoke<Settings>("get_settings"),
+  setSetting: (key: string, value: string) => invoke<void>("set_setting", { key, value }),
+};
+
+export function onStatus(cb: (s: StatusEvent) => void): Promise<UnlistenFn> {
+  return listen<StatusEvent>("capture-status", (e) => cb(e.payload));
+}
+
+/** mm:ss or h:mm:ss for a live clock. */
+export function clock(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+  return (h > 0 ? `${h}:` : "") + `${mm}:${String(sec).padStart(2, "0")}`;
+}
+
+/** Wording for durations in summaries: "14 min", "1 h 05 min", "40 s". */
+export function humanize(ms: number): string {
+  const s = Math.round(Math.max(0, ms) / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h} h ${String(m).padStart(2, "0")} min`;
+  if (m > 0) return `${m} min`;
+  return `${s % 60} s`;
+}
+
+export function when(ts: number): string {
+  return new Date(ts).toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function errorText(e: unknown): string {
+  return typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
+}

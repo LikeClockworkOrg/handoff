@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = ["src-tauri", "crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/james-likeclockwork/handoff"
+rust-version = "1.90"
+
+[workspace.dependencies]
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+image_hasher = "3"
+crossbeam-channel = "0.5"
+handoff-store = { path = "crates/store" }
+handoff-capture = { path = "crates/capture" }
+handoff-analyze = { path = "crates/analyze" }
+handoff-export = { path = "crates/export" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
