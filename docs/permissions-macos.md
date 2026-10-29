@@ -27,7 +27,7 @@ survive:
 codesign --force --deep --sign - target/debug/bundle/macos/Handoff.app
 ```
 
-Release builds are signed with a Developer ID and notarised (M3).
+Release builds will be signed with a Developer ID and notarised (M4).
 
 ## Info.plist
 
