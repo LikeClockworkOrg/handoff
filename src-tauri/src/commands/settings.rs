@@ -3,7 +3,24 @@ use crate::state::AppState;
 use handoff_capture::input::{self, InputStatus};
 use handoff_store::{Exclusion, ExclusionKind, ExclusionMode};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PermissionsStatus {
+    pub platform: &'static str,
+    pub screen_recording: bool,
+    pub accessibility: bool,
+    pub input_monitoring: bool,
+    /// Input events observed since start; the real proof that the hooks work.
+    pub events_seen: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StorageUsage {
+    pub bytes: u64,
+    pub runs: usize,
+    pub dir: String,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Settings {
@@ -68,4 +85,61 @@ pub fn set_setting(state: State<AppState>, key: String, value: String) -> Result
         .unwrap()
         .set_setting(&key, &value)
         .map_err(err)
+}
+
+#[tauri::command]
+pub async fn permissions_status() -> PermissionsStatus {
+    use tauri_plugin_macos_permissions as p;
+    PermissionsStatus {
+        platform: std::env::consts::OS,
+        screen_recording: p::check_screen_recording_permission().await,
+        accessibility: p::check_accessibility_permission().await,
+        input_monitoring: p::check_input_monitoring_permission().await,
+        events_seen: input::status().events_seen,
+    }
+}
+
+/// Trigger the system prompt (or open the matching Privacy pane) for one permission.
+#[tauri::command]
+pub async fn request_permission(kind: String) -> Result<(), String> {
+    use tauri_plugin_macos_permissions as p;
+    match kind.as_str() {
+        "screen_recording" => {
+            p::request_screen_recording_permission().await;
+            Ok(())
+        }
+        "accessibility" => {
+            p::request_accessibility_permission().await;
+            Ok(())
+        }
+        "input_monitoring" => p::request_input_monitoring_permission().await,
+        _ => Err(format!("Unknown permission {kind}.")),
+    }
+}
+
+fn dir_size(path: &std::path::Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|e| match e.metadata() {
+            Ok(m) if m.is_dir() => dir_size(&e.path()),
+            Ok(m) => m.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
+#[tauri::command]
+pub fn storage_usage(app: AppHandle) -> Result<StorageUsage, String> {
+    let dir = app.path().app_data_dir().map_err(err)?.join("runs");
+    let runs = std::fs::read_dir(&dir)
+        .map(|r| r.flatten().filter(|e| e.path().is_dir()).count())
+        .unwrap_or(0);
+    Ok(StorageUsage {
+        bytes: dir_size(&dir),
+        runs,
+        dir: dir.display().to_string(),
+    })
 }

@@ -160,6 +160,20 @@ export interface ExportResult {
   images: number;
 }
 
+export interface PermissionsStatus {
+  platform: string;
+  screen_recording: boolean;
+  accessibility: boolean;
+  input_monitoring: boolean;
+  events_seen: number;
+}
+
+export interface StorageUsage {
+  bytes: number;
+  runs: number;
+  dir: string;
+}
+
 export interface Settings {
   capture_typed_text: boolean;
   data_dir: string;
@@ -194,6 +208,12 @@ export const api = {
     invoke<Step[]>("update_step", { runId, stepId, title, description }),
   exportRun: (runId: number, dest: string, includeTyped: boolean) =>
     invoke<ExportResult>("export_run", { runId, dest, includeTyped }),
+  blurFrameRegion: (runId: number, frameId: number, x: number, y: number, w: number, h: number) =>
+    invoke<RunDetail>("blur_frame_region", { runId, frameId, x, y, w, h }),
+  permissionsStatus: () => invoke<PermissionsStatus>("permissions_status"),
+  requestPermission: (kind: "screen_recording" | "accessibility" | "input_monitoring") =>
+    invoke<void>("request_permission", { kind }),
+  storageUsage: () => invoke<StorageUsage>("storage_usage"),
   listExclusions: () => invoke<Exclusion[]>("list_exclusions"),
   addExclusion: (kind: Exclusion["kind"], pattern: string) =>
     invoke<Exclusion>("add_exclusion", { kind, pattern }),
@@ -208,6 +228,17 @@ export function onStatus(cb: (s: StatusEvent) => void): Promise<UnlistenFn> {
 
 export function onProgress(cb: (p: Progress) => void): Promise<UnlistenFn> {
   return listen<Progress>("analyze-progress", (e) => cb(e.payload));
+}
+
+/** Fired when a recording was stopped from outside the window (shortcut or tray). */
+export function onRecordingFinished(cb: (s: RunSummary) => void): Promise<UnlistenFn> {
+  return listen<RunSummary>("recording-finished", (e) => cb(e.payload));
+}
+
+export function bytes(n: number): string {
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(0)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
 
 /** mm:ss or h:mm:ss for a live clock. */

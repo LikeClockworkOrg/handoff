@@ -2,7 +2,7 @@ use super::err;
 use crate::state::{AppState, CurrentRun, StoreSink};
 use handoff_capture::{now_ms, ExclusionSet, Session, SessionConfig, StatusEvent};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RecordingInfo {
@@ -121,7 +121,7 @@ pub fn recording_status(state: State<AppState>) -> Option<RecordingInfo> {
 
 /// Stop the active session (if any), close the run in the store and return its summary.
 /// Shared by the Stop button and the tray's Quit.
-pub fn stop_current(app: &AppHandle) -> Result<Option<RunSummary>, String> {
+pub fn stop_current<R: Runtime>(app: &AppHandle<R>) -> Result<Option<RunSummary>, String> {
     let state = app.state::<AppState>();
     let session = state.session.lock().unwrap().take();
     let current = state.current.lock().unwrap().take();

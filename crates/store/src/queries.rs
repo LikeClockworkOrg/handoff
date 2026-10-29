@@ -402,6 +402,15 @@ impl Store {
         Ok(())
     }
 
+    /// Mark a frame as edited (blurred) and drop its OCR text, which may hold what was hidden.
+    pub fn set_frame_redacted(&self, frame_id: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE frame SET redacted = 1, ocr_text = NULL WHERE id = ?1",
+            [frame_id],
+        )?;
+        Ok(())
+    }
+
     /// Soft-delete a single frame. Returns its relative path so the caller can remove the file.
     pub fn delete_frame(&self, frame_id: i64) -> Result<Option<String>> {
         let path: Option<String> = self
@@ -763,6 +772,11 @@ mod tests {
         assert_eq!((f.mon_w, f.mon_h), (100, 100));
         assert_eq!(f.to_image_point(50, 25), Some((5, 3)));
         assert_eq!(f.to_image_point(-1, 0), None);
+        s.set_frame_ocr(id, "secret").unwrap();
+        s.set_frame_redacted(id).unwrap();
+        let f = s.frame(id).unwrap();
+        assert!(f.redacted);
+        assert!(f.ocr_text.is_none());
     }
 
     #[test]

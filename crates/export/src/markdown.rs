@@ -1,22 +1,10 @@
 //! The human-readable guide.
 
-use crate::{clicks_in, image_name, ExportInput};
+use crate::{clicks_in, image_name, typed_in, ExportInput};
 use handoff_analyze::duration::{humanize_ms, summary_line};
 use std::collections::BTreeMap;
 
-fn typed_in(input: &ExportInput, start: i64, end: i64) -> Vec<String> {
-    input
-        .events
-        .iter()
-        .filter(|e| e.kind == "typed" && e.ts >= start && e.ts <= end)
-        .filter_map(|e| e.payload.as_deref())
-        .filter_map(|p| serde_json::from_str::<serde_json::Value>(p).ok())
-        .filter_map(|v| v["text"].as_str().map(|t| t.trim().to_string()))
-        .filter(|t| !t.is_empty())
-        .collect()
-}
-
-fn shortcuts_in(input: &ExportInput, start: i64, end: i64) -> Vec<String> {
+pub(crate) fn shortcuts_in(input: &ExportInput, start: i64, end: i64) -> Vec<String> {
     let mut seen = Vec::new();
     for e in &input.events {
         if e.kind == "shortcut" && e.ts >= start && e.ts <= end {
@@ -120,7 +108,7 @@ pub fn guide(input: &ExportInput) -> String {
     md
 }
 
-fn capitalise(s: &str) -> String {
+pub(crate) fn capitalise(s: &str) -> String {
     let mut c = s.chars();
     match c.next() {
         Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),

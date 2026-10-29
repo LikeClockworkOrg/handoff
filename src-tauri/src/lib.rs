@@ -1,4 +1,5 @@
 mod commands;
+mod shortcut;
 mod state;
 mod tray;
 
@@ -13,6 +14,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_macos_permissions::init())
+        .plugin(shortcut::plugin())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let mut store = handoff_store::Store::open(&data_dir)?;
@@ -27,6 +30,7 @@ pub fn run() {
 
             app.manage(AppState::new(store));
             tray::build(app)?;
+            shortcut::register(app.handle());
             handoff_capture::input::ensure_started();
             Ok(())
         })
@@ -67,6 +71,10 @@ pub fn run() {
             commands::settings::remove_exclusion,
             commands::settings::get_settings,
             commands::settings::set_setting,
+            commands::settings::permissions_status,
+            commands::settings::request_permission,
+            commands::settings::storage_usage,
+            commands::review::blur_frame_region,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Handoff");

@@ -1,7 +1,7 @@
 use crate::commands::record::stop_current;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{App, AppHandle, Manager};
+use tauri::{App, AppHandle, Manager, Runtime};
 
 pub fn build(app: &App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "Open Handoff", true, None::<&str>)?;
@@ -31,7 +31,7 @@ pub fn build(app: &App) -> tauri::Result<()> {
     Ok(())
 }
 
-pub fn show_main(app: &AppHandle) {
+pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();

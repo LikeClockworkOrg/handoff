@@ -1,11 +1,22 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, errorText, type Exclusion, type Settings, type OllamaStatus } from "../lib/api";
+  import {
+    api,
+    errorText,
+    bytes,
+    type Exclusion,
+    type Settings,
+    type OllamaStatus,
+    type PermissionsStatus,
+    type StorageUsage,
+  } from "../lib/api";
 
   let exclusions = $state<Exclusion[]>([]);
   let settings = $state<Settings | null>(null);
   let ollama = $state<OllamaStatus | null>(null);
   let model = $state("");
+  let perms = $state<PermissionsStatus | null>(null);
+  let storage = $state<StorageUsage | null>(null);
   let kind = $state<Exclusion["kind"]>("app");
   let pattern = $state("");
   let error = $state("");
@@ -16,6 +27,17 @@
       settings = await api.getSettings();
       ollama = await api.ollamaStatus();
       model = ollama.selected ?? "";
+      perms = await api.permissionsStatus();
+      storage = await api.storageUsage();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function request(kind: "screen_recording" | "accessibility" | "input_monitoring") {
+    try {
+      await api.requestPermission(kind);
+      perms = await api.permissionsStatus();
     } catch (e) {
       error = errorText(e);
     }
@@ -30,6 +52,7 @@
       error = errorText(e);
     }
   }
+
 
   async function add() {
     error = "";
@@ -62,6 +85,34 @@
 
   onMount(load);
 </script>
+
+{#if perms && perms.platform === "macos"}
+  <div class="panel">
+    <h2>macOS permissions</h2>
+    <p class="muted">Handoff needs three grants. Each button opens the system prompt or the Privacy pane.</p>
+    <ul class="plain">
+      <li>
+        <span>{perms.screen_recording ? "✓" : "•"} Screen Recording <span class="muted">(screenshots, window titles)</span></span>
+        {#if !perms.screen_recording}<button class="small" onclick={() => request("screen_recording")}>Grant</button>{/if}
+      </li>
+      <li>
+        <span>{perms.accessibility ? "✓" : "•"} Accessibility <span class="muted">(clicks and keys)</span></span>
+        {#if !perms.accessibility}<button class="small" onclick={() => request("accessibility")}>Grant</button>{/if}
+      </li>
+      <li>
+        <span>{perms.input_monitoring ? "✓" : "•"} Input Monitoring <span class="muted">(clicks and keys)</span></span>
+        {#if !perms.input_monitoring}<button class="small" onclick={() => request("input_monitoring")}>Grant</button>{/if}
+      </li>
+    </ul>
+    <p class="muted">
+      {#if perms.events_seen > 0}
+        Input hook verified: {perms.events_seen} events seen.
+      {:else}
+        After granting, quit and reopen Handoff (macOS applies Screen Recording on restart), then move the mouse and check back here.
+      {/if}
+    </p>
+  </div>
+{/if}
 
 <div class="panel">
   <h2>Never record these</h2>
@@ -149,6 +200,14 @@
     {/if}
     <p class="muted">Data folder: <code>{settings.data_dir}</code></p>
   </div>
+
+  {#if storage}
+    <div class="panel">
+      <h2>Storage</h2>
+      <p>{storage.runs} recording{storage.runs === 1 ? "" : "s"} using {bytes(storage.bytes)}.</p>
+      <p class="muted">Delete individual recordings from the Library. Exports are copies, so deleting a recording never touches an exported guide.</p>
+    </div>
+  {/if}
 {/if}
 
 {#if error}

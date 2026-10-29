@@ -26,10 +26,12 @@ the export still works with plain descriptions.
 
 ## Status
 
-Milestones M0 to M2 are in: record, pause, stop, exclusions, review (remove an app, delete
-screenshots, mark breaks), the Library with durations, step detection, text recognition, model
-descriptions through Ollama, and export to Markdown plus a JSON playbook. Next are the macOS
-permissions checklist and a signed DMG (M3), then Windows and Linux polish (M4). See
+Milestones M0 to M3 are in: record, pause, stop, exclusions, review (remove an app, delete or
+hide parts of screenshots, mark breaks), the Library with durations, step detection, text
+recognition, model descriptions through Ollama, redaction of typed secrets, export to Markdown,
+HTML and a JSON playbook, a macOS permissions checklist, a global stop shortcut and storage
+usage. Still to do: a signed and notarised DMG, Apple Vision OCR, and the first live test on a
+Mac. See
 [docs/architecture.md](docs/architecture.md) for the design and [docs/prior-art.md](docs/prior-art.md)
 for the tools that were considered first.
 
@@ -38,8 +40,8 @@ for the tools that were considered first.
 | M0 | Tauri app, SQLite store, capture pipeline, Record and Library screens, exclusions |
 | M1 | Review screen: delete frames, purge by app, mark pauses, finalise |
 | M2 | OCR, step segmentation, Ollama descriptions, Markdown + JSON export |
-| M3 | macOS permissions checklist, signed DMG, typed-text redaction, blur tool |
-| M4 | Windows and Linux installers |
+| M3 | macOS permissions checklist, typed-text redaction, hide-area tool, HTML export, stop shortcut |
+| M4 | Signed DMG, Apple Vision OCR, Windows and Linux polish |
 
 ## Installing
 

@@ -127,3 +127,30 @@ pub fn remove_pause(
     store.remove_pause(run_id, pause_id).map_err(err)?;
     detail(&store, run_id)
 }
+
+/// Pixelate a rectangle of a screenshot (image pixel coordinates) and forget its OCR text.
+#[tauri::command]
+pub fn blur_frame_region(
+    state: State<AppState>,
+    run_id: i64,
+    frame_id: i64,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+) -> Result<RunDetail, String> {
+    let store = state.store.lock().unwrap();
+    let frame = store.frame(frame_id).map_err(err)?;
+    if frame.run_id != run_id {
+        return Err("That screenshot belongs to another recording.".into());
+    }
+    if w < 4 || h < 4 {
+        return Err("Drag a larger area to hide.".into());
+    }
+    let path = store.run_dir(run_id).join(&frame.path);
+    let mut img = image::open(&path).map_err(err)?.to_rgba8();
+    handoff_export::annotate::pixelate(&mut img, x, y, w, h);
+    img.save(&path).map_err(err)?;
+    store.set_frame_redacted(frame_id).map_err(err)?;
+    detail(&store, run_id)
+}

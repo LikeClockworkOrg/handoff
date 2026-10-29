@@ -11,10 +11,11 @@ first use; this page explains what each one is for and what breaks without it.
 
 ## Verifying
 
-The listener gives no error when it is not trusted, so the Settings tab verifies by counting
-events: once Accessibility and Input Monitoring are granted and the mouse has moved, "events
-seen" climbs above zero. Screen Recording only takes effect after the app is restarted; the
-checklist (M3) says so.
+The Settings tab shows a checklist backed by `tauri-plugin-macos-permissions` (check and request
+for each grant) and verifies the input hook by counting events: once Accessibility and Input
+Monitoring are granted and the mouse has moved, "events seen" climbs above zero. The listener
+gives no error when it is not trusted, which is why the count matters more than the checkbox.
+Screen Recording only takes effect after the app is restarted; the checklist says so.
 
 ## Development builds
 
@@ -30,5 +31,5 @@ Release builds are signed with a Developer ID and notarised (M3).
 
 ## Info.plist
 
-Usage-description strings are added in M3 once the permission checklist exists; they are shown in
-the system prompts and in the Privacy pane.
+Accessibility, Input Monitoring and Screen Recording have no usage-description keys; macOS
+prompts on first use. Nothing is needed in Info.plist for them.

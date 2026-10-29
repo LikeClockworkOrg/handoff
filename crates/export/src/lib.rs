@@ -2,6 +2,7 @@
 //! playbook an agent can follow. HTML export follows in M3.
 
 pub mod annotate;
+pub mod html;
 pub mod json;
 pub mod markdown;
 
@@ -28,6 +29,7 @@ pub struct ExportInput {
 pub struct ExportResult {
     pub dir: String,
     pub guide_path: String,
+    pub html_path: String,
     pub playbook_path: String,
     pub images: usize,
 }
@@ -56,6 +58,37 @@ pub fn slug(s: &str) -> String {
     } else {
         out
     }
+}
+
+/// Typed-text bursts inside a time range, scrubbed of secrets. The screen text of the frame
+/// just before each burst decides whether the whole burst is masked (password prompts).
+pub fn typed_in(input: &ExportInput, start: i64, end: i64) -> Vec<String> {
+    input
+        .events
+        .iter()
+        .filter(|e| e.kind == "typed" && e.ts >= start && e.ts <= end)
+        .filter_map(|e| {
+            let text = e
+                .payload
+                .as_deref()
+                .and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
+                .and_then(|v| v["text"].as_str().map(|t| t.trim().to_string()))
+                .filter(|t| !t.is_empty())?;
+            let before = input
+                .frames
+                .iter()
+                .filter(|f| f.ts <= e.ts)
+                .last()
+                .and_then(|f| f.ocr_text.as_deref())
+                .unwrap_or("");
+            Some(handoff_analyze::redact::scrub_typed(&text, before))
+        })
+        .collect()
+}
+
+/// OCR text of a frame, scrubbed.
+pub fn screen_text(frame: &Frame) -> Option<String> {
+    frame.ocr_text.as_deref().map(handoff_analyze::redact::scrub)
 }
 
 /// Clicks that fall inside a step's time range.
@@ -102,10 +135,13 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
         &playbook_path,
         serde_json::to_string_pretty(&json::playbook(input))?,
     )?;
+    let html_path = dir.join("guide.html");
+    std::fs::write(&html_path, html::guide(input, &dir))?;
 
     Ok(ExportResult {
         dir: dir.display().to_string(),
         guide_path: guide_path.display().to_string(),
+        html_path: html_path.display().to_string(),
         playbook_path: playbook_path.display().to_string(),
         images,
     })
@@ -255,6 +291,8 @@ mod tests {
         assert_eq!(r.images, 2);
         assert!(Path::new(&r.guide_path).is_file());
         assert!(Path::new(&r.playbook_path).is_file());
+        let html = std::fs::read_to_string(&r.html_path).unwrap();
+        assert!(html.contains("data:image/webp;base64,"));
         assert!(r.dir.ends_with("pay-supplier-invoices-2023-11-14"));
         let guide = std::fs::read_to_string(&r.guide_path).unwrap();
         assert!(guide.contains("# Pay supplier invoices"));

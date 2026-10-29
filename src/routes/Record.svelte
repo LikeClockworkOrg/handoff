@@ -3,6 +3,7 @@
   import {
     api,
     onStatus,
+    onRecordingFinished,
     clock,
     humanize,
     errorText,
@@ -51,9 +52,16 @@
       status = s;
       statusAt = Date.now();
     });
+    const unlistenFinished = onRecordingFinished((summary) => {
+      finished = summary;
+      info = null;
+      status = null;
+      refreshTasks();
+    });
     return () => {
       clearInterval(timer);
       unlisten.then((u) => u());
+      unlistenFinished.then((u) => u());
     };
   });
 
@@ -161,6 +169,10 @@
     </button>
     <button class="big" onclick={stop} disabled={busy}>Stop</button>
   </div>
+  <p class="muted" style="text-align:center; margin-top:10px">
+    You can close this window; the tray icon keeps recording. Stop from anywhere with
+    {navigator.platform.startsWith("Mac") ? "⌘⇧R" : "Ctrl+Shift+R"}.
+  </p>
 {:else if finished}
   <div class="panel">
     <p class="muted">Finished</p>

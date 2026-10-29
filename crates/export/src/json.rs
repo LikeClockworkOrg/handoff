@@ -36,18 +36,11 @@ pub fn playbook(input: &ExportInput) -> Value {
                             shortcuts.push(k.clone());
                         }
                     }
-                    "typed" if input.include_typed => {
-                        if let Some(t) = e
-                            .payload
-                            .as_deref()
-                            .and_then(|p| serde_json::from_str::<Value>(p).ok())
-                            .and_then(|v| v["text"].as_str().map(str::to_string))
-                        {
-                            typed.push(t);
-                        }
-                    }
                     _ => {}
                 }
+            }
+            if input.include_typed {
+                typed = crate::typed_in(input, s.started_at, s.ended_at);
             }
             let window_title = frame.map(|f| f.window_title.clone()).unwrap_or_default();
             json!({
@@ -62,7 +55,7 @@ pub fn playbook(input: &ExportInput) -> Value {
                 "clicks": clicks,
                 "shortcuts": shortcuts,
                 "typed": typed,
-                "screen_text": frame.and_then(|f| f.ocr_text.clone()),
+                "screen_text": frame.and_then(crate::screen_text),
                 "user_edited": s.user_edited,
             })
         })
@@ -73,6 +66,16 @@ pub fn playbook(input: &ExportInput) -> Value {
         .iter()
         .filter(|e| input.include_typed || e.kind != "typed")
         .map(|e| {
+            let payload = e
+                .payload
+                .as_deref()
+                .and_then(|p| serde_json::from_str::<Value>(p).ok())
+                .map(|mut v| {
+                    if let Some(t) = v.get("text").and_then(Value::as_str).map(str::to_string) {
+                        v["text"] = Value::String(handoff_analyze::redact::scrub(&t));
+                    }
+                    v
+                });
             json!({
                 "offset_ms": e.ts - start,
                 "kind": e.kind,
@@ -82,7 +85,7 @@ pub fn playbook(input: &ExportInput) -> Value {
                 "y": e.y,
                 "button": e.button,
                 "keys": e.keys,
-                "payload": e.payload.as_deref().and_then(|p| serde_json::from_str::<Value>(p).ok()),
+                "payload": payload,
             })
         })
         .collect();

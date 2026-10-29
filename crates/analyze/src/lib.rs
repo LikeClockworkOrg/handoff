@@ -5,6 +5,7 @@ pub mod duration;
 pub mod idle;
 pub mod llm;
 pub mod ocr;
+pub mod redact;
 pub mod segment;
 
 pub use duration::{stats, DurationStats};
