@@ -44,6 +44,9 @@ pub struct Run {
     pub paused_ms: i64,
     pub status: RunStatus,
     pub notes: String,
+    /// Model-written overview of the task, set by analysis.
+    pub summary: Option<String>,
+    pub prerequisites: Vec<String>,
 }
 
 impl Run {
@@ -102,6 +105,11 @@ pub struct NewFrame {
     pub w: u32,
     pub h: u32,
     pub trigger: FrameTrigger,
+    /// Monitor rectangle the frame came from, in the OS's global coordinates.
+    pub mon_x: i32,
+    pub mon_y: i32,
+    pub mon_w: u32,
+    pub mon_h: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -119,6 +127,25 @@ pub struct Frame {
     pub ocr_text: Option<String>,
     pub redacted: bool,
     pub deleted: bool,
+    pub mon_x: i32,
+    pub mon_y: i32,
+    pub mon_w: u32,
+    pub mon_h: u32,
+}
+
+impl Frame {
+    /// Map a point in the OS's global coordinate space onto this frame's pixels.
+    pub fn to_image_point(&self, x: i32, y: i32) -> Option<(i32, i32)> {
+        if self.mon_w == 0 || self.mon_h == 0 {
+            return None;
+        }
+        let fx = (x - self.mon_x) as f64 / self.mon_w as f64 * self.w as f64;
+        let fy = (y - self.mon_y) as f64 / self.mon_h as f64 * self.h as f64;
+        if fx < 0.0 || fy < 0.0 || fx > self.w as f64 || fy > self.h as f64 {
+            return None;
+        }
+        Some((fx.round() as i32, fy.round() as i32))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

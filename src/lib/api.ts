@@ -119,6 +119,47 @@ export interface RunDetail {
   active_ms: number;
 }
 
+export interface Step {
+  id: number;
+  run_id: number;
+  idx: number;
+  started_at: number;
+  ended_at: number;
+  app: string;
+  title: string;
+  description: string;
+  frame_id: number | null;
+  confidence: number | null;
+  user_edited: boolean;
+}
+
+export interface OllamaStatus {
+  reachable: boolean;
+  models: string[];
+  selected: string | null;
+  error: string | null;
+}
+
+export interface OcrStatus {
+  ready: boolean;
+  dir: string;
+}
+
+export interface Progress {
+  run_id: number;
+  phase: "ocr" | "describe" | "summary" | "done";
+  done: number;
+  total: number;
+  message: string;
+}
+
+export interface ExportResult {
+  dir: string;
+  guide_path: string;
+  playbook_path: string;
+  images: number;
+}
+
 export interface Settings {
   capture_typed_text: boolean;
   data_dir: string;
@@ -144,6 +185,15 @@ export const api = {
     invoke<RunDetail>("mark_pause", { runId, start, end }),
   removePause: (runId: number, pauseId: number) =>
     invoke<RunDetail>("remove_pause", { runId, pauseId }),
+  ollamaStatus: () => invoke<OllamaStatus>("ollama_status"),
+  ocrStatus: () => invoke<OcrStatus>("ocr_status"),
+  downloadOcrModels: () => invoke<OcrStatus>("download_ocr_models"),
+  analyzeRun: (runId: number) => invoke<Step[]>("analyze_run", { runId }),
+  listSteps: (runId: number) => invoke<Step[]>("list_steps", { runId }),
+  updateStep: (runId: number, stepId: number, title: string, description: string) =>
+    invoke<Step[]>("update_step", { runId, stepId, title, description }),
+  exportRun: (runId: number, dest: string, includeTyped: boolean) =>
+    invoke<ExportResult>("export_run", { runId, dest, includeTyped }),
   listExclusions: () => invoke<Exclusion[]>("list_exclusions"),
   addExclusion: (kind: Exclusion["kind"], pattern: string) =>
     invoke<Exclusion>("add_exclusion", { kind, pattern }),
@@ -154,6 +204,10 @@ export const api = {
 
 export function onStatus(cb: (s: StatusEvent) => void): Promise<UnlistenFn> {
   return listen<StatusEvent>("capture-status", (e) => cb(e.payload));
+}
+
+export function onProgress(cb: (p: Progress) => void): Promise<UnlistenFn> {
+  return listen<Progress>("analyze-progress", (e) => cb(e.payload));
 }
 
 /** mm:ss or h:mm:ss for a live clock. */

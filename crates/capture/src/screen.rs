@@ -8,6 +8,11 @@ pub struct Shot {
     pub image: RgbaImage,
     /// Scale factor of the monitor the shot came from (2.0 on a Retina display).
     pub scale: f32,
+    /// Monitor rectangle as the OS reports it, used to map click coordinates onto the image.
+    pub mon_x: i32,
+    pub mon_y: i32,
+    pub mon_w: u32,
+    pub mon_h: u32,
 }
 
 /// Capture the monitor that contains the point, falling back to the primary monitor and then to
@@ -26,10 +31,16 @@ pub fn capture_monitor_at(x: i32, y: i32) -> anyhow::Result<Shot> {
         }
     };
     let scale = monitor.scale_factor().unwrap_or(1.0);
+    let (mon_x, mon_y) = (monitor.x().unwrap_or(0), monitor.y().unwrap_or(0));
+    let (mon_w, mon_h) = (monitor.width().unwrap_or(0), monitor.height().unwrap_or(0));
     let image = monitor.capture_image().context("capturing monitor")?;
     Ok(Shot {
         image: to_logical(image, scale),
         scale,
+        mon_x,
+        mon_y,
+        mon_w,
+        mon_h,
     })
 }
 

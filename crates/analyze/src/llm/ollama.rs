@@ -1,0 +1,157 @@
+use anyhow::{anyhow, Context};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::time::Duration;
+
+pub const DEFAULT_BASE: &str = "http://127.0.0.1:11434";
+
+/// Model families tried in order when the user has not picked one.
+const PREFERRED: &[&str] = &["qwen3", "qwen2.5", "gemma3", "llama3", "mistral", "phi"];
+
+#[derive(Clone)]
+pub struct Ollama {
+    base: String,
+    client: reqwest::Client,
+}
+
+#[derive(Debug, Deserialize)]
+struct TagsResponse {
+    models: Vec<TagModel>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TagModel {
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChatResponse {
+    message: ChatMessage,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChatMessage {
+    content: String,
+}
+
+impl Ollama {
+    pub fn new(base: impl Into<String>) -> Self {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(180))
+            .build()
+            .expect("reqwest client");
+        Ollama {
+            base: base.into().trim_end_matches('/').to_string(),
+            client,
+        }
+    }
+
+    /// Installed model names, or an error when Ollama is not running.
+    pub async fn models(&self) -> anyhow::Result<Vec<String>> {
+        let r: TagsResponse = self
+            .client
+            .get(format!("{}/api/tags", self.base))
+            .timeout(Duration::from_secs(3))
+            .send()
+            .await
+            .context("Ollama is not reachable")?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(r.models.into_iter().map(|m| m.name).collect())
+    }
+
+    /// One chat turn in JSON mode. Returns the parsed object the model produced.
+    pub async fn chat_json(
+        &self,
+        model: &str,
+        system: &str,
+        user: &str,
+        images_b64: &[String],
+    ) -> anyhow::Result<Value> {
+        let mut user_msg = json!({ "role": "user", "content": user });
+        if !images_b64.is_empty() {
+            user_msg["images"] = json!(images_b64);
+        }
+        let body = json!({
+            "model": model,
+            "messages": [
+                { "role": "system", "content": system },
+                user_msg
+            ],
+            "format": "json",
+            "stream": false,
+            "think": false,
+            "options": { "temperature": 0.2 }
+        });
+        let r: ChatResponse = self
+            .client
+            .post(format!("{}/api/chat", self.base))
+            .json(&body)
+            .send()
+            .await
+            .context("Ollama request failed")?
+            .error_for_status()?
+            .json()
+            .await?;
+        parse_json_content(&r.message.content)
+    }
+}
+
+/// Models sometimes wrap JSON in prose or code fences; find the outermost object.
+pub fn parse_json_content(content: &str) -> anyhow::Result<Value> {
+    if let Ok(v) = serde_json::from_str::<Value>(content.trim()) {
+        return Ok(v);
+    }
+    let start = content.find('{');
+    let end = content.rfind('}');
+    match (start, end) {
+        (Some(s), Some(e)) if e > s => serde_json::from_str(&content[s..=e])
+            .map_err(|e| anyhow!("model did not return JSON: {e}")),
+        _ => Err(anyhow!("model did not return JSON")),
+    }
+}
+
+/// Pick a model: the preferred one if installed, else the first of a known-good family,
+/// else whatever is first.
+pub fn pick_model(available: &[String], preferred: Option<&str>) -> Option<String> {
+    if let Some(p) = preferred.filter(|p| !p.is_empty()) {
+        if let Some(m) = available.iter().find(|m| m.as_str() == p || m.split(':').next() == Some(p)) {
+            return Some(m.clone());
+        }
+    }
+    for family in PREFERRED {
+        if let Some(m) = available.iter().find(|m| m.starts_with(family)) {
+            return Some(m.clone());
+        }
+    }
+    available.first().cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_preferred_then_family_then_first() {
+        let avail: Vec<String> = ["llava:7b", "llama3.2:latest", "qwen3:4b"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(pick_model(&avail, Some("llama3.2")).as_deref(), Some("llama3.2:latest"));
+        assert_eq!(pick_model(&avail, Some("missing")).as_deref(), Some("qwen3:4b"));
+        assert_eq!(pick_model(&avail, None).as_deref(), Some("qwen3:4b"));
+        let only: Vec<String> = vec!["llava:7b".into()];
+        assert_eq!(pick_model(&only, None).as_deref(), Some("llava:7b"));
+        assert_eq!(pick_model(&[], None), None);
+    }
+
+    #[test]
+    fn json_is_extracted_from_prose_and_fences() {
+        let v = parse_json_content("```json\n{\"title\": \"Open portal\"}\n```").unwrap();
+        assert_eq!(v["title"], "Open portal");
+        let v = parse_json_content("Sure! {\"a\": {\"b\": 1}} done").unwrap();
+        assert_eq!(v["a"]["b"], 1);
+        assert!(parse_json_content("no json here").is_err());
+    }
+}

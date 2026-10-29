@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/james-likeclockwork/handoff/docs/playbook-schema.json",
+  "title": "Handoff playbook",
+  "description": "Machine-readable export of one recorded run of a task, for an agent that should repeat it. Offsets are milliseconds from the start of the run. Image coordinates are pixels in the referenced screenshot.",
+  "type": "object",
+  "required": ["schema_version", "generator", "task", "run", "steps", "events"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "generator": { "const": "handoff" },
+    "task": { "type": "string" },
+    "summary": { "type": ["string", "null"] },
+    "prerequisites": { "type": "array", "items": { "type": "string" } },
+    "usually_takes": {
+      "type": ["object", "null"],
+      "required": ["runs", "median_ms", "min_ms", "max_ms"],
+      "properties": {
+        "runs": { "type": "integer" },
+        "median_ms": { "type": "integer" },
+        "min_ms": { "type": "integer" },
+        "max_ms": { "type": "integer" },
+        "p25_ms": { "type": ["integer", "null"] },
+        "p75_ms": { "type": ["integer", "null"] }
+      }
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "started_at": { "type": "integer", "description": "Unix epoch milliseconds" },
+        "ended_at": { "type": ["integer", "null"] },
+        "active_ms": { "type": ["integer", "null"] },
+        "paused_ms": { "type": "integer" }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "title", "app", "offset_ms", "duration_ms", "clicks", "shortcuts"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string" },
+          "detail": { "type": "string" },
+          "app": { "type": "string" },
+          "window_title": { "type": "string" },
+          "offset_ms": { "type": "integer" },
+          "duration_ms": { "type": "integer" },
+          "image": { "type": ["string", "null"], "description": "Relative path of the annotated screenshot" },
+          "clicks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "offset_ms": { "type": "integer" },
+                "button": { "type": ["string", "null"] },
+                "screen": { "type": "object", "properties": { "x": { "type": ["integer", "null"] }, "y": { "type": ["integer", "null"] } } },
+                "image": { "type": ["object", "null"], "properties": { "x": { "type": "integer" }, "y": { "type": "integer" } } }
+              }
+            }
+          },
+          "shortcuts": { "type": "array", "items": { "type": "string" } },
+          "typed": { "type": "array", "items": { "type": "string" }, "description": "Only present when typed-text capture was on and included in the export" },
+          "screen_text": { "type": ["string", "null"], "description": "OCR of the step's screenshot" },
+          "user_edited": { "type": "boolean" }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "description": "Raw timeline: click, shortcut, keycount, typed, window_change",
+      "items": {
+        "type": "object",
+        "required": ["offset_ms", "kind"],
+        "properties": {
+          "offset_ms": { "type": "integer" },
+          "kind": { "type": "string" },
+          "app": { "type": "string" },
+          "window_title": { "type": "string" },
+          "x": { "type": ["integer", "null"] },
+          "y": { "type": ["integer", "null"] },
+          "button": { "type": ["string", "null"] },
+          "keys": { "type": ["string", "null"] },
+          "payload": {}
+        }
+      }
+    }
+  }
+}

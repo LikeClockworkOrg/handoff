@@ -1,8 +1,12 @@
-//! Analysis of recorded runs: duration statistics now, step segmentation and model-written
-//! descriptions in the next milestone.
+//! Analysis of recorded runs: duration statistics, idle gaps, step segmentation, OCR and
+//! model-written step descriptions through Ollama.
 
 pub mod duration;
 pub mod idle;
+pub mod llm;
+pub mod ocr;
+pub mod segment;
 
 pub use duration::{stats, DurationStats};
 pub use idle::{idle_gaps, Gap};
+pub use segment::{segment, Segment, SegmentConfig};

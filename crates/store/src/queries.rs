@@ -13,6 +13,7 @@ fn task_from_row(r: &Row) -> rusqlite::Result<Task> {
 
 fn run_from_row(r: &Row) -> rusqlite::Result<Run> {
     let status: String = r.get(5)?;
+    let prereq: Option<String> = r.get(8)?;
     Ok(Run {
         id: r.get(0)?,
         task_id: r.get(1)?,
@@ -21,6 +22,10 @@ fn run_from_row(r: &Row) -> rusqlite::Result<Run> {
         paused_ms: r.get(4)?,
         status: RunStatus::parse(&status).unwrap_or(RunStatus::Recording),
         notes: r.get(6)?,
+        summary: r.get(7)?,
+        prerequisites: prereq
+            .and_then(|p| serde_json::from_str(&p).ok())
+            .unwrap_or_default(),
     })
 }
 
@@ -40,6 +45,10 @@ fn frame_from_row(r: &Row) -> rusqlite::Result<Frame> {
         ocr_text: r.get(10)?,
         redacted: r.get::<_, i64>(11)? != 0,
         deleted: r.get::<_, i64>(12)? != 0,
+        mon_x: r.get(13)?,
+        mon_y: r.get(14)?,
+        mon_w: r.get(15)?,
+        mon_h: r.get(16)?,
     })
 }
 
@@ -75,9 +84,9 @@ fn step_from_row(r: &Row) -> rusqlite::Result<Step> {
     })
 }
 
-const RUN_COLS: &str = "id, task_id, started_at, ended_at, paused_ms, status, notes";
-const FRAME_COLS: &str =
-    "id, run_id, ts, path, phash, app, window_title, w, h, trigger, ocr_text, redacted, deleted";
+const RUN_COLS: &str = "id, task_id, started_at, ended_at, paused_ms, status, notes, summary, prerequisites";
+const FRAME_COLS: &str = "id, run_id, ts, path, phash, app, window_title, w, h, trigger, ocr_text, \
+                          redacted, deleted, mon_x, mon_y, mon_w, mon_h";
 const EVENT_COLS: &str = "id, run_id, ts, kind, x, y, button, keys, app, window_title, payload";
 const STEP_COLS: &str = "id, run_id, idx, started_at, ended_at, app, title, description, frame_id, confidence, user_edited";
 
@@ -230,6 +239,19 @@ impl Store {
         Ok(())
     }
 
+    pub fn set_run_summary(
+        &self,
+        run_id: i64,
+        summary: Option<&str>,
+        prerequisites: &[String],
+    ) -> Result<()> {
+        self.conn.execute(
+            "UPDATE run SET summary = ?2, prerequisites = ?3 WHERE id = ?1",
+            params![run_id, summary, serde_json::to_string(prerequisites).unwrap_or_default()],
+        )?;
+        Ok(())
+    }
+
     pub fn delete_run(&self, run_id: i64) -> Result<()> {
         self.conn.execute("DELETE FROM run WHERE id = ?1", [run_id])?;
         Ok(())
@@ -322,8 +344,9 @@ impl Store {
 
     pub fn insert_frame(&self, f: &NewFrame) -> Result<i64> {
         self.conn.execute(
-            "INSERT INTO frame (run_id, ts, path, phash, app, window_title, w, h, trigger) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO frame (run_id, ts, path, phash, app, window_title, w, h, trigger, \
+             mon_x, mon_y, mon_w, mon_h) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 f.run_id,
                 f.ts,
@@ -333,7 +356,11 @@ impl Store {
                 f.window_title,
                 f.w,
                 f.h,
-                f.trigger.as_str()
+                f.trigger.as_str(),
+                f.mon_x,
+                f.mon_y,
+                f.mon_w,
+                f.mon_h
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
@@ -582,6 +609,10 @@ mod tests {
             w: 10,
             h: 10,
             trigger: FrameTrigger::Click,
+            mon_x: 0,
+            mon_y: 0,
+            mon_w: 100,
+            mon_h: 100,
         }
     }
 
@@ -590,10 +621,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         {
             let s = Store::open(dir.path()).unwrap();
-            assert_eq!(s.schema_version().unwrap(), 1);
+            assert_eq!(s.schema_version().unwrap(), 2);
         }
         let s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 1);
+        assert_eq!(s.schema_version().unwrap(), 2);
     }
 
     #[test]
@@ -714,6 +745,24 @@ mod tests {
         s.set_setting("model", "qwen3:4b").unwrap();
         s.set_setting("model", "qwen3:8b").unwrap();
         assert_eq!(s.setting("model").unwrap().as_deref(), Some("qwen3:8b"));
+    }
+
+    #[test]
+    fn run_summary_and_frame_geometry() {
+        let (_d, s) = store();
+        let t = s.get_or_create_task("x", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        assert!(run.summary.is_none());
+        s.set_run_summary(run.id, Some("Pay the invoices"), &["VPN".into()]).unwrap();
+        let run = s.run(run.id).unwrap();
+        assert_eq!(run.summary.as_deref(), Some("Pay the invoices"));
+        assert_eq!(run.prerequisites, vec!["VPN".to_string()]);
+
+        let id = s.insert_frame(&frame(run.id, 1, "Safari", "0001.webp")).unwrap();
+        let f = s.frame(id).unwrap();
+        assert_eq!((f.mon_w, f.mon_h), (100, 100));
+        assert_eq!(f.to_image_point(50, 25), Some((5, 3)));
+        assert_eq!(f.to_image_point(-1, 0), None);
     }
 
     #[test]

@@ -552,6 +552,10 @@ impl Worker {
             w,
             h,
             trigger,
+            mon_x: shot.mon_x,
+            mon_y: shot.mon_y,
+            mon_w: shot.mon_w,
+            mon_h: shot.mon_h,
         };
         match self.sink.frame(frame) {
             Ok(_) => {

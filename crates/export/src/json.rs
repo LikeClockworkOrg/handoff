@@ -1,0 +1,147 @@
+//! The machine-readable playbook (see docs/playbook-schema.json).
+
+use crate::{clicks_in, image_name, ExportInput};
+use serde_json::{json, Value};
+
+pub const SCHEMA_VERSION: u32 = 1;
+
+pub fn playbook(input: &ExportInput) -> Value {
+    let start = input.run.started_at;
+    let steps: Vec<Value> = input
+        .steps
+        .iter()
+        .map(|s| {
+            let frame = s.frame_id.and_then(|id| input.frames.iter().find(|f| f.id == id));
+            let clicks: Vec<Value> = clicks_in(&input.events, s.started_at, s.ended_at)
+                .iter()
+                .map(|e| {
+                    let image_point = frame.and_then(|f| f.to_image_point(e.x?, e.y?));
+                    json!({
+                        "offset_ms": e.ts - start,
+                        "button": e.button,
+                        "screen": { "x": e.x, "y": e.y },
+                        "image": image_point.map(|(x, y)| json!({ "x": x, "y": y })),
+                    })
+                })
+                .collect();
+            let mut shortcuts = Vec::new();
+            let mut typed = Vec::new();
+            for e in &input.events {
+                if e.ts < s.started_at || e.ts > s.ended_at {
+                    continue;
+                }
+                match e.kind.as_str() {
+                    "shortcut" => {
+                        if let Some(k) = &e.keys {
+                            shortcuts.push(k.clone());
+                        }
+                    }
+                    "typed" if input.include_typed => {
+                        if let Some(t) = e
+                            .payload
+                            .as_deref()
+                            .and_then(|p| serde_json::from_str::<Value>(p).ok())
+                            .and_then(|v| v["text"].as_str().map(str::to_string))
+                        {
+                            typed.push(t);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let window_title = frame.map(|f| f.window_title.clone()).unwrap_or_default();
+            json!({
+                "index": s.idx + 1,
+                "title": s.title,
+                "detail": s.description,
+                "app": s.app,
+                "window_title": window_title,
+                "offset_ms": s.started_at - start,
+                "duration_ms": s.ended_at - s.started_at,
+                "image": s.frame_id.map(|_| image_name(s.idx)),
+                "clicks": clicks,
+                "shortcuts": shortcuts,
+                "typed": typed,
+                "screen_text": frame.and_then(|f| f.ocr_text.clone()),
+                "user_edited": s.user_edited,
+            })
+        })
+        .collect();
+
+    let events: Vec<Value> = input
+        .events
+        .iter()
+        .filter(|e| input.include_typed || e.kind != "typed")
+        .map(|e| {
+            json!({
+                "offset_ms": e.ts - start,
+                "kind": e.kind,
+                "app": e.app,
+                "window_title": e.window_title,
+                "x": e.x,
+                "y": e.y,
+                "button": e.button,
+                "keys": e.keys,
+                "payload": e.payload.as_deref().and_then(|p| serde_json::from_str::<Value>(p).ok()),
+            })
+        })
+        .collect();
+
+    json!({
+        "schema_version": SCHEMA_VERSION,
+        "generator": "handoff",
+        "task": input.task.name,
+        "summary": input.run.summary,
+        "prerequisites": input.run.prerequisites,
+        "usually_takes": input.stats.as_ref().map(|s| json!({
+            "runs": s.count,
+            "median_ms": s.median_ms,
+            "min_ms": s.min_ms,
+            "max_ms": s.max_ms,
+            "p25_ms": s.p25_ms,
+            "p75_ms": s.p75_ms,
+        })),
+        "run": {
+            "started_at": input.run.started_at,
+            "ended_at": input.run.ended_at,
+            "active_ms": input.run.active_ms(),
+            "paused_ms": input.run.paused_ms,
+        },
+        "steps": steps,
+        "events": events,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture;
+
+    #[test]
+    fn playbook_shape() {
+        let input = fixture::input(std::path::PathBuf::from("/nonexistent"));
+        let v = playbook(&input);
+        assert_eq!(v["schema_version"], 1);
+        assert_eq!(v["task"], "Pay supplier invoices");
+        assert_eq!(v["usually_takes"]["runs"], 3);
+        assert_eq!(v["run"]["active_ms"], 540_000);
+        let steps = v["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0]["index"], 1);
+        assert_eq!(steps[0]["image"], "images/step-01.webp");
+        assert_eq!(steps[0]["clicks"][0]["image"]["x"], 100);
+        assert_eq!(steps[0]["clicks"][0]["image"]["y"], 50);
+        assert_eq!(steps[1]["typed"][0], "acme");
+        assert_eq!(steps[1]["user_edited"], true);
+        assert_eq!(v["events"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn typed_events_dropped_when_excluded() {
+        let mut input = fixture::input(std::path::PathBuf::from("/nonexistent"));
+        input.include_typed = false;
+        let v = playbook(&input);
+        assert_eq!(v["events"].as_array().unwrap().len(), 2);
+        assert!(v["steps"][1]["typed"].as_array().unwrap().is_empty());
+    }
+}

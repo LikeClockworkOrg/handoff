@@ -3,6 +3,7 @@
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { api, humanize, when, clock, errorText, type RunDetail, type FrameView } from "../lib/api";
   import { go } from "../lib/nav.svelte";
+  import Steps from "../lib/Steps.svelte";
 
   let { runId }: { runId: number } = $props();
 
@@ -51,7 +52,7 @@
   async function finish() {
     try {
       await api.finalizeRun(runId);
-      go("library");
+      await load();
     } catch (e) {
       error = errorText(e);
     }
@@ -171,6 +172,8 @@
       {detail.run.status === "final" ? "Finished" : "Finish"}
     </button>
   </div>
+
+  <Steps {runId} frames={detail.frames} finished={detail.run.status === "final"} />
 {:else}
   <p class="muted">Loading…</p>
 {/if}

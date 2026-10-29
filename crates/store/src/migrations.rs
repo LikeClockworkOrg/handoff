@@ -1,6 +1,9 @@
 use crate::{Result, Store};
 
-const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_init.sql"),
+    include_str!("migrations/0002_steps_and_monitors.sql"),
+];
 
 impl Store {
     pub(crate) fn migrate(&mut self) -> Result<()> {

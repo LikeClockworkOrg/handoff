@@ -16,9 +16,13 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
 handoff-store.workspace = true
 handoff-capture.workspace = true
 handoff-analyze.workspace = true
+handoff-export.workspace = true
+image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true

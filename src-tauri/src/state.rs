@@ -13,6 +13,8 @@ pub struct AppState {
     pub store: Arc<Mutex<Store>>,
     pub session: Mutex<Option<Session>>,
     pub current: Mutex<Option<CurrentRun>>,
+    /// Loaded OCR engine, kept between analyses because loading the models takes a moment.
+    pub ocr: Mutex<Option<Arc<handoff_analyze::ocr::Ocr>>>,
 }
 
 impl AppState {
@@ -21,6 +23,7 @@ impl AppState {
             store: Arc::new(Mutex::new(store)),
             session: Mutex::new(None),
             current: Mutex::new(None),
+            ocr: Mutex::new(None),
         }
     }
 }

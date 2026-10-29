@@ -11,6 +11,8 @@ pub fn run() {
     tracing_subscriber::fmt().with_env_filter(filter).init();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let mut store = handoff_store::Store::open(&data_dir)?;
@@ -53,6 +55,13 @@ pub fn run() {
             commands::review::delete_frame,
             commands::review::mark_pause,
             commands::review::remove_pause,
+            commands::analyze::ollama_status,
+            commands::analyze::ocr_status,
+            commands::analyze::download_ocr_models,
+            commands::analyze::analyze_run,
+            commands::analyze::list_steps,
+            commands::analyze::update_step,
+            commands::analyze::export_run,
             commands::settings::list_exclusions,
             commands::settings::add_exclusion,
             commands::settings::remove_exclusion,

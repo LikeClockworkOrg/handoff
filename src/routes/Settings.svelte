@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, errorText, type Exclusion, type Settings } from "../lib/api";
+  import { api, errorText, type Exclusion, type Settings, type OllamaStatus } from "../lib/api";
 
   let exclusions = $state<Exclusion[]>([]);
   let settings = $state<Settings | null>(null);
+  let ollama = $state<OllamaStatus | null>(null);
+  let model = $state("");
   let kind = $state<Exclusion["kind"]>("app");
   let pattern = $state("");
   let error = $state("");
@@ -12,6 +14,18 @@
     try {
       exclusions = await api.listExclusions();
       settings = await api.getSettings();
+      ollama = await api.ollamaStatus();
+      model = ollama.selected ?? "";
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function chooseModel(name: string) {
+    try {
+      await api.setSetting("model", name);
+      ollama = await api.ollamaStatus();
+      model = ollama.selected ?? "";
     } catch (e) {
       error = errorText(e);
     }
@@ -96,6 +110,26 @@
       Leave this off when the task involves passwords or personal data. Applies to the next
       recording.
     </p>
+  </div>
+
+  <div class="panel">
+    <h2>Local model</h2>
+    {#if ollama?.reachable && ollama.models.length > 0}
+      <label for="model">Model used to write step descriptions</label>
+      <select id="model" bind:value={model} onchange={() => chooseModel(model)}>
+        {#each ollama.models as m}
+          <option value={m}>{m}</option>
+        {/each}
+      </select>
+      <p class="muted">Small text models (4B class, for example <code>qwen3:4b</code>) are quick on a laptop.</p>
+    {:else if ollama?.reachable}
+      <p class="muted">Ollama is running but has no models yet. In a terminal: <code>ollama pull qwen3:4b</code></p>
+    {:else}
+      <p class="muted">
+        Ollama is not running. Install it from <code>ollama.com</code>, then <code>ollama pull qwen3:4b</code>.
+        Without it, guides get plain step names you can edit.
+      </p>
+    {/if}
   </div>
 
   <div class="panel">

@@ -6,8 +6,8 @@
 |---|---|---|
 | `handoff-store` | rusqlite | Schema, migrations, models, queries. Owns no files, only paths. |
 | `handoff-capture` | store (types), xcap, rdev, active-win-pos-rs, image_hasher | Active window poll, global input hub, screenshots, dedupe, exclusion gate, the `Session` worker. |
-| `handoff-analyze` | store | Duration statistics. Segmentation, OCR text handling and Ollama prompts arrive in M2. |
-| `handoff-export` | store, analyze | Markdown, JSON playbook and HTML writers (M2). |
+| `handoff-analyze` | store, ocrs, reqwest | Duration statistics, idle gaps, step segmentation, OCR (ocrs), Ollama client and prompts. |
+| `handoff-export` | store, analyze, imageproc | Markdown guide, JSON playbook and click-annotated screenshots. HTML export later. |
 | `handoff` (src-tauri) | all of the above, tauri | Commands, tray, app state, the `StoreSink` that wires capture into the store and emits status to the UI. |
 
 The library crates never touch the UI, so a CLI can drive them later.
@@ -61,6 +61,30 @@ heartbeat tick (2 s) ───────────────┘
   paused.
 - **Crash recovery.** A run still in `recording` at startup is closed with the current time and
   lands in `review`.
+
+## Analysis
+
+`analyze_run` (an async Tauri command) does four things in order and reports progress to the UI:
+
+1. **OCR** every kept frame that has no text yet, with ocrs on a blocking thread. The two model
+   files (about 30 MB) are downloaded once into `<data_dir>/models/` from the Settings or Guide
+   panel; without them this step is skipped.
+2. **Segment** frames and events into steps (`analyze::segment`): a new step starts on a window
+   change, after 20 s of nothing, or on a click more than 8 s after the previous click. Steps
+   under 3 s with no clicks merge into a neighbour. Each step's representative frame is the click
+   frame nearest its midpoint.
+3. **Describe** each step with the local model in JSON mode (`llm::prompts`): app, title, click
+   count, shortcuts, typed text when enabled, the OCR lines that appeared during the step and an
+   excerpt of the final screen. The model is told not to invent values. Without Ollama, a
+   template sentence is used instead. User-edited steps survive re-analysis.
+4. **Summarise** the guide (two or three sentences plus prerequisites) from the step titles.
+
+## Export
+
+`handoff_export::export` writes `<dest>/<task-slug>-<date>/` with `guide.md`, `playbook.json`
+(schema in `docs/playbook-schema.json`) and `images/step-NN.webp`, each step's representative
+frame with that step's clicks drawn as red markers. Click positions are mapped from the OS's
+global coordinates onto the image through the monitor rectangle stored with the frame.
 
 ## UI
 

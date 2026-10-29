@@ -26,8 +26,10 @@ the export still works with plain descriptions.
 
 ## Status
 
-Milestone M0 (recorder skeleton). Record, pause, stop, exclusions and the Library with durations
-work. Step segmentation, model descriptions, the Review screen and export are next. See
+Milestones M0 to M2 are in: record, pause, stop, exclusions, review (remove an app, delete
+screenshots, mark breaks), the Library with durations, step detection, text recognition, model
+descriptions through Ollama, and export to Markdown plus a JSON playbook. Next are the macOS
+permissions checklist and a signed DMG (M3), then Windows and Linux polish (M4). See
 [docs/architecture.md](docs/architecture.md) for the design and [docs/prior-art.md](docs/prior-art.md)
 for the tools that were considered first.
 

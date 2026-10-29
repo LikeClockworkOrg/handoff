@@ -12,3 +12,10 @@ handoff-store.workspace = true
 handoff-analyze.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+image.workspace = true
+imageproc = { version = "0.27", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
