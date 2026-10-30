@@ -57,6 +57,9 @@ Nothing leaves your computer. There is no account and no upload.
 
 The timer shows active time only: pauses and excluded apps are not counted.
 
+Scrolling is recorded too: when you scroll down a long page to reach a button, the step says
+"Scroll down to “Confirm payment”" and its screenshot shows where you scrolled to.
+
 ### From the menu bar
 
 Handoff's icon in the menu bar (the notification area on Windows and Linux) does the same

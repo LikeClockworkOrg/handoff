@@ -5,8 +5,8 @@ use std::collections::HashSet;
 // example into every guide.
 pub const STEP_SYSTEM: &str = "You write handover instructions for an office task from what was \
 captured on screen. You get the app and window in front, how many clicks happened and the text \
-under each click (the button or field that was clicked; trust it over the rest of the screen), the keyboard \
-shortcuts used, optionally the text typed, and text read off the screen before and after the \
+under each click (the button or field that was clicked; trust it over the rest of the screen), whether \
+the page was scrolled to reach it (then say so: \"Scroll down to ...\"), the keyboard shortcuts used, optionally the text typed, and text read off the screen before and after the \
 step. Reply with JSON only: {\"title\": \"...\", \"detail\": \"...\", \"inputs\": [\"...\"], \"part_of_task\": true}. \
 The title is one instruction of at most 12 words, addressed to the reader, in the pattern \
 \"<verb> <thing> in <app>\", where every name comes from the material. The detail is one or two \
@@ -121,6 +121,8 @@ pub struct StepContext<'a> {
     /// Text under each click, in order, read from the screenshot taken just after it.
     pub clicked: &'a [String],
     pub shortcuts: &'a [String],
+    /// Scroll directions in order ("down").
+    pub scrolls: &'a [String],
     pub typed: Option<&'a str>,
     pub key_count: u32,
     pub duration_ms: i64,
@@ -184,6 +186,9 @@ pub fn step_user_prompt(ctx: &StepContext) -> String {
         if ctx.app.is_empty() { "unknown" } else { ctx.app },
         if ctx.title.is_empty() { "unknown" } else { ctx.title }
     ));
+    if !ctx.scrolls.is_empty() {
+        p.push_str(&format!("Scrolled the page: {}\n", ctx.scrolls.join(", then ")));
+    }
     p.push_str(&format!("Clicks: {}\n", ctx.clicks));
     let labels: Vec<String> = ctx
         .clicked
@@ -446,6 +451,7 @@ mod tests {
             clicks: 2,
             clicked: &["Approve invoice 1042".to_string(), "".to_string()],
             shortcuts: &shortcuts,
+            scrolls: &["down".to_string()],
             typed: None,
             key_count: 7,
             duration_ms: 12_400,
@@ -457,6 +463,7 @@ mod tests {
         assert!(p.contains("Step 1 of 3"));
         assert!(p.contains("Took about 12 seconds"));
         assert!(p.contains("Shortcuts used: Cmd+S"));
+        assert!(p.contains("Scrolled the page: down\n"));
         assert!(p.contains("Clicked on, in order (text under each click): \"Approve invoice 1042\"\n"));
         assert!(p.contains("Keys typed: 7"));
         assert!(p.contains("Welcome back"));

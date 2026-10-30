@@ -359,6 +359,7 @@ pub async fn analyze_run(
                 clicks: seg.clicks.len(),
                 clicked: &clicked[i],
                 shortcuts: &seg.shortcuts,
+                scrolls: &seg.scrolls,
                 typed: typed.as_deref(),
                 key_count: seg.key_count,
                 duration_ms: seg.duration_ms(),

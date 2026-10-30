@@ -54,6 +54,7 @@ pub fn playbook(input: &ExportInput) -> Value {
                 "duration_ms": s.ended_at - s.started_at,
                 "image": s.frame_id.map(|_| image_name(s.idx)),
                 "image_area": frame.map(|f| json!({ "x": f.mon_x, "y": f.mon_y, "w": f.mon_w, "h": f.mon_h })),
+                "scrolls": crate::scrolls_in(&input.events, s.started_at, s.ended_at),
                 "clicks": clicks,
                 "shortcuts": shortcuts,
                 "typed": typed,

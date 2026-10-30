@@ -146,6 +146,51 @@ pub fn screen_text(frame: &Frame) -> Option<String> {
 }
 
 /// Clicks that fall inside a step's time range.
+/// A scroll in a step, and the control clicked after it, which it was scrolling to.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct ScrollTo {
+    pub direction: String,
+    /// Points.
+    pub distance: i64,
+    /// The label of the control clicked next, when a click followed in the step.
+    pub to: Option<String>,
+}
+
+impl ScrollTo {
+    /// "Scroll down to “Payment details”", for the guide.
+    pub fn line(&self) -> String {
+        match &self.to {
+            Some(t) => format!("Scroll {} to “{}”", self.direction, t),
+            None => format!("Scroll {}", self.direction),
+        }
+    }
+}
+
+/// The scrolls in a step, each with what was clicked after it (redacted like other text).
+pub fn scrolls_in(events: &[Event], start: i64, end: i64) -> Vec<ScrollTo> {
+    let within: Vec<&Event> = events.iter().filter(|e| e.ts >= start && e.ts <= end).collect();
+    within
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.kind == "scroll")
+        .filter_map(|(i, e)| {
+            let p: serde_json::Value = serde_json::from_str(e.payload.as_deref()?).ok()?;
+            let to = within[i + 1..]
+                .iter()
+                .take_while(|n| n.kind != "scroll")
+                .find(|n| n.kind == "click")
+                .and_then(|c| click_target(c)?.get("label")?.as_str().map(str::trim).map(String::from))
+                .filter(|l| !l.is_empty())
+                .map(|l| handoff_analyze::redact::scrub(&l));
+            Some(ScrollTo {
+                direction: p.get("direction")?.as_str()?.to_string(),
+                distance: p.get("distance").and_then(|d| d.as_i64()).unwrap_or(0),
+                to,
+            })
+        })
+        .collect()
+}
+
 pub fn clicks_in(events: &[Event], start: i64, end: i64) -> Vec<&Event> {
     events
         .iter()
@@ -477,6 +522,42 @@ mod typed_tests {
         let v = json::playbook(&input);
         let raw = v["events"].to_string();
         assert!(!raw.contains("4111") && !raw.contains("example.c"), "raw events carry no typed text");
+    }
+}
+
+#[cfg(test)]
+mod scroll_tests {
+    use super::*;
+
+    fn ev(ts: i64, kind: &str, payload: &str) -> Event {
+        Event {
+            id: ts,
+            run_id: 1,
+            ts,
+            kind: kind.into(),
+            x: Some(10),
+            y: Some(10),
+            button: None,
+            keys: None,
+            app: "Safari".into(),
+            window_title: "Supplier".into(),
+            payload: Some(payload.into()),
+        }
+    }
+
+    #[test]
+    fn a_scroll_names_what_was_clicked_after_it() {
+        let events = [
+            ev(1, "scroll", r#"{"direction":"down","distance":900}"#),
+            ev(2, "click", r#"{"target":{"role":"button","label":"Mark as checked"}}"#),
+            ev(3, "scroll", r#"{"direction":"up","distance":300}"#),
+        ];
+        let s = scrolls_in(&events, 0, 10);
+        assert_eq!(s.len(), 2);
+        assert_eq!(s[0].line(), "Scroll down to “Mark as checked”");
+        assert_eq!(s[0].distance, 900);
+        assert_eq!(s[1].line(), "Scroll up", "nothing clicked after it");
+        assert!(scrolls_in(&events, 4, 10).is_empty(), "outside the step");
     }
 }
 

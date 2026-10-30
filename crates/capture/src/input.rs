@@ -29,7 +29,14 @@ pub enum InputEvent {
         modifiers: Vec<&'static str>,
         text: Option<String>,
     },
+    /// A scroll, in points (about 40 per wheel notch): `dy` above zero is up (towards the top of
+    /// the page), `dx` above zero is right. The pointer was at `x`, `y` (NaN when unknown).
+    Scroll { ts: i64, x: f64, y: f64, dx: f64, dy: f64 },
 }
+
+/// Points per wheel notch, where the platform counts notches rather than points.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+const NOTCH: f64 = 40.0;
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct InputStatus {
@@ -259,6 +266,13 @@ fn emit_click(button: &'static str, x: f64, y: f64) {
     });
 }
 
+fn emit_scroll(x: f64, y: f64, dx: f64, dy: f64) {
+    if dx == 0.0 && dy == 0.0 {
+        return;
+    }
+    publish(InputEvent::Scroll { ts: crate::now_ms(), x, y, dx, dy });
+}
+
 fn emit_key(key: rdev::Key, modifiers: &Modifiers, text: Option<String>) {
     use rdev::Key;
     if matches!(
@@ -315,7 +329,7 @@ fn listen() {
 
 #[cfg(target_os = "macos")]
 mod mac_tap {
-    use super::{emit_click, emit_key, seen, Modifiers};
+    use super::{emit_click, emit_key, emit_scroll, seen, Modifiers};
     use std::ffi::c_void;
     use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
@@ -373,6 +387,7 @@ mod mac_tap {
     const KEY_DOWN: u32 = 10;
     const KEY_UP: u32 = 11;
     const FLAGS_CHANGED: u32 = 12;
+    const SCROLL_WHEEL: u32 = 22;
     const OTHER_DOWN: u32 = 25;
     const OTHER_DRAGGED: u32 = 27;
     const TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
@@ -380,6 +395,9 @@ mod mac_tap {
     // CGEventField.
     const MOUSE_BUTTON_NUMBER: u32 = 3;
     const KEYBOARD_KEYCODE: u32 = 9;
+    // Scroll distance in points, vertical and horizontal (kCGScrollWheelEventPointDeltaAxis1/2).
+    const SCROLL_POINT_DELTA_Y: u32 = 96;
+    const SCROLL_POINT_DELTA_X: u32 = 97;
 
     static TAP: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
@@ -395,6 +413,7 @@ mod mac_tap {
             KEY_DOWN,
             KEY_UP,
             FLAGS_CHANGED,
+            SCROLL_WHEEL,
         ]
         .iter()
         .fold(0u64, |m, t| m | (1 << t));
@@ -457,6 +476,13 @@ mod mac_tap {
                 };
                 emit_click(button, p.x, p.y);
             }
+            SCROLL_WHEEL => {
+                let p = CGEventGetLocation(event);
+                let dy = CGEventGetIntegerValueField(event, SCROLL_POINT_DELTA_Y) as f64;
+                // Axis 2 is positive to the left.
+                let dx = -(CGEventGetIntegerValueField(event, SCROLL_POINT_DELTA_X) as f64);
+                emit_scroll(p.x, p.y, dx, dy);
+            }
             KEY_DOWN => {
                 let code = CGEventGetIntegerValueField(event, KEYBOARD_KEYCODE);
                 let modifiers = Modifiers::from_cg_flags(CGEventGetFlags(event));
@@ -516,6 +542,13 @@ fn on_event(event: rdev::Event) {
                 emit_key(key, &modifiers, text);
             }
         },
+        EventType::Wheel { delta_x, delta_y } => {
+            let (x, y) = st.mouse;
+            drop(st);
+            // rdev counts notches, positive up and to the right.
+            emit_scroll(x, y, delta_x as f64 * NOTCH, delta_y as f64 * NOTCH);
+            return;
+        }
         EventType::KeyRelease(key) => match key {
             Key::ShiftLeft | Key::ShiftRight => st.modifiers.shift = false,
             Key::ControlLeft | Key::ControlRight => st.modifiers.ctrl = false,
@@ -571,7 +604,10 @@ fn parse_cursorpos(out: &str) -> Option<(f64, f64)> {
 /// without a marker. Characters are not available here, only keys, so typed text is not.
 #[cfg(target_os = "linux")]
 mod evdev_hook {
-    use super::{active, emit_click, emit_key, evdev_button, evdev_key, evdev_modifier, hub, parse_cursorpos, seen, Modifiers};
+    use super::{
+        active, emit_click, emit_key, emit_scroll, evdev_button, evdev_key, evdev_modifier, hub, parse_cursorpos, seen,
+        Modifiers, NOTCH,
+    };
     use std::os::fd::AsRawFd;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -636,6 +672,19 @@ mod evdev_hook {
                 }
                 let Ok(events) = dev.fetch_events() else { continue };
                 for ev in events {
+                    // REL_WHEEL (8) and REL_HWHEEL (6), in notches, positive up and to the right.
+                    if ev.event_type() == evdev::EventType::RELATIVE && matches!(ev.code(), 6 | 8) {
+                        if seen() {
+                            let n = ev.value() as f64 * NOTCH;
+                            let (x, y) = cursor();
+                            if ev.code() == 8 {
+                                emit_scroll(x, y, 0.0, n);
+                            } else {
+                                emit_scroll(x, y, n, 0.0);
+                            }
+                        }
+                        continue;
+                    }
                     if ev.event_type() != evdev::EventType::KEY || !seen() {
                         continue;
                     }

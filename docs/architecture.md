@@ -80,6 +80,12 @@ heartbeat tick (2 s) ───────────────┘
   system delivers nothing; `rdev::listen` cannot be stopped once started, so on Windows and
   Linux each event is dropped in the callback unread and uncounted. The shortcut watcher in
   `shortcut.rs` subscribes per recording too.
+- **Scrolling** comes from the same hooks (the tap's scroll-wheel events in points; rdev's
+  `Wheel` and evdev's `REL_WHEEL`/`REL_HWHEEL` in notches of 40 points). The session joins a
+  scroll into one `scroll` event (direction, distance) once it pauses for 700 ms or a click, key
+  or window change comes; under 40 points it is a nudge and dropped. A frame is taken where the
+  scroll stopped. Exports pair each scroll with the next click in the step
+  (`export::scrolls_in`): "Scroll down to “Confirm payment”".
 - **Screenshots** are taken on click (120 ms after the press so the UI has reacted, debounced at
   150 ms), on window change, and on the 2 s heartbeat. Heartbeat frames are dropped when their
   16x16 gradient hash is within 10 bits of the last kept frame. Click and window frames are always

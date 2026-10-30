@@ -24,6 +24,8 @@ pub struct Segment {
     pub title: String,
     pub clicks: Vec<Click>,
     pub shortcuts: Vec<String>,
+    /// Scrolls, as their direction ("down"), in order.
+    pub scrolls: Vec<String>,
     pub key_count: u32,
     /// Typed text bursts, only present when typed-text capture was on.
     pub typed: Vec<String>,
@@ -156,6 +158,16 @@ pub fn segment(frames: &[Frame], events: &[Event], run_end: i64, cfg: &SegmentCo
                         c.shortcuts.push(k.clone());
                     }
                 }
+                "scroll" => {
+                    let dir = e
+                        .payload
+                        .as_deref()
+                        .and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
+                        .and_then(|v| v.get("direction")?.as_str().map(String::from));
+                    if let Some(d) = dir {
+                        c.scrolls.push(d);
+                    }
+                }
                 "keycount" | "typed" => {
                     c.key_count += payload_count(e);
                     if let Some(text) = payload_text(e) {
@@ -190,6 +202,9 @@ fn absorb(into: &mut Segment, seg: Segment, before: bool) {
         let mut typed = seg.typed;
         typed.extend(into.typed.drain(..));
         into.typed = typed;
+        let mut scrolls = seg.scrolls;
+        scrolls.extend(into.scrolls.drain(..));
+        into.scrolls = scrolls;
         let mut clicks = seg.clicks;
         clicks.extend(into.clicks.drain(..));
         into.clicks = clicks;
@@ -198,6 +213,7 @@ fn absorb(into: &mut Segment, seg: Segment, before: bool) {
         into.frame_ids.extend(seg.frame_ids);
         into.shortcuts.extend(seg.shortcuts);
         into.typed.extend(seg.typed);
+        into.scrolls.extend(seg.scrolls);
         into.clicks.extend(seg.clicks);
     }
     into.key_count += seg.key_count;
