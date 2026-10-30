@@ -140,6 +140,7 @@ pub fn has_sound(samples: &[f32]) -> bool {
     samples.iter().any(|s| s.abs() > 0.01)
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn write_wav(path: &Path, samples: &[f32]) -> Result<(), String> {
     let spec = hound::WavSpec {
         channels: 1,

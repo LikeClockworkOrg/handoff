@@ -5,7 +5,9 @@
 use crate::commands::record::stop_current;
 use crate::tray::{open_note, show_main};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+#[cfg(target_os = "macos")]
+use std::time::Duration;
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, Runtime};
 
 /// When a shortcut last arrived through the system's hot-key events.

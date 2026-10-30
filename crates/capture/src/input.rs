@@ -136,6 +136,13 @@ fn hub() -> &'static Hub {
     })
 }
 
+/// Whether input is being read now (a recording or the Settings check): other listeners, such as
+/// the accessibility bus on Linux, drop what arrives at any other time.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn listening() -> bool {
+    active()
+}
+
 /// Whether anything wants input now: a recording, or a check that has not run out.
 fn active() -> bool {
     let h = hub();

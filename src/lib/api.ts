@@ -296,7 +296,7 @@ export interface Settings {
   capture_typed_text: boolean;
   screenshot_area: "window" | "screen";
   offline: boolean;
-  desktop: { wayland: boolean; window_tracking: boolean; name: string };
+  desktop: { wayland: boolean; window_tracking: boolean; name: string; password_fields: boolean };
   data_dir: string;
   platform: string;
   input: { started: boolean; method: string; events_seen: number; error: string | null };

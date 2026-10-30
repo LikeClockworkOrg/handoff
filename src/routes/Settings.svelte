@@ -404,7 +404,8 @@
     </label>
     <p class="muted">
       When off, Handoff keeps only how many keys were pressed and which shortcuts were used.
-      Nothing typed into a password field is ever kept, on or off. Leave it off when the task
+      Nothing typed into a password field is ever kept, on or off; where a desktop cannot tell a
+      password field from others, typed text is not kept at all. Leave it off when the task
       involves other personal data. Applies to the next recording.
     </p>
   </div>
@@ -509,6 +510,10 @@
           <span>{settings.desktop.window_tracking ? "✓ Seen" : "✗ Not seen"}</span>
         </li>
         <li>
+          <span>Password fields</span>
+          <span>{settings.desktop.password_fields ? "✓ Recognised" : "✗ Not recognised"}</span>
+        </li>
+        <li>
           <span>Mouse and keyboard</span>
           <span>
             {#if settings.input.error}✗ No access
@@ -534,6 +539,13 @@
           Handoff cannot see which window is in front here, so exclusions cannot pause a recording
           and screenshots show the whole screen. It can on X11, and on Wayland in KDE Plasma and
           Hyprland.
+        </p>
+      {/if}
+      {#if !settings.desktop.password_fields}
+        <p class="warn-text">
+          Handoff cannot tell when a password field has the focus here (the accessibility bus,
+          AT-SPI, is not running), so typed text is never kept on this desktop, even with Record
+          what I type on. Keys are still counted.
         </p>
       {/if}
       {#if settings.input.error}<p class="warn-text">{settings.input.error}</p>{/if}

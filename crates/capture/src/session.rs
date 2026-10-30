@@ -68,6 +68,9 @@ pub struct SessionConfig {
     pub on_handoff: fn(f64, f64) -> bool,
     /// Whether the focused control is a password field: keys are not kept while it is.
     pub password_probe: fn() -> bool,
+    /// Whether this desktop can tell a password field has the focus at all. Where it cannot,
+    /// typed text is not kept, whatever `capture_typed_text` says.
+    pub password_fields_recognised: fn() -> bool,
 }
 
 /// A click outside the window being worked in (a menu, a popover, another window) widens the
@@ -90,6 +93,7 @@ impl SessionConfig {
             window_probe: active_window,
             on_handoff: crate::target::is_handoff_at,
             password_probe: crate::target::password_field_focused,
+            password_fields_recognised: crate::target::password_fields_recognised,
         }
     }
 }
@@ -219,8 +223,13 @@ fn scroll_direction(dx: f64, dy: f64) -> (&'static str, i64) {
 }
 
 impl Worker {
-    fn new(cfg: SessionConfig, sink: Box<dyn CaptureSink>, shared: Arc<Mutex<StatusEvent>>) -> Self {
+    fn new(mut cfg: SessionConfig, sink: Box<dyn CaptureSink>, shared: Arc<Mutex<StatusEvent>>) -> Self {
         let deduper = Deduper::new(cfg.dedupe_threshold);
+        if cfg.capture_typed_text && !(cfg.password_fields_recognised)() {
+            // A password could not be told from other typing: keep counts, never the text.
+            cfg.capture_typed_text = false;
+            tracing::warn!("typed text is not kept: this desktop cannot tell when a password field has the focus");
+        }
         Worker {
             cfg,
             sink,
@@ -835,6 +844,7 @@ mod tests {
         cfg.window_probe = || None;
         cfg.on_handoff = |_, _| false;
         cfg.password_probe = || false;
+        cfg.password_fields_recognised = || true;
         let shared = Arc::new(Mutex::new(StatusEvent {
             run_id: 1,
             state: CaptureState::Recording,
@@ -976,6 +986,16 @@ mod tests {
         assert_eq!(events[0].keys.as_deref(), Some("Ctrl+S"));
         assert_eq!(events[1].kind, "keycount");
         assert_eq!(events[1].payload.as_deref(), Some(r#"{"count":2}"#));
+    }
+
+    #[test]
+    fn no_typed_text_where_password_fields_cannot_be_recognised() {
+        let w = worker(Arc::new(MemSink::default()), ExclusionSet::default());
+        let mut cfg = w.cfg.clone();
+        cfg.capture_typed_text = true;
+        cfg.password_fields_recognised = || false;
+        let w = Worker::new(cfg, Box::new(Arc::new(MemSink::default())), w.shared.clone());
+        assert!(!w.cfg.capture_typed_text);
     }
 
     #[test]
