@@ -25,3 +25,8 @@ rdev = { git = "https://github.com/rustdesk-org/rdev", branch = "master" }
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSRunningApplication", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString"] }
+
+# Wayland: input from /dev/input (the X11 hook sees only XWayland apps there).
+[target.'cfg(target_os = "linux")'.dependencies]
+evdev = "0.12"
+libc = "0.2"

@@ -269,7 +269,7 @@ export interface Settings {
   desktop: { wayland: boolean; window_tracking: boolean; name: string };
   data_dir: string;
   platform: string;
-  input: { started: boolean; events_seen: number; error: string | null };
+  input: { started: boolean; method: string; events_seen: number; error: string | null };
 }
 
 export type ProcKind = "core" | "conditional" | "alternative";
@@ -315,6 +315,8 @@ export const api = {
   exportProcedure: (taskId: number, dest: string) => invoke<ExportResult>("export_procedure", { taskId, dest }),
   /** Read the mouse and keyboard for 20 s without recording, so the hook can be checked. */
   checkInput: () => invoke<void>("check_input"),
+  testScreenshot: () =>
+    invoke<{ ok: boolean; ms: number; width: number; height: number; error: string | null }>("test_screenshot"),
   startRecording: (taskName: string) => invoke<RecordingInfo>("start_recording", { taskName }),
   pauseRecording: () => invoke<void>("pause_recording"),
   resumeRecording: () => invoke<void>("resume_recording"),

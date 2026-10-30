@@ -284,9 +284,16 @@ the user's own mail app; Handoff makes no network request of its own.
   - window tracking (the app and title in front, so exclusions and frame cropping) works on KDE
     Plasma (KWin) and Hyprland through active-win-pos-rs, not on GNOME; Settings warns that
     exclusions cannot pause a recording where it is missing (`window::desktop`);
-  - the input hook (rdev, X11) sees only XWayland clients, so clicks and keys are not recorded
-    from native Wayland apps; Settings says so;
+  - input is read from the input devices (`/dev/input`, the `evdev` crate) instead of the X11
+    hook, which sees only XWayland clients. That needs the user in the `input` group; Settings
+    says how when it is not. Devices are opened only while input is wanted and closed after.
+    evdev gives keys but no characters (no keymap), so typed text is not recorded; and Wayland
+    gives apps no pointer position, so a click's position comes from the compositor where it
+    tells (`hyprctl cursorpos` on Hyprland) and is otherwise unknown: the click is kept without
+    coordinates, its frame shows the window in front, and it has no marker;
   - xcap takes screenshots through the desktop portal where available;
   - the open-apps list for exclusions adds the installed apps (`.desktop` entries) whose program
     is running, named by window class (`StartupWMClass`), because the window list only has
-    X11 and XWayland windows.
+    X11 and XWayland windows;
+  - Settings → This desktop shows the session, whether the window in front is seen, input access,
+    click positions and a screenshot test; problem reports include the same.

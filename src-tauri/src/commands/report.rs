@@ -79,13 +79,23 @@ pub async fn problem_report_info(state: State<'_, AppState>) -> Result<ReportInf
         format!("Chip: {} ({})", chip(), std::env::consts::ARCH),
         format!("Local model: {model}"),
         format!(
-            "Input hook: {}",
+            "Input hook ({}): {}",
+            input.method,
             match &input.error {
                 Some(e) => format!("error: {e}"),
                 None => format!("{} events seen", input.events_seen),
             }
         ),
     ];
+    if cfg!(target_os = "linux") {
+        let d = handoff_capture::window::desktop();
+        details.push(format!(
+            "Desktop: {} ({}), window tracking {}",
+            if d.name.is_empty() { "unknown" } else { &d.name },
+            if d.wayland { "Wayland" } else { "X11" },
+            if d.window_tracking { "yes" } else { "no" },
+        ));
+    }
     if cfg!(target_os = "macos") {
         let yes = |b: bool| if b { "on" } else { "off" };
         details.push(format!(
