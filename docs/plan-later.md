@@ -1,6 +1,6 @@
 # Plan: after M6
 
-Status: proposed, 31 October 2026. Expands the "Later" part of [plan-next.md](plan-next.md).
+Status: agreed 31 October 2026 (see Decisions at the end). Expands the "Later" part of [plan-next.md](plan-next.md).
 M5 and M6 are built; the notarised release waits on the Apple secrets and on GitHub Actions
 minutes (back in November).
 
@@ -54,7 +54,7 @@ the original recordings, which also makes M9's shared library useful.
 - **Tests:** label mapping unit tests per platform; the suites below click named buttons and
   check the guide names them.
 
-### 3. Hand-run test kits (3 to 4 days)
+### 3. Hand-run test kits (3 to 4 days; the Windows VM is skipped for now, see Decisions)
 
 There is no Windows or Linux machine here, and CI only builds and runs unit tests. So:
 
@@ -178,11 +178,12 @@ guide and keep a link to update the page later.
 - **Recommendation:** yes, after the notarised release, since without signed releases there is
   nothing trustworthy to point to.
 
-## Decisions for you
+## Decisions (31 October 2026)
 
-1. M7 first (Windows and Linux privacy and click targets) before follow along? Recommended,
-   because of the password-field gap.
-2. For the Windows tests: is a Windows 11 Arm VM in UTM on this Mac acceptable? It needs about
-   64 GB of disk (the external drive is fine) and the free Microsoft ISO.
-3. Direct upload: agree to leave it out for now?
-4. Update checks: opt-in, weekly, notify only?
+1. **M7 first**, before follow along, because of the password-field gap.
+2. **No Windows VM for now.** Windows code is checked by CI (build and unit tests on
+   `windows-2022`) and by hand later; the PowerShell kit is written but not run until there is a
+   Windows machine. CI has no Actions minutes until 1 November, and Windows and Linux cannot be
+   built on this Mac, so M7 starts when CI can build it.
+3. **Direct upload is left out** for now.
+4. **Update checks:** opt-in, weekly, notify only, after the notarised release.
