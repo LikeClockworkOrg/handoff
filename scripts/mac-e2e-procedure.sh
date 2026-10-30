@@ -222,8 +222,8 @@ n=0; num={}; last=None
 for i,s in enumerate(st):
     if s['group'] is None or s['group']!=last: n+=1
     num[i]=n; last=s['group']
-print(e, st[e]['members'][0], f'{num[d]}. {st[d][\"title\"]}'[:14])" "$PJSON")"
-log "correcting: step $EMAIL_IDX (run step $EMAIL_STEP) is the same as '$DOWNLOAD_LABEL…'"
+print(e, st[e]['members'][0], (str(num[d]) + '. ' + st[d]['title'])[:14])" "$PJSON")"
+log "correcting: step $EMAIL_IDX (run step $EMAIL_STEP) is the same as '${DOWNLOAD_LABEL}...'"
 TITLES_BEFORE=$(python3 -c "import json,sys; p=json.loads(sys.argv[1]); print('|'.join(sorted(s['title'] for s in p['steps'] if s['kind']=='core')))" "$PJSON")
 BEFORE=$(q "select built_at from procedure")
 ax press Handoff AXButton Correct "$EMAIL_IDX" >/dev/null || die "Correct button"
