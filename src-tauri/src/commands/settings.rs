@@ -34,6 +34,8 @@ pub struct StorageUsage {
 #[derive(Debug, Clone, Serialize)]
 pub struct Settings {
     pub capture_typed_text: bool,
+    /// "window" (the default: frames show the window being worked in) or "screen".
+    pub screenshot_area: String,
     pub data_dir: String,
     pub platform: &'static str,
     pub input: InputStatus,
@@ -86,6 +88,11 @@ pub fn get_settings(state: State<AppState>) -> Result<Settings, String> {
             .map_err(err)?
             .as_deref()
             == Some("true"),
+        screenshot_area: store
+            .setting("screenshot_area")
+            .map_err(err)?
+            .filter(|v| v == "screen")
+            .unwrap_or_else(|| "window".into()),
         data_dir: store.data_dir().display().to_string(),
         platform: std::env::consts::OS,
         input: input::status(),
@@ -94,7 +101,7 @@ pub fn get_settings(state: State<AppState>) -> Result<Settings, String> {
 
 #[tauri::command]
 pub fn set_setting(state: State<AppState>, key: String, value: String) -> Result<(), String> {
-    const ALLOWED: &[&str] = &["capture_typed_text", "model", "transcriber"];
+    const ALLOWED: &[&str] = &["capture_typed_text", "screenshot_area", "model", "transcriber"];
     if !ALLOWED.contains(&key.as_str()) {
         return Err(format!("Unknown setting {key}."));
     }

@@ -53,6 +53,7 @@ pub fn playbook(input: &ExportInput) -> Value {
                 "offset_ms": s.started_at - start,
                 "duration_ms": s.ended_at - s.started_at,
                 "image": s.frame_id.map(|_| image_name(s.idx)),
+                "image_area": frame.map(|f| json!({ "x": f.mon_x, "y": f.mon_y, "w": f.mon_w, "h": f.mon_h })),
                 "clicks": clicks,
                 "shortcuts": shortcuts,
                 "typed": typed,
@@ -142,6 +143,7 @@ mod tests {
         assert_eq!(steps.len(), 2);
         assert_eq!(steps[0]["index"], 1);
         assert_eq!(steps[0]["image"], "images/step-01.webp");
+        assert_eq!(steps[0]["image_area"], json!({ "x": 0, "y": 0, "w": 2000, "h": 1000 }));
         assert_eq!(steps[0]["clicks"][0]["image"]["x"], 100);
         assert_eq!(steps[0]["clicks"][0]["image"]["y"], 50);
         assert_eq!(steps[1]["typed"][0], "acme");

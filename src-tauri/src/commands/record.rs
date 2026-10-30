@@ -64,6 +64,7 @@ pub fn start_recording(
             .map_err(err)?
             .as_deref()
             == Some("true");
+        cfg.whole_screen = store.setting("screenshot_area").map_err(err)?.as_deref() == Some("screen");
         (task, run, cfg)
     };
 
@@ -72,6 +73,7 @@ pub fn start_recording(
         app: app.clone(),
     };
     let session = Session::start(cfg, sink).map_err(err)?;
+    hide_from_capture(&app, true);
     let status = session.status();
     *state.session.lock().unwrap() = Some(session);
     *state.current.lock().unwrap() = Some(CurrentRun {
@@ -130,6 +132,21 @@ pub fn recording_status(state: State<AppState>) -> Option<RecordingInfo> {
     }
 }
 
+/// While recording, Handoff's own window is left out of screen captures (its own frames, and
+/// any other app's), so it never appears behind the work in a guide. macOS and Windows honour
+/// this; elsewhere it does nothing. HANDOFF_SHOW_IN_CAPTURE=1 keeps it visible, for
+/// scripts/readme-shots.sh, which screenshots Handoff while it records.
+fn hide_from_capture<R: Runtime>(app: &AppHandle<R>, hide: bool) {
+    if std::env::var_os("HANDOFF_SHOW_IN_CAPTURE").is_some() {
+        return;
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        if let Err(e) = w.set_content_protected(hide) {
+            tracing::warn!(error = %e, "content protection");
+        }
+    }
+}
+
 /// Stop the active session (if any), close the run in the store and return its summary.
 /// Shared by the Stop button and the tray's Quit.
 pub fn stop_current<R: Runtime>(app: &AppHandle<R>) -> Result<Option<RunSummary>, String> {
@@ -140,6 +157,7 @@ pub fn stop_current<R: Runtime>(app: &AppHandle<R>) -> Result<Option<RunSummary>
         return Ok(None);
     };
     let status = session.stop();
+    hide_from_capture(app, false);
     let mut store = state.store.lock().unwrap();
     let run = store.end_run(current.run_id, now_ms()).map_err(err)?;
     let frames = store.frame_count(run.id).map_err(err)?;
