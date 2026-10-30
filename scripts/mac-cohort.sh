@@ -14,7 +14,7 @@ OUT=${HANDOFF_E2E_DIR:-/tmp/handoff-e2e}/cohort-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$OUT"
 status=0
 rows=()
-for suite in mac-e2e mac-e2e-noisy mac-e2e-scenarios mac-e2e-menubar mac-e2e-procedure; do
+for suite in mac-e2e mac-e2e-noisy mac-e2e-scenarios mac-e2e-menubar mac-e2e-procedure mac-e2e-password; do
   start=$(date +%s)
   scripts/$suite.sh >"$OUT/$suite.txt" 2>&1
   code=$?
