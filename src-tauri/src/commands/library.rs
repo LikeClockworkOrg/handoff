@@ -66,3 +66,75 @@ pub fn delete_run(state: State<AppState>, run_id: i64) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// A search result, ready to show: where it is and a short piece of the text around the match.
+#[derive(Debug, Clone, Serialize)]
+pub struct SearchResult {
+    pub task_id: i64,
+    pub task_name: String,
+    pub run_id: Option<i64>,
+    /// "30 Oct".
+    pub date: Option<String>,
+    pub kind: &'static str,
+    /// From 1, for a step.
+    pub step: Option<i64>,
+    pub snippet: String,
+}
+
+/// About this many characters either side of the first word found.
+const SNIPPET: usize = 70;
+
+/// The text around the first of `words` in `text`, on one line, with secrets redacted.
+fn snippet(text: &str, words: &[String]) -> String {
+    let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lower = flat.to_lowercase();
+    let at = words.iter().filter_map(|w| lower.find(w.as_str())).min().unwrap_or(0);
+    // Character positions, so a cut never splits a letter.
+    let start_char = lower[..at].chars().count().saturating_sub(SNIPPET);
+    let chars: Vec<char> = flat.chars().collect();
+    let end_char = (start_char + 2 * SNIPPET + 20).min(chars.len());
+    let mut s: String = chars[start_char..end_char].iter().collect();
+    if start_char > 0 {
+        s = format!("…{}", s.trim_start());
+    }
+    if end_char < chars.len() {
+        s = format!("{}…", s.trim_end());
+    }
+    handoff_analyze::redact::scrub(&s)
+}
+
+/// Search task names, steps, notes and the text read off screenshots.
+#[tauri::command]
+pub fn search(state: State<AppState>, query: String) -> Result<Vec<SearchResult>, String> {
+    let words: Vec<String> = query.split_whitespace().map(|w| w.to_lowercase()).collect();
+    let hits = state.store.lock().unwrap().search(&query, 30).map_err(err)?;
+    Ok(hits
+        .into_iter()
+        .map(|h| SearchResult {
+            task_id: h.task_id,
+            task_name: h.task_name,
+            run_id: h.run_id,
+            date: h.run_started_at.and_then(chrono::DateTime::from_timestamp_millis).map(|d| {
+                d.with_timezone(&chrono::Local).format("%-d %b").to_string()
+            }),
+            kind: h.kind,
+            step: h.step_idx.map(|i| i + 1),
+            snippet: snippet(&h.text, &words),
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_snippet_is_the_text_around_the_match() {
+        let text = format!("{} Supplier Portal remittance {}", "lorem ".repeat(40), "ipsum ".repeat(40));
+        let s = snippet(&text, &["portal".into()]);
+        assert!(s.starts_with('…') && s.ends_with('…'));
+        assert!(s.contains("Supplier Portal remittance"));
+        assert!(s.chars().count() < 2 * SNIPPET + 30);
+        assert_eq!(snippet("Card 4111 1111 1111 1111 on file", &["card".into()]), "Card [redacted] on file");
+    }
+}

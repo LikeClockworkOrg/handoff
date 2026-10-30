@@ -237,6 +237,20 @@ first, then conditional steps, each without a note; an answer is stored as a not
 step's span (`answer_question`) and the question key in `question_skip`. A span note covers a step
 only when it overlaps it by more than a shared boundary (`Note::covers`).
 
+Questions also come from the runs themselves: each run step carries the model's confidence (below
+0.5 when its `why_clear` answer was false and no note explains the step) and its longest wait (1
+to 5 minutes without input, attributed to the step the wait began in). A procedure step is
+`unclear` when every rated member is, and keeps its longest member `wait` from one minute. The
+latest run is compared with the rest: a conditional step every other run has (from three runs)
+asks "you did not … on purpose?", one only the latest has asks whether it is part of the task now.
+Order: those, alternatives, conditions, waits, purposes; at most five. Review's Export step offers
+**Compare with the procedure** for a run the procedure was not built from, which rebuilds it.
+
+Each build whose steps differ from the last kept version (titles, kinds, members) is kept in
+`procedure_version` (migration 0008, twenty per task). `procedure::changes` compares two: steps
+match when they share a run step, else by title; the rest are added or removed, and a matched
+step whose kind changed is now always, now sometimes, or now one of several ways.
+
 Corrections (`procedure::Fix`, table `procedure_fix`, migration 0006) are operations on run step
 ids: `merge` two procedure steps (only when no run has both), `move` one run step to the step
 holding another (or to a step of its own), `exclude_run`. Excluded runs are left out before
@@ -289,6 +303,14 @@ On Linux the tray needs an AppIndicator host (GNOME needs an extension) and has 
 The look follows a native macOS utility: the system font, grouped lists, Mac-sized push buttons
 and a segmented tab control. The accent comes from `NSColor.controlAccentColor` through the
 `system_accent` command, so buttons match the native checkboxes and focus rings.
+
+## Search
+
+`Store::search` looks for every word of the query (case-insensitive `LIKE`, `%` and `_`
+escaped) in task names, step titles with descriptions, notes, and screen text (one hit per run,
+its first matching screenshot), at most 30 of each, most recent runs first. The data is local
+and small, so no full-text index is kept. The `search` command cuts a snippet around the first
+word found and redacts it like an export.
 
 ## Redaction
 

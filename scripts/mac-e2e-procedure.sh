@@ -12,7 +12,8 @@
 # question about the second approval, rebuilds, and checks the answer reached the step. Exports
 # the procedure and checks the guide reads that way. Then corrects it: merges the email
 # alternative into the download, undoes that, leaves the email run out and includes it again.
-# Last, exports the task as a handover pack and checks its overview and PDF.
+# Then compares the procedure with an earlier version, searches the library, and last exports
+# the task as a handover pack and checks its overview and PDF.
 
 set -u
 cd "$(dirname "$0")/.."
@@ -262,6 +263,42 @@ ax press Handoff AXButton "Include again" >/dev/null || die "Include again butto
 rebuilt "$BEFORE" || die "the procedure was not rebuilt after including the run again"
 check "corrections: Include again puts it back" python3 -c "
 import json,sys; p=json.loads(sys.argv[1]); assert not p['excluded'] and len(p['runs'])==3" "$PJSON"
+
+# ---- versions --------------------------------------------------------------------------------
+# Each change of the steps kept a version: compared with the one where the email run was left
+# out, the email remittance is new again and the download is one of several ways again.
+
+VERSIONS=$(q "select count(*) from procedure_version")
+[ "$VERSIONS" -ge 3 ] && ok "versions: each change of the steps is kept ($VERSIONS)" || bad "versions: each change of the steps is kept ($VERSIONS)"
+ax show Handoff AXPopUpButton "Choose an earlier version…" >/dev/null
+# The version built with the email run left out, as the menu names it ("30 Oct, 2 recordings").
+LEFT_OUT_AT=$(q "select built_at from procedure_version where json like '%\"excluded\":[%' and json not like '%\"excluded\":[]%' order by built_at desc limit 1")
+pick "Choose an earlier version…" "$(python3 -c "import datetime,sys; print(datetime.datetime.fromtimestamp(int(sys.argv[1])/1000).strftime('%-d %b'))" "$LEFT_OUT_AT"), 2" || die "Since"
+sleep 1.5
+CHANGED=$(handoff_text | grep -E '^(New|No longer done|Now only sometimes|Now done every time|Now one of several ways):' | tr '\n' '|')
+log "changed since the version without the email run: $CHANGED"
+echo "$CHANGED" | grep -q "Now one of several ways" && echo "$CHANGED" | grep -q "New:" \
+  && ok "versions: what changed since the email run was left out" || bad "versions: what changed since the email run was left out ($CHANGED)"
+
+# ---- search ----------------------------------------------------------------------------------
+
+ax press Handoff AXRadioButton Library >/dev/null; sleep 1.5
+click_at $(read -r x y w h <<<"$(rect_of Handoff AXSearchField Search || rect_of Handoff AXTextField Search)"; echo $((x + w / 2)) $((y + h / 2))) "search field"
+type_text "remittance"
+sleep 1.5
+FOUND=$(handoff_text)
+echo "$FOUND" | grep -qE '· step [0-9]+' && ok "search: finds steps that mention it" || bad "search: finds steps that mention it"
+echo "$FOUND" | grep -q '· on screen' && ok "search: finds it in what was on screen" || bad "search: finds it in what was on screen"
+RUN_DAY=$(python3 -c "import datetime,sys; print(datetime.datetime.fromtimestamp(int(sys.argv[1])/1000).strftime('%-d %b'))" "$(q "select max(r.started_at) from step s join run r on r.id = s.run_id where lower(s.title || ' ' || s.description) like '%remittance%'")")
+ax press Handoff AXButton "$RUN_DAY · step" >/dev/null || die "search result"
+sleep 2
+handoff_text | grep -q "2 Guide" && ok "search: a result opens the recording" || bad "search: a result opens the recording"
+osascript -e 'tell application "System Events" to keystroke "a" using command down' >/dev/null
+ax press Handoff AXRadioButton Library >/dev/null; sleep 1
+# Clear the search so the Library lists the tasks again.
+click_at $(read -r x y w h <<<"$(rect_of Handoff AXSearchField Search || rect_of Handoff AXTextField Search)"; echo $((x + w / 2)) $((y + h / 2))) "search field"
+osascript -e 'tell application "System Events" to keystroke "a" using command down' -e 'tell application "System Events" to key code 51' >/dev/null
+sleep 1
 
 # ---- handover pack ------------------------------------------------------------------------------
 

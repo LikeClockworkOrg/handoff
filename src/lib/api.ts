@@ -336,6 +336,14 @@ export interface ProcedureView {
   /** Each run step in the procedure, by id. */
   members: Record<string, { run_id: number; title: string }>;
   fixes: { id: number; label: string; fix: ProcFix }[];
+  /** Earlier versions, newest first: "30 Sep, 3 recordings". */
+  versions: { id: number; label: string }[];
+}
+
+export interface ProcChange {
+  kind: "added" | "removed" | "now_sometimes" | "now_always" | "now_one_of_several";
+  title: string;
+  how_often: string | null;
 }
 
 /** A correction of the procedure, by run step ids. */
@@ -343,6 +351,16 @@ export type ProcFix =
   | { kind: "merge"; a: number; b: number }
   | { kind: "move"; step: number; to: number | null }
   | { kind: "exclude_run"; run: number };
+
+export interface SearchResult {
+  task_id: number;
+  task_name: string;
+  run_id: number | null;
+  date: string | null;
+  kind: "task" | "step" | "note" | "screen";
+  step: number | null;
+  snippet: string;
+}
 
 export interface PackResult {
   dir: string;
@@ -363,11 +381,14 @@ export const api = {
   buildProcedure: (taskId: number) => invoke<ProcedureView>("build_procedure", { taskId }),
   correctProcedure: (taskId: number, fix: ProcFix) => invoke<ProcedureView>("correct_procedure", { taskId, fix }),
   undoCorrection: (taskId: number, id: number) => invoke<ProcedureView>("undo_correction", { taskId, id }),
+  procedureChanges: (taskId: number, versionId: number) =>
+    invoke<ProcChange[]>("procedure_changes", { taskId, versionId }),
   procedureQuestions: (taskId: number) => invoke<ProcQuestion[]>("procedure_questions", { taskId }),
   answerQuestion: (runId: number, stepId: number, text: string, source: "typed" | "voice") =>
     invoke<unknown>("answer_question", { runId, stepId, text, source }),
   skipQuestion: (taskId: number, key: string) => invoke<void>("skip_question", { taskId, key }),
   exportProcedure: (taskId: number, dest: string) => invoke<ExportResult>("export_procedure", { taskId, dest }),
+  search: (query: string) => invoke<SearchResult[]>("search", { query }),
   exportPack: (taskIds: number[], dest: string, title: string) =>
     invoke<PackResult>("export_pack", { taskIds, dest, title }),
   /** Read the mouse and keyboard for 20 s without recording, so the hook can be checked. */

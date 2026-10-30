@@ -11,9 +11,11 @@
     type ProcQuestion,
     type ProcStep,
     type ProcFix,
+    type ProcChange,
     type ExportResult,
   } from "../lib/api";
   import NoteComposer from "../lib/NoteComposer.svelte";
+  import { nav } from "../lib/nav.svelte";
 
   // One procedure from every recording of the task: the steps they share, the ones only some
   // have and when, and the alternatives. Questions ask about what nobody has explained yet.
@@ -27,6 +29,29 @@
   let building = $state(false);
   let progress = $state<{ done: number; total: number } | null>(null);
   let exported = $state<ExportResult | null>(null);
+  // What changed since an earlier version.
+  let since = $state<number | null>(null);
+  let changed = $state<ProcChange[] | null>(null);
+
+  async function compare(versionId: number | null) {
+    since = versionId;
+    changed = null;
+    if (versionId === null) return;
+    try {
+      changed = await api.procedureChanges(taskId, versionId);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  const changeText: Record<ProcChange["kind"], string> = {
+    added: "New",
+    removed: "No longer done",
+    now_sometimes: "Now only sometimes",
+    now_always: "Now done every time",
+    now_one_of_several: "Now one of several ways",
+  };
+
   // The step whose corrections are open, by index into the procedure's steps.
   let correcting = $state<number | null>(null);
   let error = $state("");
@@ -43,7 +68,13 @@
   }
 
   onMount(() => {
-    load();
+    // Opened to take in a new recording: rebuild straight away.
+    if (nav.rebuildProcedure) {
+      nav.rebuildProcedure = false;
+      load().then(build);
+    } else {
+      load();
+    }
     const un = listen<{ task_id: number; done: number; total: number }>("procedure-progress", (e) => {
       if (e.payload.task_id === taskId) progress = e.payload;
     });
@@ -328,6 +359,34 @@
     </ol>
   </div>
 
+  {#if v && v.versions.length > 0}
+    <div class="panel">
+      <h2>What changed</h2>
+      <label class="since">
+        <span>Since</span>
+        <select onchange={(e) => compare((e.currentTarget as HTMLSelectElement).value ? Number((e.currentTarget as HTMLSelectElement).value) : null)}>
+          <option value="">Choose an earlier version…</option>
+          {#each v.versions as ver (ver.id)}
+            <option value={ver.id} selected={since === ver.id}>{ver.label}</option>
+          {/each}
+        </select>
+      </label>
+      {#if changed !== null}
+        {#if changed.length === 0}
+          <p class="muted">Nothing changed in the steps since then.</p>
+        {:else}
+          <ul class="plain changes">
+            {#each changed as c, k (k)}
+              <li>
+                <span><strong>{changeText[c.kind]}:</strong> {c.title}{c.how_often ? ` (${c.how_often})` : ""}</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+    </div>
+  {/if}
+
   <div class="panel">
     <h2>Recordings</h2>
     <p class="muted">
@@ -489,6 +548,11 @@
   }
   .out {
     color: var(--muted);
+  }
+  .since {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
   h3 {
     font-size: 13px;

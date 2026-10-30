@@ -395,3 +395,19 @@ mod note_tests {
         assert!(both.covers(0, 100) && both.covers(100, 200) && !both.covers(200, 300));
     }
 }
+
+/// Something a search found: a task's name, a step, a note or text read off a screenshot.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SearchHit {
+    pub task_id: i64,
+    pub task_name: String,
+    /// The run it is in; none for a task's name.
+    pub run_id: Option<i64>,
+    pub run_started_at: Option<i64>,
+    /// "task", "step", "note" or "screen".
+    pub kind: &'static str,
+    /// The step's position in its run, for a step.
+    pub step_idx: Option<i64>,
+    /// The text that matched: a step's title and description, a note, a screenshot's text.
+    pub text: String,
+}

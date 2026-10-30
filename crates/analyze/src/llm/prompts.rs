@@ -7,7 +7,7 @@ pub const STEP_SYSTEM: &str = "You write handover instructions for an office tas
 captured on screen. You get the app and window in front, how many clicks happened and the text \
 under each click (the button or field that was clicked; trust it over the rest of the screen), whether \
 the page was scrolled to reach it (then say so: \"Scroll down to ...\"), the keyboard shortcuts used, optionally the text typed, and text read off the screen before and after the \
-step. Reply with JSON only: {\"title\": \"...\", \"detail\": \"...\", \"inputs\": [\"...\"], \"part_of_task\": true}. \
+step. Reply with JSON only: {\"title\": \"...\", \"detail\": \"...\", \"inputs\": [\"...\"], \"part_of_task\": true, \"why_clear\": true}. \
 The title is one instruction of at most 12 words, addressed to the reader, in the pattern \
 \"<verb> <thing> in <app>\", where every name comes from the material. The detail is one or two \
 short instructions a new colleague can follow. Write instructions (\"Open...\", \"Click...\", \
@@ -17,7 +17,8 @@ Use only names, numbers, files and buttons that appear in the material. When the
 not say what was clicked, say where the work happened (the app and the window title) instead of \
 guessing. part_of_task is false only when the step clearly has nothing to do with the task \
 named (reading the news or the weather, personal mail, a game) and true otherwise, including \
-when unsure. Notes from the person who did the task explain why they did things: they outrank \
+when unsure. why_clear is false when nothing in the material shows why the step is done (no note \
+explains it and the screen does not make the purpose obvious), true otherwise. Notes from the person who did the task explain why they did things: they outrank \
 the screen, and rules or conditions in them belong in the detail. Plain English, no markdown.";
 
 pub const SUMMARY_SYSTEM: &str = "You write the introduction of a handover guide for an office \
@@ -142,6 +143,9 @@ pub struct StepDescription {
     /// The model's view of whether the step belongs to the task; `None` when it did not say.
     #[serde(default)]
     pub part_of_task: Option<bool>,
+    /// The model's view of whether the material shows why the step is done.
+    #[serde(default)]
+    pub why_clear: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -423,7 +427,7 @@ pub fn parse_procedure_step(v: &serde_json::Value, material: &str, notes: &[Stri
         .map(|c| tidy(c))
         .filter(|c| !c.is_empty() && !notes.is_empty())
         .filter(|c| {
-            let as_step = StepDescription { title: c.clone(), detail: String::new(), inputs: Vec::new(), part_of_task: None };
+            let as_step = StepDescription { title: c.clone(), detail: String::new(), inputs: Vec::new(), part_of_task: None, why_clear: None };
             ungrounded(&as_step, &notes.join("\n")).is_none()
         });
     Some((d, condition))
@@ -544,7 +548,7 @@ mod tests {
     }
 
     fn desc(title: &str, detail: &str) -> StepDescription {
-        StepDescription { title: title.into(), detail: detail.into(), inputs: vec![], part_of_task: None }
+        StepDescription { title: title.into(), detail: detail.into(), inputs: vec![], part_of_task: None, why_clear: None }
     }
 
     #[test]

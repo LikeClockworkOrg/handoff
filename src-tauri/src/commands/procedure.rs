@@ -37,6 +37,15 @@ pub struct ProcedureView {
     pub members: HashMap<i64, Member>,
     /// The person's corrections, oldest first.
     pub fixes: Vec<FixView>,
+    /// Earlier versions of the procedure, newest first, to compare with.
+    pub versions: Vec<VersionView>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct VersionView {
+    pub id: i64,
+    /// "30 Sep, 3 recordings".
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -83,6 +92,24 @@ fn gather(store: &Store, task_id: i64) -> Result<(Vec<RunSteps>, usize), String>
         let events = store.events(run.id).map_err(err)?;
         let notes: Vec<Note> = store.notes(run.id).map_err(err)?;
         let titles: HashMap<i64, &str> = frames.iter().map(|f| (f.id, f.window_title.as_str())).collect();
+        // Waits: stretches of one to five minutes without input (longer ones are breaks), each
+        // counted in the step it began in.
+        let mut input_ts: Vec<i64> = events
+            .iter()
+            .filter(|e| matches!(e.kind.as_str(), "click" | "shortcut" | "keycount" | "typed" | "scroll"))
+            .map(|e| e.ts)
+            .collect();
+        input_ts.sort_unstable();
+        let mut waits: HashMap<i64, i64> = HashMap::new();
+        for w in input_ts.windows(2) {
+            let gap = w[1] - w[0];
+            if (procedure::WAIT_FROM_MS..300_000).contains(&gap) {
+                if let Some(s) = steps.iter().find(|s| w[0] >= s.started_at && w[0] <= s.ended_at) {
+                    let e = waits.entry(s.id).or_default();
+                    *e = (*e).max(gap);
+                }
+            }
+        }
         let steps = steps
             .iter()
             .map(|s| {
@@ -105,6 +132,8 @@ fn gather(store: &Store, task_id: i64) -> Result<(Vec<RunSteps>, usize), String>
                     shortcuts: events.iter().filter(within).filter(|e| e.kind == "shortcut").filter_map(|e| e.keys.clone()).collect(),
                     notes: notes.iter().filter(|n| n.covers(s.started_at, s.ended_at)).map(|n| n.text.clone()).collect(),
                     frame_id: s.frame_id,
+                    confidence: s.confidence,
+                    wait_ms: waits.get(&s.id).copied().unwrap_or(0),
                 }
             })
             .collect();
@@ -174,6 +203,17 @@ fn view(store: &Store, task_id: i64) -> Result<ProcedureView, String> {
         .map(|(id, f)| FixView { id, label: fix_label(&f, &titles, &run_dates), fix: f })
         .collect();
     let members = titles.into_iter().map(|(id, (run_id, title))| (id, Member { run_id, title })).collect();
+    // The newest version is the procedure shown; the earlier ones can be compared with it.
+    let versions = store
+        .procedure_versions(task_id)
+        .map_err(err)?
+        .into_iter()
+        .skip(1)
+        .filter_map(|(id, built_at, json)| {
+            let p: Procedure = serde_json::from_str(&json).ok()?;
+            Some(VersionView { id, label: format!("{}, {} recordings", date(built_at), p.runs.len()) })
+        })
+        .collect();
     Ok(ProcedureView {
         procedure,
         runs_ready: runs.len(),
@@ -184,7 +224,19 @@ fn view(store: &Store, task_id: i64) -> Result<ProcedureView, String> {
         usually: handoff_analyze::stats(&durations).map(|s| handoff_analyze::duration::summary_line(&s)),
         members,
         fixes,
+        versions,
     })
+}
+
+/// What changed in the procedure since an earlier version.
+#[tauri::command]
+pub fn procedure_changes(state: State<AppState>, task_id: i64, version_id: i64) -> Result<Vec<procedure::Change>, String> {
+    let store = state.store.lock().unwrap();
+    let versions = store.procedure_versions(task_id).map_err(err)?;
+    let parse = |json: &str| serde_json::from_str::<Procedure>(json).map_err(err);
+    let current = versions.first().ok_or("The procedure has not been built yet.")?;
+    let old = versions.iter().find(|v| v.0 == version_id).ok_or("That version is no longer kept.")?;
+    Ok(procedure::changes(&parse(&old.2)?, &parse(&current.2)?))
 }
 
 #[tauri::command]
@@ -307,6 +359,16 @@ async fn rebuild(app: &AppHandle, state: &State<'_, AppState>, task_id: i64) -> 
     let json = serde_json::to_string(&p).map_err(err)?;
     let store = state.store.lock().unwrap();
     store.save_procedure(task_id, p.built_at, &json).map_err(err)?;
+    // A version when the steps changed, not for a rebuild that changed nothing.
+    let shape = |p: &Procedure| p.steps.iter().map(|s| (s.title.clone(), s.kind, s.members.clone())).collect::<Vec<_>>();
+    let last: Option<Procedure> = store
+        .procedure_versions(task_id)
+        .map_err(err)?
+        .first()
+        .and_then(|v| serde_json::from_str(&v.2).ok());
+    if last.as_ref().map(shape) != Some(shape(&p)) {
+        store.add_procedure_version(task_id, p.built_at, &json).map_err(err)?;
+    }
     tracing::info!(task = task_id, runs = p.runs.len(), steps = p.steps.len(), written = p.written, "procedure built");
     view(&store, task_id)
 }

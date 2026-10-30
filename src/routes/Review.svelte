@@ -15,7 +15,7 @@
     type ExportResult,
     included,
   } from "../lib/api";
-  import { go } from "../lib/nav.svelte";
+  import { go, openProcedure } from "../lib/nav.svelte";
   import Steps from "../lib/Steps.svelte";
   import ConfirmButton from "../lib/ConfirmButton.svelte";
   import StorageNotice from "../lib/StorageNotice.svelte";
@@ -56,6 +56,9 @@
 
   const counted = $derived(detail?.run.status === "final");
 
+  // The runs the task's procedure was built from, when it has one.
+  let procedureRuns = $state<number[] | null>(null);
+
   async function load() {
     try {
       detail = await api.runDetail(runId);
@@ -64,6 +67,8 @@
         api.listSteps(runId),
         api.getSettings().then((s) => s.capture_typed_text),
       ]);
+      const p = (await api.getProcedure(detail.task.id)).procedure;
+      procedureRuns = p ? [...p.runs, ...p.excluded] : null;
     } catch (e) {
       error = errorText(e);
     }
@@ -449,6 +454,16 @@
         </div>
       {/if}
     </div>
+    {#if procedureRuns !== null && !procedureRuns.includes(runId) && steps.filter(included).length > 0}
+      <div class="panel">
+        <h2>Procedure</h2>
+        <p class="muted">
+          This task has a procedure from {procedureRuns.length} other recordings. Add this one to see
+          what it did differently: a step left out, a new step, another way of doing a part.
+        </p>
+        <button class="secondary" onclick={() => openProcedure(detail!.task.id, true)}>Compare with the procedure</button>
+      </div>
+    {/if}
   {/if}
 
   {#if error}
