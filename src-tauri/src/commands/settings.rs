@@ -15,6 +15,15 @@ pub struct PermissionsStatus {
     pub events_seen: u64,
 }
 
+/// Names offered when adding an app exclusion, so the pattern is spelled the way capture sees it.
+#[derive(Debug, Clone, Serialize)]
+pub struct AppSuggestions {
+    /// Apps open right now.
+    pub running: Vec<String>,
+    /// Apps seen in recordings, most recent first.
+    pub recent: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct StorageUsage {
     pub bytes: u64,
@@ -54,6 +63,16 @@ pub fn add_exclusion(
 }
 
 #[tauri::command]
+pub fn app_suggestions(state: State<AppState>) -> Result<AppSuggestions, String> {
+    use handoff_capture::exclusions::is_ignored_app;
+    let mut recent = state.store.lock().unwrap().recent_apps(20).map_err(err)?;
+    recent.retain(|a| !is_ignored_app(a));
+    let mut running = handoff_capture::window::running_apps();
+    running.retain(|a| !is_ignored_app(a));
+    Ok(AppSuggestions { running, recent })
+}
+
+#[tauri::command]
 pub fn remove_exclusion(state: State<AppState>, id: i64) -> Result<(), String> {
     state.store.lock().unwrap().remove_exclusion(id).map_err(err)
 }
@@ -75,7 +94,7 @@ pub fn get_settings(state: State<AppState>) -> Result<Settings, String> {
 
 #[tauri::command]
 pub fn set_setting(state: State<AppState>, key: String, value: String) -> Result<(), String> {
-    const ALLOWED: &[&str] = &["capture_typed_text", "model"];
+    const ALLOWED: &[&str] = &["capture_typed_text", "model", "transcriber"];
     if !ALLOWED.contains(&key.as_str()) {
         return Err(format!("Unknown setting {key}."));
     }
@@ -97,6 +116,39 @@ pub async fn permissions_status() -> PermissionsStatus {
         input_monitoring: p::check_input_monitoring_permission().await,
         events_seen: input::status().events_seen,
     }
+}
+
+/// The user's system accent colour as `#rrggbb`, so buttons match the native checkboxes and
+/// focus rings. WKWebView draws native controls in the accent but offers it to CSS on no
+/// platform version we can rely on.
+#[tauri::command]
+pub fn system_accent() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSColor, NSColorSpace};
+        let c = NSColor::controlAccentColor().colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())?;
+        let to = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        Some(format!(
+            "#{:02x}{:02x}{:02x}",
+            to(c.redComponent()),
+            to(c.greenComponent()),
+            to(c.blueComponent())
+        ))
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
+/// Take one throwaway screenshot. On recent macOS the first capture through the window-list API
+/// raises a second prompt ("bypass the system private window picker") even with Screen Recording
+/// on; doing it from Settings puts that prompt in setup instead of in someone's first recording,
+/// where its frames come out black.
+#[tauri::command]
+pub async fn prime_screen_capture() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| handoff_capture::screen::capture_monitor_at(0, 0).map(|_| ()))
+        .await
+        .map_err(err)?
+        .map_err(err)
 }
 
 /// Trigger the system prompt (or open the matching Privacy pane) for one permission.
@@ -133,7 +185,7 @@ fn dir_size(path: &std::path::Path) -> u64 {
 
 #[tauri::command]
 pub fn storage_usage(app: AppHandle) -> Result<StorageUsage, String> {
-    let dir = app.path().app_data_dir().map_err(err)?.join("runs");
+    let dir = app.state::<AppState>().data_dir.join("runs");
     let runs = std::fs::read_dir(&dir)
         .map(|r| r.flatten().filter(|e| e.path().is_dir()).count())
         .unwrap_or(0);

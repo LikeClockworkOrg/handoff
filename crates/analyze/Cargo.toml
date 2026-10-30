@@ -18,3 +18,6 @@ image.workspace = true
 reqwest = { version = "0.13", features = ["json"] }
 ocrs = "0.13"
 rten = "0.26"
+
+[dev-dependencies]
+tempfile = "3"

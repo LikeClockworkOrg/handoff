@@ -246,6 +246,9 @@ pub struct NewStep {
     pub description: String,
     pub frame_id: Option<i64>,
     pub confidence: Option<f64>,
+    /// Looks unrelated to the task (a detour); left out of the guide unless kept.
+    #[serde(default)]
+    pub detour: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -261,11 +264,54 @@ pub struct Step {
     pub frame_id: Option<i64>,
     pub confidence: Option<f64>,
     pub user_edited: bool,
+    pub detour: bool,
+    /// The person's choice: `Some(true)` in the guide, `Some(false)` left out, `None` follows
+    /// `detour`.
+    pub keep: Option<bool>,
 }
 
-/// An application seen during a run and how many kept frames it has.
+impl Step {
+    /// Whether the step goes into the guide, the export and the summary.
+    pub fn included(&self) -> bool {
+        self.keep.unwrap_or(!self.detour)
+    }
+}
+
+/// Context added by the person: typed or a transcribed voice note, about one moment or a span
+/// of the recording.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Note {
+    pub id: i64,
+    pub run_id: i64,
+    pub created_at: i64,
+    pub start_ts: i64,
+    pub end_ts: i64,
+    pub text: String,
+    /// `typed` or `voice`.
+    pub source: String,
+}
+
+impl Note {
+    /// Whether the note is about the time span `start..=end` (a moment counts when inside it).
+    pub fn covers(&self, start: i64, end: i64) -> bool {
+        self.start_ts <= end && self.end_ts >= start
+    }
+}
+
+/// An application seen during a run: its kept frames and its clicks, shortcuts and typing.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppUsage {
     pub app: String,
     pub frames: i64,
+    pub events: i64,
+}
+
+/// A window title captured during a run. Titles reach the guide and the playbook, so Review
+/// lists them for checking.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TitleUsage {
+    pub title: String,
+    pub app: String,
+    /// Frames and events carrying the title.
+    pub count: i64,
 }

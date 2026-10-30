@@ -1,7 +1,7 @@
 use super::err;
 use crate::state::AppState;
 use handoff_analyze::{idle_gaps, Gap};
-use handoff_store::{AppUsage, Frame, Pause, Run, Store, Task};
+use handoff_store::{AppUsage, Frame, Pause, Run, Store, Task, TitleUsage};
 use serde::Serialize;
 use tauri::State;
 
@@ -22,10 +22,14 @@ pub struct RunDetail {
     pub task: Task,
     pub frames: Vec<FrameView>,
     pub apps: Vec<AppUsage>,
+    /// Window titles that will appear in the guide and playbook.
+    pub titles: Vec<TitleUsage>,
     pub pauses: Vec<Pause>,
     pub idle_gaps: Vec<Gap>,
     pub events: usize,
     pub active_ms: i64,
+    /// "usually takes 14 min (9 to 22), 5 runs" over the task's counted runs, when there are any.
+    pub usually: Option<String>,
 }
 
 fn detail(store: &Store, run_id: i64) -> Result<RunDetail, String> {
@@ -55,8 +59,11 @@ fn detail(store: &Store, run_id: i64) -> Result<RunDetail, String> {
         }
         None => Vec::new(),
     };
+    let usually = handoff_analyze::duration::stats(&store.final_durations(task.id).map_err(err)?)
+        .map(|s| handoff_analyze::duration::summary_line(&s));
     Ok(RunDetail {
         apps: store.apps_in_run(run_id).map_err(err)?,
+        titles: store.titles_in_run(run_id).map_err(err)?,
         active_ms: run.active_ms().unwrap_or(0),
         run,
         task,
@@ -64,12 +71,21 @@ fn detail(store: &Store, run_id: i64) -> Result<RunDetail, String> {
         pauses,
         idle_gaps: idle,
         events: events.len(),
+        usually,
     })
 }
 
 #[tauri::command]
 pub fn run_detail(state: State<AppState>, run_id: i64) -> Result<RunDetail, String> {
     detail(&state.store.lock().unwrap(), run_id)
+}
+
+/// Blank a window title throughout a recording, so it stays out of the guide.
+#[tauri::command]
+pub fn clear_title(state: State<AppState>, run_id: i64, title: String) -> Result<RunDetail, String> {
+    let mut store = state.store.lock().unwrap();
+    store.clear_title(run_id, &title).map_err(err)?;
+    detail(&store, run_id)
 }
 
 /// Remove every screenshot and event of one app from a recording, files included.

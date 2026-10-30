@@ -1,8 +1,12 @@
 pub mod analyze;
 pub mod library;
+pub mod notes;
 pub mod record;
+pub mod report;
 pub mod review;
 pub mod settings;
+pub mod storage;
+pub mod voice;
 
 /// Commands return plain strings as errors so the UI can show them verbatim.
 pub fn err(e: impl std::fmt::Display) -> String {

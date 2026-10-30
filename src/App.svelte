@@ -3,30 +3,73 @@
   import Library from "./routes/Library.svelte";
   import Review from "./routes/Review.svelte";
   import Settings from "./routes/Settings.svelte";
+  import Report from "./routes/Report.svelte";
+  import { onMount } from "svelte";
+  import { api } from "./lib/api";
   import { nav, type Tab } from "./lib/nav.svelte";
+
+  // Follow the system accent colour, so buttons match the native checkboxes and focus rings.
+  async function accent() {
+    try {
+      const hex = await api.systemAccent();
+      if (hex) document.documentElement.style.setProperty("--accent", hex);
+    } catch {
+      // keep the stylesheet's accent
+    }
+  }
+  onMount(accent);
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "record", label: "Record" },
     { id: "library", label: "Library" },
     { id: "settings", label: "Settings" },
   ];
+
+  // Arrow keys move between tabs, as in any tab list.
+  function keys(e: KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const ids = tabs.map((t) => t.id);
+    const i = Math.max(0, ids.indexOf(nav.tab));
+    const next = ids[(i + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length];
+    nav.tab = next;
+    (document.getElementById(`tab-${next}`) as HTMLElement | null)?.focus();
+  }
 </script>
 
-<nav class="tabs">
+<svelte:window onfocus={accent} />
+
+<div class="tabs" role="tablist" aria-label="Sections" tabindex="-1" onkeydown={keys}>
   {#each tabs as t}
-    <button class:active={nav.tab === t.id} onclick={() => (nav.tab = t.id)}>{t.label}</button>
+    <button
+      id="tab-{t.id}"
+      role="tab"
+      aria-selected={nav.tab === t.id}
+      tabindex={nav.tab === t.id ? 0 : -1}
+      class:active={nav.tab === t.id}
+      onclick={() => (nav.tab = t.id)}>{t.label}</button
+    >
   {/each}
   {#if nav.tab === "review"}
-    <button class="active">Review</button>
+    <button role="tab" aria-selected="true" class="active" onclick={() => (nav.tab = "library")}
+      >Review <span class="close" aria-label="Close review">×</span></button
+    >
+  {:else if nav.tab === "report"}
+    <button role="tab" aria-selected="true" class="active" onclick={() => (nav.tab = "settings")}
+      >Report <span class="close" aria-label="Close report">×</span></button
+    >
   {/if}
-</nav>
+</div>
 
-{#if nav.tab === "record"}
-  <Record />
-{:else if nav.tab === "library"}
-  <Library />
-{:else if nav.tab === "review" && nav.reviewRunId !== null}
-  <Review runId={nav.reviewRunId} />
-{:else}
-  <Settings />
-{/if}
+<main>
+  {#if nav.tab === "record"}
+    <Record />
+  {:else if nav.tab === "library"}
+    <Library />
+  {:else if nav.tab === "review" && nav.reviewRunId !== null}
+    <Review runId={nav.reviewRunId} />
+  {:else if nav.tab === "report"}
+    <Report />
+  {:else}
+    <Settings />
+  {/if}
+</main>

@@ -18,13 +18,18 @@ Nothing leaves your computer. There is no account and no upload.
    reopen Handoff (macOS only applies Screen Recording after a restart). Move the mouse and check
    Settings again: "Input hook verified" means everything works.
 2. In Settings, under **Never record these**, add the apps that must stay private, for example
-   Mail, Slack, WhatsApp, 1Password, or your banking site's window title. While one of them is in
-   front, recording pauses by itself and the time is not counted.
+   Mail, Slack, WhatsApp, 1Password, or your banking site's window title. For an app, choose it
+   from **Pick an app…**, which lists the apps open now and the ones seen in your recordings,
+   spelled the way Handoff sees them; then press Add. You can also type a name. While one of
+   them is in front, recording pauses by itself and the time is not counted.
 3. Optional, for better guides: install [Ollama](https://ollama.com), then in a terminal run
    `ollama pull qwen3:4b`. Handoff finds it automatically. Without it the guide still works, but
    steps get plain names like "Work in Safari: Supplier portal" that you edit yourself.
-4. Optional: on the Review screen, press **Download (30 MB)** under Guide once, so Handoff can
+4. Optional: on the Review screen, press **Install (30 MB)** under Guide once, so Handoff can
    read the text on your screenshots. That makes the step descriptions much more specific.
+5. Optional, for spoken notes: Settings → **Voice notes**. On a Mac, Apple's speech recognition
+   is used on the Mac itself (macOS asks once for the microphone and for speech recognition);
+   or choose **Whisper** and download its model once (150 MB). Only the text is kept.
 
 ## Recording a task
 
@@ -34,52 +39,82 @@ Nothing leaves your computer. There is no account and no upload.
    recording. The chip shows "Recording", or "Paused: Mail is excluded" while a private app is in
    front.
 3. If you take a break, press **Pause**, then **Resume**.
-4. When the task is done press **Stop**, or press Cmd+Shift+R (Ctrl+Shift+R on Windows and
+4. To explain something as you go (why you check a figure, what you do when it is wrong),
+   press **Add a note…** on the Record tab. Type it, or press **● Speak**, talk, then press
+   **Stop and transcribe**; the words appear in the box for you to check before you press **Save
+   note**. The note is attached to that moment of the recording.
+5. When the task is done press **Stop**, or press Cmd+Shift+R (Ctrl+Shift+R on Windows and
    Linux) from anywhere.
-5. Choose **Review** to check the recording, **Keep** to count it as it is, or **Discard**.
+6. Choose **Review** to check the recording before it goes anywhere (recommended), **Count
+   without reviewing** to count it as it is, or **Discard**.
 
 The timer shows active time only: pauses and excluded apps are not counted.
 
 ## Reviewing
 
-The **Review** screen shows what was captured.
+The **Review** screen walks through three steps: **1 Check**, **2 Guide**, **3 Export**. The
+button at the bottom right always does the next thing.
 
-- **Apps in this recording** lists every app with its number of screenshots. **Remove all** next
-  to an app deletes every screenshot and click from that app. Use this when something private
-  slipped in.
+**1 Check** shows everything that was captured:
+
+- **Apps** lists every app with screenshots, clicks or keys. **Remove all** next to an app
+  deletes everything from that app. Use this when something private slipped in.
+- **Window titles** lists the titles that will appear in the guide (file names, page titles).
+  **Leave out** removes a title that names a person, a customer or a private file.
 - **Breaks** lists stretches of five minutes or more with no activity. If that was a break, press
   **Yes, don't count it** so it is removed from the duration.
-- **Screenshots**: click a thumbnail to see it large. **Delete** removes that one screenshot.
-  **Hide an area** then drag over part of the picture to blur it, for example a customer's name.
-- Press **Finish** when you are happy. Only finished recordings count toward "usually takes".
+- **Screenshots**: pick a thumbnail (or use the arrow keys) to see it large. **Delete** removes
+  that one screenshot. **Hide an area**, then drag over part of the picture and press **Hide this
+  area** to blur it, for example a customer's name.
+
+Buttons that delete something ask once more ("Delete this screenshot") before they act.
+
+Handoff never records its own window or the system's permission and password prompts, so they
+do not show up here.
 
 ## Writing the guide
 
-Under **Guide** on the Review screen, press **Write the guide**. Handoff reads the text on the
-screenshots (if you downloaded text recognition), splits the recording into steps and writes a
-title and a sentence for each. With a model this takes about a minute for a typical task; a
-progress bar shows where it is.
+On **2 Guide**, press **Write the guide**. Handoff reads the text on the screenshots (if text
+recognition is installed), splits the recording into steps and writes a title and an instruction
+for each. With a 4B model this takes well under a minute for a short task; a progress bar shows
+where it is. Steps only name things that appear in the recording; when the model names something
+that is not there, Handoff uses a plain title instead.
 
-Click any title or description to change it. Your edits are kept even if you press **Write it
+Click any title or description to change it. Your edits are kept even if you press **Write
 again** later.
+
+**Add the why.** A screenshot shows what you did, not why. Under any step press **Add context**
+and type or speak the reason, the rule ("only approve if the PO number matches") or what to do
+when something is wrong. To explain several steps at once, tick their boxes and press **Add
+context to them…**. Notes appear in the guide as **Why:** and the model uses them the next time
+you press **Write again**.
+
+**Detours.** Steps that look unrelated to the task (checking the news, a quick sum, the
+weather) are folded under **Looks like a detour** and left out of the guide. Press **Include**
+on any that belong; **Leave out** on a step does the opposite.
 
 ## Exporting
 
-Press **Export guide…**, choose a folder, and Handoff writes a sub-folder named after the task
-and the date. Inside:
+On **3 Export**, press **Export guide…**, choose a folder, and Handoff writes a sub-folder named
+after the task and the date. Inside:
 
 - `guide.html`: open it in any browser. Screenshots are embedded, so it can be emailed on its own.
 - `guide.md`: the same guide as Markdown, with the screenshots in `images/`.
-- `playbook.json`: the same steps in a form an AI agent can follow.
+- `playbook.json`: the same steps in a form an AI assistant can follow.
+
+Leave **Count this run** ticked so the recording counts toward how long the task usually takes;
+**Count without exporting** does that without writing a guide.
 
 Typed text is only included when **Record what I type** was on. Even then, card numbers, ID
 numbers, email addresses, phone numbers and anything typed after a password prompt are replaced
-with `[redacted]`.
+with `[redacted]`, in the typed text and in anything the model wrote about it. Your own notes
+are exported exactly as you wrote them.
 
 ## Getting "usually takes"
 
 Record the same task name on several days. The **Library** tab then shows, for each task,
 "usually takes 14 min (9 to 22), 5 runs". With one recording it shows "took 14 min (1 run)".
+Only counted recordings count; the Library marks the others "not counted yet".
 Export from the most recent recording and the guide carries that statistic.
 
 ## If something looks wrong
@@ -90,5 +125,14 @@ Export from the most recent recording and the guide carries that statistic.
 - **No screenshots or zero clicks**: on a Mac, check the three permissions in Settings and
   restart Handoff after granting them.
 - **Ollama not running**: open the Ollama app or run `ollama serve`. Guides still work without it.
-- **Storage**: Settings shows how much space recordings use. Delete old recordings from the
-  Library; exported guides are copies and are never affected.
+- **Something else**: in Settings, under **Problems**, press **Report a problem…**. Describe what
+  happened; the screen shows exactly what will be sent (version, system, permissions and the
+  recent log, which you can leave out). **Email report** opens your own email app with the
+  message ready to send to the developer; nothing is sent until you press Send there. If
+  Handoff closed unexpectedly, the Record tab offers this the next time it opens.
+- **Storage**: Settings shows how much space recordings use and where they are kept. To keep
+  them on an external drive, press the drive's name (or **Choose folder…**) under Storage, then
+  **Move and restart**. Handoff copies everything into a `Handoff` folder there, restarts, and
+  then removes the old copy. If that drive is not connected when Handoff starts, recording is
+  off until you connect it and reopen Handoff. Delete old recordings from the Library; exported
+  guides are copies and are never affected.

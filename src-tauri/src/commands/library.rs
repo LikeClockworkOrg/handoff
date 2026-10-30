@@ -26,7 +26,7 @@ pub fn list_tasks(state: State<AppState>) -> Result<Vec<TaskSummary>, String> {
         let summary = match &stats {
             Some(s) => duration::summary_line(s),
             None if runs.is_empty() => "not recorded yet".to_string(),
-            None => "no finished runs yet".to_string(),
+            None => "not counted yet".to_string(),
         };
         out.push(TaskSummary {
             last_run_at: runs.first().map(|r| r.started_at),

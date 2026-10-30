@@ -5,7 +5,7 @@
 | Crate | Depends on | Role |
 |---|---|---|
 | `handoff-store` | rusqlite | Schema, migrations, models, queries. Owns no files, only paths. |
-| `handoff-capture` | store (types), xcap, rdev, active-win-pos-rs, image_hasher | Active window poll, global input hub, screenshots, dedupe, exclusion gate, the `Session` worker. |
+| `handoff-capture` | store (types), xcap, rdev (Windows, Linux), active-win-pos-rs, image_hasher | Active window poll, global input hub (its own CGEventTap on macOS), click targets, screenshots, dedupe, exclusion gate, the `Session` worker. |
 | `handoff-analyze` | store, ocrs, reqwest, regex | Duration statistics, idle gaps, step segmentation, OCR (ocrs), redaction, Ollama client and prompts. |
 | `handoff-export` | store, analyze, imageproc | `guide.md`, `guide.html`, `playbook.json` and click-annotated screenshots; pixelation for the hide tool. |
 | `handoff` (src-tauri) | all of the above, tauri | Commands, tray, global stop shortcut, app state, the `StoreSink` that wires capture into the store and emits status to the UI. |
@@ -28,7 +28,18 @@ step      id, run_id, idx, started_at, ended_at, app, title, description, frame_
 setting   key, value
 ```
 
-Timestamps are milliseconds since the Unix epoch. Frame images live in
+Timestamps are milliseconds since the Unix epoch.
+
+### Data folder
+
+`src-tauri/src/storage.rs` decides where the store lives: `$HANDOFF_DATA_DIR` for this process
+if set (tests, second profiles), else the folder named in `storage-location.json` in the
+platform app-data folder, else the app-data folder itself. A chosen folder that is missing (a
+drive not connected) falls back to the app-data folder with recording refused. Moving copies
+the database with `VACUUM INTO` and the `runs/` and `models/` trees, checks the copy (run count
+and file count), writes the pointer with a `cleanup` entry and restarts; the next start deletes
+Handoff's own files from the old folder only after the new one has opened.
+ Frame images live in
 `<data_dir>/runs/<run_id>/NNNN.webp`, the `frame.path` column holds the file name only.
 `frame.deleted` is a soft delete; the caller removes the file.
 
@@ -42,16 +53,40 @@ median, min and max, plus the 25th and 75th percentile once there are four runs 
 ## Capture pipeline
 
 ```
-input hub (rdev, one per process) ──┐
+input hub (one per process) ────────┐
 window poller (250 ms) ─────────────┼──▶ session worker ──▶ CaptureSink ──▶ store + UI event
 heartbeat tick (2 s) ───────────────┘
 ```
 
+- **Input hook.** On macOS the hub is Handoff's own listen-only `CGEventTap` at the session
+  level (`capture::input`, `kCGSessionEventTap`), added to the main run loop. The rdev fork it
+  replaced taps at the HID level, where hardware input arrives; keystrokes posted by
+  automation, accessibility and remote-control tools enter at the session level and never
+  reached it (mouse events posted at HID did, which hid the gap until the first live test). The
+  session tap sees both, reads each event's own position and modifier flags (nothing tracked
+  between events), re-enables itself if macOS switches it off after a slow callback, and is
+  created again every 2 s until Input Monitoring is granted, so no restart is needed. Key names
+  still come from rdev's macOS key-code table. Windows and Linux keep `rdev::listen`. The
+  `keytap` crate was not needed.
 - **Screenshots** are taken on click (120 ms after the press so the UI has reacted, debounced at
   150 ms), on window change, and on the 2 s heartbeat. Heartbeat frames are dropped when their
   16x16 gradient hash is within 10 bits of the last kept frame. Click and window frames are always
   kept so click markers land on a real frame. Images are downscaled to logical pixels and stored
   as lossless WebP.
+- **Exclusion picker.** Settings offers app names for new exclusions from
+  `capture::window::running_apps` (on macOS the regular apps from `NSWorkspace`, whose names
+  equal the window owner names the gate compares against; elsewhere the owners of xcap's window
+  list) and from `Store::recent_apps` (apps seen in any frame, newest first), so a rule is
+  spelled the way capture reports the app.
+- **Ignored apps.** Handoff's own window and the system's permission, password and lock-screen
+  prompts (`capture::exclusions::is_ignored_app`) are never captured: no frames, events or window
+  changes while one is in front. Unlike an exclusion the clock keeps running and no pause is
+  logged, because answering a prompt mid-task is part of the task's time.
+- **Click targets.** At each click the session asks the accessibility API for the element under
+  the pointer (`capture::target`, `AXUIElementCopyElementAtPosition` with a 0.25 s timeout) and
+  stores its role and label in the click event's payload: `button "Download remittance"`. Text
+  fields are named by their label or placeholder, never their value. Analysis prefers this to
+  the OCR text under the click; the playbook carries it as `target`.
 - **Exclusion gate.** On every window change the app name and title are matched against the
   global rules plus those scoped to the task. A hit opens a pause row with reason
   `exclusion:<label>`, drops all input and frames until the window changes to something allowed,
@@ -72,13 +107,41 @@ heartbeat tick (2 s) ───────────────┘
    panel; without them this step is skipped.
 2. **Segment** frames and events into steps (`analyze::segment`): a new step starts on a window
    change, after 20 s of nothing, or on a click more than 8 s after the previous click. Steps
-   under 3 s with no clicks merge into a neighbour. Each step's representative frame is the click
-   frame nearest its midpoint.
+   under 3 s with no clicks merge into a neighbour in the same app; a glance at another app
+   joins a neighbour only when it carries no keys or shortcuts (they would be credited to the
+   wrong app), and then contributes only its time. Each step's representative frame is the
+   click frame nearest its midpoint. For each click, the label of the control (or, failing
+   that, the OCR of a small crop around the click) is passed to the model.
 3. **Describe** each step with the local model in JSON mode (`llm::prompts`): app, title, click
    count, shortcuts, typed text when enabled, the OCR lines that appeared during the step and an
-   excerpt of the final screen. The model is told not to invent values. Without Ollama, a
-   template sentence is used instead. User-edited steps survive re-analysis.
-4. **Summarise** the guide (two or three sentences plus prerequisites) from the step titles.
+   excerpt of the final screen. The model is told to write instructions using only names from
+   that material, and `prompts::grounded` rejects a reply that names a capitalised word or a
+   number the material does not contain; that step gets the template sentence instead, as it
+   does without Ollama. User-edited steps survive re-analysis.
+   A step is a **detour** when two of three judges say so: the model asked to list the detours
+   in the whole run, the model asked about every step in turn (both at temperature 0), and the
+   run's shape (a window appearing nowhere else in the run, under 20 s, echoing nothing of the
+   task name). When two-of-three would leave out more than two thirds of the run, all three
+   must agree. No note may cover the step. Without a model, the shape alone decides. Detours are
+   stored with `detour = 1` and left out of the export and summary unless `keep` says
+   otherwise.
+4. **Summarise** the guide (two or three sentences plus prerequisites) from the included step
+   titles and the person's notes.
+
+### Notes
+
+A `note` row is the person's context about a span of a run (`start_ts..end_ts`): a moment
+during recording, or the span of the steps selected afterwards. Notes are anchored to time,
+not step rows, so they survive re-analysis. Each step's prompt gets the notes covering it, told
+that they outrank the screen; notes count as grounding material; the export shows them per
+step as "Why" and in `playbook.json` (`steps[].notes` and top-level `notes`).
+
+Voice notes (`src-tauri/src/voice.rs`) are recorded with `cpal` on their own thread, resampled
+to 16 kHz mono and transcribed either by Apple's Speech framework (`SFSpeechURLRecognitionRequest`
+with `requiresOnDeviceRecognition`, macOS only) or by whisper.cpp (`whisper-rs`, model
+`ggml-base.bin` downloaded once into `models/`). The audio exists in memory and, for Apple's
+recogniser, briefly as a temporary WAV; only the text is stored. The transcript comes back to
+the composer for correction before it is saved.
 
 ## Export
 
@@ -89,18 +152,53 @@ global coordinates onto the image through the monitor rectangle stored with the 
 
 ## UI
 
-Svelte 5 with runes, no router: Record, Library and Settings tabs plus a Review screen (with the
-Guide panel for analysis, step editing and export) reached from Record or Library. The backend
-pushes `capture-status`, `analyze-progress` and `recording-finished` events; the Record screen
-keeps its own clock between events so the timer is smooth.
+Svelte 5 with runes, no router: Record, Library and Settings tabs plus a Review screen reached
+from Record or Library. Review runs in three stages, Check (apps with any captured data, window
+titles that reach the guide, breaks, screenshots with delete and hide-area), Guide (the `Steps`
+component: readiness, writing, step editing) and Export (export plus "count this run"), with
+one primary action per stage in a sticky action bar. Destructive actions share
+`ConfirmButton` (arm, then confirm; disarms after 4 s or on blur). `StorageNotice` re-checks
+the data folder on window focus. The backend pushes `capture-status`, `analyze-progress`,
+`model-pull-progress` and `recording-finished` events; the Record screen keeps its own clock
+between events so the timer is smooth.
+
+The look follows a native macOS utility: the system font, grouped lists, Mac-sized push buttons
+and a segmented tab control. The accent comes from `NSColor.controlAccentColor` through the
+`system_accent` command, so buttons match the native checkboxes and focus rings.
 
 ## Redaction
 
-`analyze::redact` runs over typed text and OCR text at export time: card numbers, 13-digit ID
-numbers, emails, phone numbers and the value after labels such as password, PIN, OTP or API key
-are replaced with `[redacted]`. A typed burst is masked entirely when the screen just before it
-showed a password-style label. The hide tool in Review pixelates a region of the stored frame
-and clears its OCR text, so the original never reaches an export.
+`analyze::redact` replaces card numbers, 13-digit ID numbers, emails, phone numbers and the
+value after labels such as password, PIN, OTP or API key with `[redacted]`. A typed burst is
+masked entirely when the screen just before it showed a password-style label. It runs at three
+points:
+
+- **Before the model:** typed text and OCR text are redacted before they go into a prompt, so
+  the model cannot repeat a secret into a step.
+- **On export:** typed text (a step's bursts typed less than 3 s apart are joined first, so a
+  secret split across bursts is still recognised), OCR text, and every model-written field
+  (titles, descriptions, summary, prerequisites). Raw `events[]` in the playbook carry no typed
+  text. The recorder's notes are exported as written.
+- **At capture:** a typing burst ends only after a second without keys, so text typed in one go
+  is stored whole.
+
+The hide tool in Review pixelates a region of the stored frame and clears its OCR text, so the
+original never reaches an export.
+
+## Logging and problem reports
+
+`src-tauri/src/logging.rs` sends tracing output to the terminal and to `handoff.log` in the
+platform log folder (`~/Library/Logs/org.likeclockwork.handoff` on macOS; with
+`HANDOFF_DATA_DIR` set, its `logs/` folder), rotated to `handoff.log.1` past 5 MB. `RUST_LOG`
+sets the level. A panic hook writes the panic and a backtrace to the log and leaves a
+`last-crash` marker; the Record tab then offers a report. Errors in the window are forwarded by
+`log_ui_error`. Log lines carry run and step numbers, folders and errors, never screenshots,
+typed text, window titles, task names or model-written step text.
+
+A problem report (`commands/report.rs`) is the user's description, the system details shown on
+the Report screen and, if ticked, the last 200 log lines. It is saved as
+`report-<time>.txt` next to the log and opened as a `mailto:` message to the support address in
+the user's own mail app; Handoff makes no network request of its own.
 
 ## Platform notes
 

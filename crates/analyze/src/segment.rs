@@ -11,6 +11,9 @@ pub struct Click {
     pub x: i32,
     pub y: i32,
     pub button: String,
+    /// The control clicked, as the accessibility API named it: `button "Download remittance"`.
+    #[serde(default)]
+    pub target: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -144,6 +147,7 @@ pub fn segment(frames: &[Frame], events: &[Event], run_end: i64, cfg: &SegmentCo
                         x: e.x.unwrap_or(0),
                         y: e.y.unwrap_or(0),
                         button: e.button.clone().unwrap_or_default(),
+                        target: click_target(e),
                     });
                     last_click = Some(t);
                 }
@@ -203,19 +207,46 @@ fn absorb(into: &mut Segment, seg: Segment, before: bool) {
     }
 }
 
+/// Fold short steps without clicks (a glance at another tab, a moment between windows) into a
+/// neighbour. A neighbour in the same app is preferred, the previous one first. A glance with
+/// keys or shortcuts never crosses apps (they would be credited to the wrong app) and stays a
+/// step of its own; a pure glance joins the next step, or the previous one at the end,
+/// contributing only its time, since its screenshots show another app.
 fn merge_short(segs: &mut Vec<Segment>, min_ms: i64) {
     let mut i = 0;
     while i < segs.len() && segs.len() > 1 {
         let short = segs[i].duration_ms() < min_ms && segs[i].clicks.is_empty();
-        if !short {
-            i += 1;
-            continue;
-        }
-        let seg = segs.remove(i);
-        if i > 0 {
-            absorb(&mut segs[i - 1], seg, false);
+        let pure = segs[i].shortcuts.is_empty() && segs[i].key_count == 0 && segs[i].typed.is_empty();
+        let same = |j: usize| segs.get(j).is_some_and(|s| s.app == segs[i].app);
+        let target = if !short {
+            None
+        } else if i > 0 && same(i - 1) {
+            Some(i - 1)
+        } else if same(i + 1) {
+            Some(i + 1)
+        } else if pure && i + 1 < segs.len() {
+            Some(i + 1)
+        } else if pure && i > 0 {
+            Some(i - 1)
         } else {
-            absorb(&mut segs[0], seg, true);
+            None
+        };
+        match target {
+            Some(t) => {
+                let mut seg = segs.remove(i);
+                let other_app = seg.app != segs[if t < i { t } else { i }].app;
+                if other_app {
+                    seg.frame_ids.clear();
+                }
+                if t < i {
+                    absorb(&mut segs[t], seg, false);
+                } else {
+                    absorb(&mut segs[i], seg, true);
+                }
+                // Look at the merged neighbour again: it may still be short.
+                i = i.saturating_sub(1);
+            }
+            None => i += 1,
         }
     }
 }
@@ -232,6 +263,39 @@ fn pick_representatives(segs: &mut [Segment], frames: &[Frame]) {
             .min_by_key(|f| (f.ts - mid).abs())
             .map(|f| f.id);
         s.representative = click_frame.or_else(|| s.frame_ids.first().copied());
+    }
+}
+
+/// Without a model's view, a step looks like a detour when its window shows up nowhere else in
+/// the run, it is brief, and nothing in its app or window title echoes the task's name.
+pub fn looks_like_detour(seg: &Segment, all: &[Segment], task: &str) -> bool {
+    let elsewhere = all
+        .iter()
+        .filter(|s| !std::ptr::eq(*s, seg))
+        .any(|s| s.app == seg.app && s.title == seg.title);
+    let words = |t: &str| -> Vec<String> {
+        t.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.len() >= 4)
+            .map(str::to_string)
+            .collect()
+    };
+    let task_words = words(task);
+    let related = words(&format!("{} {}", seg.app, seg.title))
+        .iter()
+        .any(|w| task_words.iter().any(|t| t.starts_with(w.as_str()) || w.starts_with(t.as_str())));
+    !elsewhere && !related && seg.duration_ms() < 20_000
+}
+
+/// `button "Download remittance"` from a click event's payload, when capture named the control.
+pub fn click_target(e: &Event) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(e.payload.as_deref()?).ok()?;
+    let role = v["target"]["role"].as_str()?.trim();
+    let label = v["target"]["label"].as_str().unwrap_or("").trim();
+    match (role.is_empty(), label.is_empty()) {
+        (true, _) => None,
+        (false, true) => Some(role.to_string()),
+        (false, false) => Some(format!("{role} \"{label}\"")),
     }
 }
 
@@ -291,6 +355,66 @@ mod tests {
             window_title: title.into(),
             payload: if kind == "keycount" { Some(r#"{"count":5}"#.into()) } else { None },
         }
+    }
+
+    #[test]
+    fn brief_unrelated_one_offs_look_like_detours() {
+        let seg = |start: i64, end: i64, app: &str, title: &str| Segment {
+            start,
+            end,
+            app: app.into(),
+            title: title.into(),
+            ..Default::default()
+        };
+        let all = vec![
+            seg(0, 30_000, "Safari", "Supplier Portal - Invoices"),
+            seg(30_000, 40_000, "Safari", "Weather - London"),
+            seg(40_000, 50_000, "TextEdit", "supplier-invoices.txt"),
+            seg(50_000, 90_000, "Calculator", "Calculator"),
+            seg(90_000, 95_000, "Safari", "Supplier Portal - Invoices"),
+        ];
+        let task = "Monthly supplier invoices";
+        assert!(looks_like_detour(&all[1], &all, task), "weather: brief, one-off, unrelated");
+        assert!(!looks_like_detour(&all[2], &all, task), "title echoes the task");
+        assert!(!looks_like_detour(&all[3], &all, task), "too long to be a glance");
+        assert!(!looks_like_detour(&all[4], &all, task), "window seen elsewhere in the run");
+    }
+
+    #[test]
+    fn click_targets_come_from_the_payload() {
+        let mut e = ev(1, "click", "Safari", "Portal");
+        assert_eq!(click_target(&e), None);
+        e.payload = Some(r#"{"target":{"role":"button","label":"Download remittance"}}"#.into());
+        assert_eq!(click_target(&e).as_deref(), Some("button \"Download remittance\""));
+        e.payload = Some(r#"{"target":{"role":"text field","label":""}}"#.into());
+        assert_eq!(click_target(&e).as_deref(), Some("text field"));
+        let segs = segment(&[], &[ev(0, "window_change", "Safari", "Portal"), e], 5_000, &SegmentConfig::default());
+        assert_eq!(segs[0].clicks[0].target.as_deref(), Some("text field"));
+    }
+
+    #[test]
+    fn short_glances_never_merge_across_apps() {
+        // Calculator for 10 s, then quick Safari tab flicks with shortcuts, then Safari work.
+        let events = vec![
+            ev(0, "window_change", "Calculator", "Calculator"),
+            ev(1_000, "click", "Calculator", "Calculator"),
+            ev(10_000, "window_change", "Safari", "Expense Policy"),
+            ev(10_200, "shortcut", "Safari", "Expense Policy"),
+            ev(11_000, "window_change", "Safari", "Weather"),
+            ev(12_000, "window_change", "Safari", "Supplier Portal"),
+            ev(13_000, "click", "Safari", "Supplier Portal"),
+            ev(20_000, "window_change", "System Settings", "Appearance"),
+            ev(20_500, "shortcut", "System Settings", "Appearance"),
+            ev(21_000, "window_change", "Finder", "work"),
+            ev(22_000, "click", "Finder", "work"),
+        ];
+        let segs = segment(&[], &events, 30_000, &SegmentConfig::default());
+        let apps: Vec<&str> = segs.iter().map(|s| s.app.as_str()).collect();
+        assert_eq!(apps, vec!["Calculator", "Safari", "System Settings", "Finder"]);
+        assert!(segs[0].shortcuts.is_empty(), "Safari's shortcut is not credited to Calculator");
+        assert_eq!(segs[1].shortcuts, vec!["Cmd+S"]);
+        assert_eq!((segs[1].start, segs[1].clicks.len()), (10_000, 1), "tab flicks joined the Safari step");
+        assert_eq!(segs[2].duration_ms(), 1_000, "a glance with input stays its own step");
     }
 
     fn fr(id: i64, ts: i64, app: &str, trigger: FrameTrigger) -> Frame {
@@ -359,13 +483,16 @@ mod tests {
             ev(1_000, "window_change", "Safari", "Portal"), // Finder step 1 s long, no clicks
             ev(2_000, "click", "Safari", "Portal"),
         ];
-        let frames = vec![fr(1, 50, "Finder", FrameTrigger::Window)];
+        let frames = vec![
+            fr(1, 50, "Finder", FrameTrigger::Window),
+            fr(2, 2_100, "Safari", FrameTrigger::Click),
+        ];
         let segs = segment(&frames, &events, 10_000, &SegmentConfig::default());
         assert_eq!(segs.len(), 1);
         assert_eq!(segs[0].app, "Safari");
-        assert_eq!(segs[0].start, 0);
-        assert_eq!(segs[0].frame_ids, vec![1]);
-        assert_eq!(segs[0].representative, Some(1));
+        assert_eq!(segs[0].start, 0, "the glance's time joins the step");
+        assert_eq!(segs[0].frame_ids, vec![2], "its Finder screenshot does not");
+        assert_eq!(segs[0].representative, Some(2));
     }
 
     #[test]
@@ -379,6 +506,7 @@ mod tests {
             app: "Safari".into(),
             title: "Supplier portal".into(),
             clicks: vec![Click {
+                target: None,
                 ts: 0,
                 x: 0,
                 y: 0,

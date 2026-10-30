@@ -63,6 +63,33 @@ fn app_matches(pattern: &str, app: &str) -> bool {
     !p.is_empty() && (a == p || a.starts_with(&format!("{p} ")) || a.contains(&p))
 }
 
+/// Apps never captured, whatever the rules say: Handoff itself (pressing Record and Stop is not
+/// part of anyone's task) and the system's permission, password and lock-screen prompts, which
+/// are not part of the task and can show account details. Unlike an exclusion they do not pause
+/// the clock; a prompt answered mid-task still took that time.
+const IGNORED_APPS: &[&str] = &[
+    "Handoff",
+    // macOS
+    "UserNotificationCenter",
+    "SecurityAgent",
+    "CoreServicesUIAgent",
+    "universalAccessAuthWarn",
+    "coreautha",
+    "loginwindow",
+    "ScreenSaverEngine",
+    // Windows
+    "consent.exe",
+    "CredentialUIBroker.exe",
+    "LogonUI.exe",
+];
+
+/// Whether `app` is one of [`IGNORED_APPS`]. Exact match after normalising, so an app that
+/// merely contains one of the names is still recorded.
+pub fn is_ignored_app(app: &str) -> bool {
+    let a = normalise_app(app);
+    !a.is_empty() && IGNORED_APPS.iter().any(|i| normalise_app(i) == a)
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ExclusionSet {
     rules: Vec<Rule>,
@@ -97,6 +124,17 @@ impl ExclusionSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn handoff_and_system_prompts_are_ignored() {
+        assert!(is_ignored_app("Handoff"));
+        assert!(is_ignored_app("handoff"));
+        assert!(is_ignored_app("UserNotificationCenter"));
+        assert!(is_ignored_app("CONSENT.EXE"));
+        assert!(!is_ignored_app("Safari"));
+        assert!(!is_ignored_app("Handoff Notes"), "only exact names");
+        assert!(!is_ignored_app(""));
+    }
 
     fn set() -> ExclusionSet {
         ExclusionSet::new(vec![

@@ -19,6 +19,7 @@ pub fn playbook(input: &ExportInput) -> Value {
                     json!({
                         "offset_ms": e.ts - start,
                         "button": e.button,
+                        "target": crate::click_target(e),
                         "screen": { "x": e.x, "y": e.y },
                         "image": image_point.map(|(x, y)| json!({ "x": x, "y": y })),
                     })
@@ -56,6 +57,7 @@ pub fn playbook(input: &ExportInput) -> Value {
                 "shortcuts": shortcuts,
                 "typed": typed,
                 "screen_text": frame.and_then(crate::screen_text),
+                "notes": crate::notes_for(input, s),
                 "user_edited": s.user_edited,
             })
         })
@@ -71,8 +73,10 @@ pub fn playbook(input: &ExportInput) -> Value {
                 .as_deref()
                 .and_then(|p| serde_json::from_str::<Value>(p).ok())
                 .map(|mut v| {
-                    if let Some(t) = v.get("text").and_then(Value::as_str).map(str::to_string) {
-                        v["text"] = Value::String(handoff_analyze::redact::scrub(&t));
+                    // Typed text is exported once, joined and redacted per step (`typed`); a raw
+                    // burst can hold a fragment of a secret that redaction cannot recognise.
+                    if let Some(obj) = v.as_object_mut() {
+                        obj.remove("text");
                     }
                     v
                 });
@@ -111,6 +115,12 @@ pub fn playbook(input: &ExportInput) -> Value {
             "paused_ms": input.run.paused_ms,
         },
         "steps": steps,
+        "notes": input.notes.iter().map(|n| json!({
+            "offset_ms": n.start_ts - start,
+            "duration_ms": n.end_ts - n.start_ts,
+            "text": n.text,
+            "source": n.source,
+        })).collect::<Vec<_>>(),
         "events": events,
     })
 }
@@ -136,6 +146,9 @@ mod tests {
         assert_eq!(steps[0]["clicks"][0]["image"]["y"], 50);
         assert_eq!(steps[1]["typed"][0], "acme");
         assert_eq!(steps[1]["user_edited"], true);
+        assert_eq!(steps[1]["notes"][0], "Only approve if the PO number matches");
+        assert!(steps[0]["notes"].as_array().unwrap().is_empty());
+        assert_eq!(v["notes"][0]["source"], "voice");
         assert_eq!(v["events"].as_array().unwrap().len(), 3);
     }
 

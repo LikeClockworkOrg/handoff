@@ -2,14 +2,16 @@ use super::err;
 use crate::state::AppState;
 use handoff_analyze::llm::ollama::DEFAULT_BASE;
 use handoff_analyze::llm::prompts::{
-    parse_step, parse_summary, step_user_prompt, summary_user_prompt, StepContext, STEP_SYSTEM,
-    SUMMARY_SYSTEM,
+    detour_user_prompt, parse_detours, parse_detours_each, parse_step, parse_summary,
+    step_material, step_user_prompt, summary_user_prompt_with_notes, pick_detours, ungrounded,
+    StepContext, DETOUR_EACH_SYSTEM, DETOUR_SYSTEM, STEP_SYSTEM, SUMMARY_SYSTEM,
 };
+use handoff_analyze::llm::catalog::{self, CATALOG};
 use handoff_analyze::llm::{pick_model, Ollama};
-use handoff_analyze::segment::template_description;
+use handoff_analyze::segment::{looks_like_detour, template_description};
 use handoff_analyze::{ocr, segment, SegmentConfig};
 use handoff_export::{ExportInput, ExportResult};
-use handoff_store::{Event, Frame, NewStep, Run, Step, Task};
+use handoff_store::{Event, Frame, NewStep, Note, Run, Step, Task};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,6 +23,37 @@ pub struct OllamaStatus {
     pub models: Vec<String>,
     pub selected: Option<String>,
     pub error: Option<String>,
+    /// Suggested models, with whether each is already installed.
+    pub catalog: Vec<CatalogEntry>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CatalogEntry {
+    pub name: &'static str,
+    pub size_bytes: u64,
+    pub note: &'static str,
+    pub installed: bool,
+}
+
+fn catalog_for(installed: &[String]) -> Vec<CatalogEntry> {
+    CATALOG
+        .iter()
+        .map(|m| CatalogEntry {
+            name: m.name,
+            size_bytes: m.size_bytes,
+            note: m.note,
+            installed: catalog::is_installed(m.name, installed),
+        })
+        .collect()
+}
+
+/// Download progress for one model, pushed to the UI as `model-pull-progress`.
+#[derive(Debug, Clone, Serialize)]
+pub struct PullStatus {
+    pub model: String,
+    pub status: String,
+    pub completed: Option<u64>,
+    pub total: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -38,8 +71,11 @@ pub struct Progress {
     pub message: String,
 }
 
+/// Clicks per step whose target text is read; more add time without telling the model more.
+const MAX_CLICK_LABELS: usize = 6;
+
 fn models_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_data_dir().map_err(err)?.join("models"))
+    Ok(app.state::<AppState>().data_dir.join("models"))
 }
 
 fn emit_progress(app: &AppHandle, run_id: i64, phase: &str, done: usize, total: usize, message: impl Into<String>) {
@@ -62,6 +98,7 @@ pub async fn ollama_status(state: State<'_, AppState>) -> Result<OllamaStatus, S
         Ok(models) => Ok(OllamaStatus {
             reachable: true,
             selected: pick_model(&models, preferred.as_deref()),
+            catalog: catalog_for(&models),
             models,
             error: None,
         }),
@@ -70,8 +107,46 @@ pub async fn ollama_status(state: State<'_, AppState>) -> Result<OllamaStatus, S
             models: Vec::new(),
             selected: None,
             error: Some(e.to_string()),
+            catalog: catalog_for(&[]),
         }),
     }
+}
+
+/// Download a model through Ollama, streaming progress as `model-pull-progress`, then make it
+/// the model used for descriptions.
+#[tauri::command]
+pub async fn pull_model(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    model: String,
+) -> Result<OllamaStatus, String> {
+    let model = model.trim().to_string();
+    if model.is_empty() {
+        return Err("Name a model to download.".into());
+    }
+    tracing::info!(model = %model, "pulling model");
+    Ollama::new(DEFAULT_BASE)
+        .pull(&model, |p| {
+            let _ = app.emit(
+                "model-pull-progress",
+                PullStatus {
+                    model: model.clone(),
+                    status: p.status.clone(),
+                    completed: p.completed,
+                    total: p.total,
+                },
+            );
+        })
+        .await
+        .map_err(err)?;
+    state
+        .store
+        .lock()
+        .unwrap()
+        .set_setting("model", &model)
+        .map_err(err)?;
+    tracing::info!(model = %model, "model ready");
+    ollama_status(state).await
 }
 
 #[tauri::command]
@@ -108,6 +183,7 @@ struct RunData {
     task: Task,
     frames: Vec<Frame>,
     events: Vec<Event>,
+    notes: Vec<Note>,
     run_dir: PathBuf,
     preferred_model: Option<String>,
     typed_on: bool,
@@ -120,6 +196,7 @@ fn load_run(state: &AppState, run_id: i64) -> Result<RunData, String> {
         task: store.task(run.task_id).map_err(err)?,
         frames: store.frames(run_id).map_err(err)?,
         events: store.events(run_id).map_err(err)?,
+        notes: store.notes(run_id).map_err(err)?,
         run_dir: store.run_dir(run_id),
         preferred_model: store.setting("model").map_err(err)?,
         typed_on: store
@@ -190,6 +267,44 @@ pub async fn analyze_run(
             .unwrap_or_default()
     };
 
+    // 2b. What was clicked: the control as capture named it, else the text under the click read
+    // from the frame taken just after it (when text recognition is installed).
+    let engine = if ocr::models_present(&dir) { Some(load_ocr(&state, &dir)?) } else { None };
+    let mut clicked: Vec<Vec<String>> = Vec::with_capacity(segs.len());
+    for (i, seg) in segs.iter().enumerate() {
+        emit_progress(&app, run_id, "clicks", i, segs.len(), "Reading what was clicked");
+        let mut labels = Vec::new();
+        for c in seg.clicks.iter().take(MAX_CLICK_LABELS) {
+            if let Some(t) = &c.target {
+                labels.push(t.clone());
+                continue;
+            }
+            let Some(engine) = engine.clone() else {
+                labels.push(String::new());
+                continue;
+            };
+            let job = data
+                .frames
+                .iter()
+                .filter(|f| !f.deleted && f.ts >= c.ts && f.ts - c.ts <= 1500)
+                .min_by_key(|f| f.ts)
+                .and_then(|f| f.to_image_point(c.x, c.y).map(|p| (data.run_dir.join(&f.path), p)));
+            let text = match job {
+                Some((path, (x, y))) => tauri::async_runtime::spawn_blocking(move || {
+                    image::open(&path)
+                        .map_err(anyhow::Error::from)
+                        .and_then(|img| engine.text_near(&img.to_rgba8(), x, y))
+                        .unwrap_or_default()
+                })
+                .await
+                .map_err(err)?,
+                None => String::new(),
+            };
+            labels.push(text);
+        }
+        clicked.push(labels);
+    }
+
     // 3. Describe
     let ollama = Ollama::new(DEFAULT_BASE);
     let model = match ollama.models().await {
@@ -204,15 +319,25 @@ pub async fn analyze_run(
     for (i, seg) in segs.iter().enumerate() {
         let (mut title, mut detail) = template_description(seg);
         let mut confidence = None;
+        let mut part_of_task: Option<bool> = None;
+        let notes: Vec<String> = data
+            .notes
+            .iter()
+            .filter(|n| n.covers(seg.start, seg.end))
+            .map(|n| n.text.clone())
+            .collect();
         if let Some(model) = &model {
             emit_progress(&app, run_id, "describe", i, total, format!("Describing step {} of {total} with {model}", i + 1));
+            // The model only ever sees redacted text: whatever it reads it may repeat in a
+            // step, and steps go into the guide.
+            let ocr_before = handoff_analyze::redact::scrub(&frame_text(seg.frame_ids.first().copied()));
+            let ocr_after =
+                handoff_analyze::redact::scrub(&frame_text(seg.representative.or(seg.frame_ids.last().copied())));
             let typed = if data.typed_on && !seg.typed.is_empty() {
-                Some(seg.typed.join(" "))
+                Some(handoff_analyze::redact::scrub_typed(&seg.typed.join(""), &ocr_before))
             } else {
                 None
             };
-            let ocr_before = frame_text(seg.frame_ids.first().copied());
-            let ocr_after = frame_text(seg.representative.or(seg.frame_ids.last().copied()));
             let ctx = StepContext {
                 idx: i,
                 total,
@@ -220,19 +345,33 @@ pub async fn analyze_run(
                 app: &seg.app,
                 title: &seg.title,
                 clicks: seg.clicks.len(),
+                clicked: &clicked[i],
                 shortcuts: &seg.shortcuts,
                 typed: typed.as_deref(),
                 key_count: seg.key_count,
                 duration_ms: seg.duration_ms(),
                 ocr_before: &ocr_before,
                 ocr_after: &ocr_after,
+                notes: &notes,
             };
             match ollama
                 .chat_json(model, STEP_SYSTEM, &step_user_prompt(&ctx), &[])
                 .await
             {
                 Ok(v) => {
-                    if let Some(d) = parse_step(&v) {
+                    let parsed = parse_step(&v);
+                    let parsed = match parsed {
+                        Some(d) if ungrounded(&d, &step_material(&ctx)).is_some() => {
+                            tracing::info!(step = i, "model named things not in the recording; using the plain title");
+                            // The word can be private screen text: only at debug level.
+                            tracing::debug!(step = i, word = ?ungrounded(&d, &step_material(&ctx)), title = %d.title, detail = %d.detail, "ungrounded step");
+                            None
+                        }
+                        other => other,
+                    };
+                    // The verdict counts even when the wording is not used.
+                    part_of_task = parse_step(&v).and_then(|d| d.part_of_task);
+                    if let Some(d) = parsed {
                         title = d.title;
                         detail = d.detail;
                         if !d.inputs.is_empty() {
@@ -248,6 +387,13 @@ pub async fn analyze_run(
                 Err(e) => tracing::warn!(step = i, error = %e, "model description failed"),
             }
         }
+        // A note about the step makes it part of the task; otherwise the model's verdict, and
+        // without one, the shape of the run.
+        let detour = notes.is_empty()
+            && match part_of_task {
+                Some(part) => !part,
+                None => looks_like_detour(seg, &segs, &data.task.name),
+            };
         steps.push(NewStep {
             idx: i as i64,
             started_at: seg.start,
@@ -257,18 +403,61 @@ pub async fn analyze_run(
             description: detail,
             frame_id: seg.representative,
             confidence,
+            detour,
         });
+    }
+
+    // 3b. Detours, judged over the whole run (per step, a small model links anything to the
+    // task): two questions to the model and the run's shape, and a step is a detour when two of
+    // the three agree. A step with a note never is.
+    if let (Some(model), true) = (&model, steps.len() >= 3) {
+        emit_progress(&app, run_id, "detours", total, total, "Checking for detours");
+        let noted: Vec<bool> = segs
+            .iter()
+            .map(|seg| data.notes.iter().any(|n| n.covers(seg.start, seg.end)))
+            .collect();
+        let list: Vec<(String, String, String)> = segs
+            .iter()
+            .zip(&steps)
+            .map(|(seg, s)| (seg.app.clone(), seg.title.clone(), s.title.clone()))
+            .collect();
+        let prompt = detour_user_prompt(&data.task.name, &list, &noted);
+        let listed = match ollama.chat_json_at(model, DETOUR_SYSTEM, &prompt, &[], 0.0).await {
+            Ok(v) => parse_detours(&v, steps.len()),
+            Err(e) => {
+                tracing::warn!(error = %e, "detour list failed");
+                Vec::new()
+            }
+        };
+        let each = match ollama.chat_json_at(model, DETOUR_EACH_SYSTEM, &prompt, &[], 0.0).await {
+            Ok(v) => parse_detours_each(&v, steps.len()),
+            Err(e) => {
+                tracing::warn!(error = %e, "detour check failed");
+                Vec::new()
+            }
+        };
+        let shape: Vec<usize> = (0..segs.len())
+            .filter(|&i| looks_like_detour(&segs[i], &segs, &data.task.name))
+            .collect();
+        let picked = pick_detours(&[listed.clone(), each.clone(), shape.clone()], steps.len());
+        for (i, s) in steps.iter_mut().enumerate() {
+            s.detour = picked.contains(&i) && !noted[i];
+        }
+        tracing::info!(run = run_id, listed = listed.len(), each = each.len(), shape = shape.len(), detours = picked.len(), "detours checked");
     }
 
     // 4. Summary
     if let (Some(model), false) = (&model, steps.is_empty()) {
         emit_progress(&app, run_id, "summary", total, total, "Writing the introduction");
+        // Detours stay out of the summary, as they stay out of the guide.
         let titles: Vec<(String, String)> = steps
             .iter()
+            .filter(|s| !s.detour)
             .map(|s| (s.title.clone(), s.description.clone()))
             .collect();
+        let notes: Vec<String> = data.notes.iter().map(|n| n.text.clone()).collect();
         match ollama
-            .chat_json(model, SUMMARY_SYSTEM, &summary_user_prompt(&data.task.name, &titles), &[])
+            .chat_json(model, SUMMARY_SYSTEM, &summary_user_prompt_with_notes(&data.task.name, &titles, &notes), &[])
             .await
         {
             Ok(v) => {
@@ -298,6 +487,19 @@ pub fn list_steps(state: State<AppState>, run_id: i64) -> Result<Vec<Step>, Stri
     state.store.lock().unwrap().steps(run_id).map_err(err)
 }
 
+/// Put a step into the guide, leave it out, or (`keep: null`) go back to the suggestion.
+#[tauri::command]
+pub fn set_step_keep(
+    state: State<AppState>,
+    run_id: i64,
+    step_id: i64,
+    keep: Option<bool>,
+) -> Result<Vec<Step>, String> {
+    let store = state.store.lock().unwrap();
+    store.set_step_keep(step_id, keep).map_err(err)?;
+    store.steps(run_id).map_err(err)
+}
+
 #[tauri::command]
 pub fn update_step(
     state: State<AppState>,
@@ -324,15 +526,16 @@ pub fn export_run(
     let store = state.store.lock().unwrap();
     let run = store.run(run_id).map_err(err)?;
     let task = store.task(run.task_id).map_err(err)?;
-    let steps = store.steps(run_id).map_err(err)?;
+    let steps = handoff_export::prepare_steps(store.steps(run_id).map_err(err)?);
     if steps.is_empty() {
-        return Err("Write the guide first, then export it.".into());
+        return Err("The guide has no steps to export. Write the guide first, or include a step left out as a detour.".into());
     }
     let durations = store.final_durations(task.id).map_err(err)?;
     let input = ExportInput {
         stats: handoff_analyze::stats(&durations),
         frames: store.frames(run_id).map_err(err)?,
         events: store.events(run_id).map_err(err)?,
+        notes: store.notes(run_id).map_err(err)?,
         run_dir: store.run_dir(run_id),
         task,
         run,
@@ -340,6 +543,6 @@ pub fn export_run(
         include_typed,
     };
     let result = handoff_export::export(&input, std::path::Path::new(&dest)).map_err(err)?;
-    tracing::info!(run = run_id, dir = %result.dir, "exported");
+    tracing::info!(run = run_id, images = result.images, "exported");
     Ok(result)
 }

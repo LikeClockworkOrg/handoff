@@ -59,6 +59,9 @@ pub fn guide(input: &ExportInput) -> String {
             md.push_str(step.description.trim());
             md.push_str("\n\n");
         }
+        for note in crate::notes_for(input, step) {
+            md.push_str(&format!("> **Why:** {}\n\n", note.trim()));
+        }
         if step.frame_id.is_some() {
             md.push_str(&format!(
                 "![Step {}]({})\n\n",

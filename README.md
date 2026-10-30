@@ -18,25 +18,31 @@ front, and you can remove anything from a recording before it is exported.
    time is not counted. After recording, the Review screen can also purge everything from an app.
 3. **Repeat.** Record the same task name again on another day. The Library then shows
    "usually takes 14 min (9 to 22), 5 runs".
-4. **Review.** Check what was captured: remove every screenshot from an app, delete or hide part
-   of a screenshot, mark a long gap as a break so it does not count, then press Finish.
-5. **Write the guide.** Handoff splits the recording into steps and, with a local model through
-   [Ollama](https://ollama.com), writes a sentence for each. Without Ollama the steps get plain
-   names. Every title and description can be edited.
-6. **Export.** A folder with `guide.md`, `guide.html`, screenshots with the clicks marked in red,
-   and `playbook.json` for an AI agent, written wherever you choose.
+4. **Explain.** While recording, or later on any step, add a note: type it or speak it. Speech
+   is turned into text on your computer. Notes carry what screenshots cannot (the reason, the
+   rule, what to do when something is wrong) and appear in the guide as **Why**.
+5. **Review.** Check what was captured: every app with anything recorded, the window titles that
+   will appear in the guide, breaks, and the screenshots. Remove an app, leave out a title,
+   delete or hide part of a screenshot. Handoff never records its own window or system prompts.
+6. **Write the guide.** Handoff splits the recording into steps and, with a local model through
+   [Ollama](https://ollama.com), writes an instruction for each, naming the control you clicked.
+   Steps that look like detours (the news, the weather) are folded away and left out unless you
+   include them. Without Ollama the steps get plain names. Everything can be edited.
+7. **Export.** A folder with `guide.html` (one file, screenshots embedded), `guide.md`,
+   screenshots with the clicks marked in red, and `playbook.json` for an AI agent.
 
 Read [docs/user-guide.md](docs/user-guide.md) for the walkthrough, and
 [docs/export-format.md](docs/export-format.md) for what the recipient gets.
 
 ## Status
 
-Milestones M0 to M3 are in: record, pause, stop, exclusions, review (remove an app, delete or
-hide parts of screenshots, mark breaks), the Library with durations, step detection, text
-recognition, model descriptions through Ollama, redaction of typed secrets, export to Markdown,
-HTML and a JSON playbook, a macOS permissions checklist, a global stop shortcut and storage
-usage. Still to do: a signed and notarised DMG, Apple Vision OCR, and the first live test on a
-Mac. See
+Milestones M0 to M3 are in, and the first live test on a Mac (macOS 27, Apple M4) is done,
+with an automated end-to-end cohort in `scripts/mac-cohort.sh` (see
+[docs/test-report-mac.md](docs/test-report-mac.md)). That test added: Handoff's own input tap
+on macOS, click targets from the accessibility API, notes typed or spoken (Apple's on-device
+recognition or Whisper), detour detection, a native macOS look, storage on an external drive,
+logging and problem reports. Still to do: Developer ID signing and notarisation, Apple Vision
+OCR, merging several runs into one procedure, and Windows and Linux testing. See
 [docs/architecture.md](docs/architecture.md) for the design and [docs/prior-art.md](docs/prior-art.md)
 for the tools that were considered first.
 
@@ -46,16 +52,17 @@ for the tools that were considered first.
 | M1 | Review screen: delete frames, purge by app, mark pauses, finalise |
 | M2 | OCR, step segmentation, Ollama descriptions, Markdown + JSON export |
 | M3 | macOS permissions checklist, typed-text redaction, hide-area tool, HTML export, stop shortcut |
-| M4 | Signed DMG, Apple Vision OCR, Windows and Linux polish |
+| Mac live test | Session-level input tap, click targets, notes and voice, detours, Check → Guide → Export review, storage location, logging and reports, macOS end-to-end cohort |
+| M4 | Notarised DMG, Apple Vision OCR, run merging and "ask why" questions, Windows and Linux polish |
 
 ## Installing
 
 Prebuilt installers are attached to each
-[release](https://github.com/james-likeclockwork/handoff/releases). To build the macOS installer
+[release](https://github.com/LikeClockworkOrg/handoff/releases). To build the macOS installer
 yourself, on the Mac:
 
 ```sh
-git clone https://github.com/james-likeclockwork/handoff.git
+git clone https://github.com/LikeClockworkOrg/handoff.git
 cd handoff
 npm install
 npm run tauri build
@@ -76,6 +83,8 @@ Requirements: Rust 1.90 or newer, Node 22, and the
 npm install
 npm run tauri dev        # run the app with hot reload
 npm run tauri build      # produce the installer for this platform
+scripts/mac-build.sh --install   # macOS: build, sign so permissions survive rebuilds, install
+scripts/mac-cohort.sh    # macOS: end-to-end cohort on the installed app (about 45 minutes)
 cargo test --workspace   # Rust tests
 npm run check            # Svelte and TypeScript checks
 ```
@@ -87,7 +96,8 @@ Wayland screenshots depend on the compositor's portal and global input hooks are
 ## Layout
 
 ```
-crates/capture   screenshots (xcap), active window, global input hook (rdev), exclusion gate
+crates/capture   screenshots (xcap), active window, input hook (CGEventTap on macOS, rdev elsewhere),
+                 click targets (accessibility), exclusion gate
 crates/store     SQLite schema, migrations and queries (rusqlite)
 crates/analyze   durations, idle gaps, step segmentation, OCR (ocrs), redaction, Ollama prompts
 crates/export    guide.md, guide.html, playbook.json, click-annotated screenshots
@@ -108,7 +118,10 @@ docs             user guide, export format, architecture, macOS permissions, pri
 | [docs/prior-art.md](docs/prior-art.md) | Tools considered before building this one |
 
 Data lives in the platform app-data folder (`~/Library/Application Support/org.likeclockwork.handoff`
-on macOS): `handoff.db` plus `runs/<id>/NNNN.webp` for the screenshots.
+on macOS) unless you move it, for example to an external drive, from Settings → Storage:
+`handoff.db` plus `runs/<id>/NNNN.webp` for the screenshots and `models/` for text recognition.
+The log is in `~/Library/Logs/org.likeclockwork.handoff/handoff.log`; Settings → Problems sends
+a report with it.
 
 ## Licence
 

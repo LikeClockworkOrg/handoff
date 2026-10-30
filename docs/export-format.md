@@ -24,8 +24,11 @@ Open `guide.html`. It reads top to bottom:
    the task needs, written by the local model from the steps. Treat the prerequisites as hints
    rather than a complete list.
 3. **Steps**: each has a title, a sentence or two, the screenshot with the clicks marked, the app
-   it happened in, how long it took, and any keyboard shortcuts used. "Typed:" lines appear only
-   when the recorder chose to keep typed text, with obvious secrets replaced by `[redacted]`.
+   it happened in, how long it took, and any keyboard shortcuts used. **Why:** lines are notes
+   the recorder typed or spoke: the reasons, rules and exceptions behind the step, so they carry
+   the most weight. "Typed:" lines appear only when the recorder chose to keep typed text, with
+   obvious secrets replaced by `[redacted]`. Steps the recorder or Handoff judged to be detours
+   (the news, the weather) are not in the guide.
 4. **Apps used**: every application that appeared, so you know what access to ask for.
 
 Step titles were written by a local AI model from what was on screen, then checked and often
@@ -41,16 +44,18 @@ important fields:
 |---|---|
 | `task`, `summary`, `prerequisites` | Same as the guide header |
 | `usually_takes` | `runs`, `median_ms`, `min_ms`, `max_ms`, optional quartiles |
-| `steps[]` | `index`, `title`, `detail`, `app`, `window_title`, `offset_ms`, `duration_ms`, `image`, `clicks[]`, `shortcuts[]`, `typed[]`, `screen_text`, `user_edited` |
-| `steps[].clicks[]` | `offset_ms`, `button`, `screen` (OS coordinates at recording time) and `image` (pixel position in that step's screenshot) |
+| `steps[]` | `index`, `title`, `detail`, `app`, `window_title`, `offset_ms`, `duration_ms`, `image`, `clicks[]`, `shortcuts[]`, `typed[]`, `screen_text`, `notes[]`, `user_edited` |
+| `steps[].clicks[]` | `offset_ms`, `button`, `target` (the control clicked, e.g. `{"role": "button", "label": "Download remittance"}`, when the system could name it), `screen` (OS coordinates at recording time) and `image` (pixel position in that step's screenshot) |
+| `steps[].notes[]` | What the recorder said or wrote about the step: treat as instructions |
+| `notes[]` | Every note with its `offset_ms`, `duration_ms`, `text` and `source` (`typed` or `voice`) |
 | `steps[].screen_text` | OCR of the step's screenshot, scrubbed of secrets |
 | `events[]` | The raw timeline: `click`, `shortcut`, `keycount`, `typed`, `window_change` with `offset_ms` from the start of the run |
 
 Offsets are milliseconds from the start of the recording. Image coordinates refer to the
 `images/step-NN.webp` file named in `image`, which is the screen at logical (not Retina)
 resolution. `screen` coordinates are only meaningful on the same monitor layout the recording
-was made on; prefer `image` positions together with the screenshot and `screen_text` to locate
-controls.
+was made on. To find a control, prefer `target` (it names the control whatever the screen
+size), then the `image` position together with the screenshot and `screen_text`.
 
 `user_edited: true` marks steps whose wording a person corrected; weigh those over model-written
 ones when they disagree with `screen_text`.
@@ -61,4 +66,5 @@ ones when they disagree with `screen_text`.
 - Screenshots the recorder deleted, and the hidden regions of screenshots they blurred.
 - Typed text, unless the recorder turned it on. Even then, card numbers, 13-digit ID numbers,
   emails, phone numbers and values after password-style prompts read `[redacted]`.
-- Audio. Handoff does not record sound.
+- Audio. Spoken notes are turned into text on the recorder's computer and only the text is kept.
+- Steps left out as detours.

@@ -1,15 +1,16 @@
 mod commands;
+mod logging;
 mod shortcut;
 mod state;
+mod storage;
 mod tray;
+pub mod voice;
 
 use state::AppState;
 use tauri::{Manager, WindowEvent};
 
 pub fn run() {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+    logging::init();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -17,9 +18,65 @@ pub fn run() {
         .plugin(tauri_plugin_macos_permissions::init())
         .plugin(shortcut::plugin())
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
+            let default_dir = app.path().app_data_dir()?;
+            let pointer = storage::read_pointer(&default_dir);
+            let env = std::env::var_os(storage::DATA_DIR_ENV)
+                .filter(|v| !v.is_empty())
+                .map(std::path::PathBuf::from);
+            let resolved = storage::resolve(env, &default_dir, &pointer, storage::find_volume);
+            if resolved.relocated {
+                tracing::info!(path = %resolved.dir.display(), "storage drive was renamed; following it");
+                storage::write_pointer(
+                    &default_dir,
+                    &storage::Pointer {
+                        data_dir: Some(resolved.dir.clone()),
+                        ..pointer.clone()
+                    },
+                )?;
+            }
+            if let Some(missing) = &resolved.unavailable {
+                tracing::warn!(path = %missing.display(), "storage location not reachable, recording disabled");
+            }
+            // Pointers written before drives were tracked by UUID learn it on the next start.
+            if !resolved.env_override && resolved.unavailable.is_none() && pointer.data_dir.is_some() && pointer.volume.is_none() {
+                if let Some(volume) = storage::volume_ref(&resolved.dir) {
+                    storage::write_pointer(
+                        &default_dir,
+                        &storage::Pointer {
+                            data_dir: Some(resolved.dir.clone()),
+                            volume: Some(volume),
+                            ..pointer.clone()
+                        },
+                    )?;
+                }
+            }
+            let data_dir = resolved.dir.clone();
             let mut store = handoff_store::Store::open(&data_dir)?;
             tracing::info!(path = %data_dir.display(), "store opened");
+
+            // A move copies the data and leaves the old folder until the new one has opened.
+            if let Some(old) = pointer.cleanup.clone() {
+                if !resolved.env_override && resolved.unavailable.is_none() && old != data_dir {
+                    match storage::remove_data(&old) {
+                        Ok(()) => tracing::info!(path = %old.display(), "removed data left at the old location"),
+                        Err(e) => tracing::warn!(path = %old.display(), error = %e, "could not remove old data"),
+                    }
+                    storage::write_pointer(
+                        &default_dir,
+                        &storage::Pointer {
+                            cleanup: None,
+                            ..pointer.clone()
+                        },
+                    )?;
+                }
+            }
+
+            if data_dir != default_dir {
+                // The asset scope in tauri.conf.json covers $APPDATA only; let the Review screen
+                // load thumbnails from the overridden folder too.
+                app.asset_protocol_scope()
+                    .allow_directory(data_dir.join("runs"), true)?;
+            }
 
             // A run left in `recording` means the app died mid-session; close it so it shows
             // up for review instead of blocking new recordings.
@@ -28,7 +85,7 @@ pub fn run() {
                 store.end_run(run.id, handoff_capture::now_ms())?;
             }
 
-            app.manage(AppState::new(store));
+            app.manage(AppState::new(store, default_dir, resolved));
             tray::build(app)?;
             shortcut::register(app.handle());
             handoff_capture::input::ensure_started();
@@ -56,24 +113,47 @@ pub fn run() {
             commands::library::delete_run,
             commands::review::run_detail,
             commands::review::purge_app,
+            commands::review::clear_title,
             commands::review::delete_frame,
             commands::review::mark_pause,
             commands::review::remove_pause,
             commands::analyze::ollama_status,
+            commands::analyze::pull_model,
             commands::analyze::ocr_status,
             commands::analyze::download_ocr_models,
             commands::analyze::analyze_run,
             commands::analyze::list_steps,
             commands::analyze::update_step,
+            commands::analyze::set_step_keep,
+            commands::notes::add_note_now,
+            commands::notes::add_note,
+            commands::notes::list_notes,
+            commands::notes::update_note,
+            commands::notes::delete_note,
+            commands::voice::voice_status,
+            commands::voice::start_voice,
+            commands::voice::stop_voice,
+            commands::voice::cancel_voice,
+            commands::voice::download_whisper_model,
             commands::analyze::export_run,
             commands::settings::list_exclusions,
             commands::settings::add_exclusion,
             commands::settings::remove_exclusion,
+            commands::settings::app_suggestions,
             commands::settings::get_settings,
             commands::settings::set_setting,
             commands::settings::permissions_status,
             commands::settings::request_permission,
+            commands::settings::prime_screen_capture,
+            commands::settings::system_accent,
             commands::settings::storage_usage,
+            commands::storage::storage_location,
+            commands::storage::move_storage,
+            commands::storage::restart_app,
+            commands::report::problem_report_info,
+            commands::report::send_problem_report,
+            commands::report::log_ui_error,
+            commands::report::dismiss_crash_notice,
             commands::review::blur_frame_region,
         ])
         .run(tauri::generate_context!())
