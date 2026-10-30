@@ -105,8 +105,10 @@ python3 scripts/how-it-works.py   # then rebuild the animation above (docs/how-i
 ```
 
 On macOS, grant Screen Recording, Accessibility and Input Monitoring when prompted; see
-[docs/permissions-macos.md](docs/permissions-macos.md). On Linux, X11 sessions are supported;
-Wayland screenshots depend on the compositor's portal and global input hooks are limited.
+[docs/permissions-macos.md](docs/permissions-macos.md). On Linux with Wayland, Handoff reads the
+keyboard and mouse from `/dev/input`: add yourself to the `input` group once
+(`sudo usermod -aG input $USER`, then log out and in). Settings → This desktop shows what works
+on your desktop.
 
 ## Layout
 

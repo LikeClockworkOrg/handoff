@@ -422,14 +422,16 @@ impl Worker {
         match ev {
             InputEvent::Click { ts, x, y, button } => {
                 self.flush_keys(true);
+                // Where the click was, when the platform says (Wayland mostly does not).
+                let pos = (x.is_finite() && y.is_finite()).then(|| (x.round() as i32, y.round() as i32));
                 // Handoff's own menu bar icon, menu and windows are not part of the task. The app
                 // in front does not change when its menu bar icon is clicked, so ask what is
                 // under the pointer.
-                if (self.cfg.on_handoff)(x, y) {
+                if pos.is_some() && (self.cfg.on_handoff)(x, y) {
                     return;
                 }
                 // The control under the pointer, while it is still there.
-                let target = crate::target::target_at(x, y);
+                let target = pos.and_then(|_| crate::target::target_at(x, y));
                 let debounced = self
                     .last_click_grab
                     .map(|t| t.elapsed() < self.cfg.click_debounce)
@@ -454,8 +456,8 @@ impl Worker {
                     run_id: self.cfg.run_id,
                     ts,
                     kind: "click".into(),
-                    x: Some(x.round() as i32),
-                    y: Some(y.round() as i32),
+                    x: pos.map(|p| p.0),
+                    y: pos.map(|p| p.1),
                     button: Some(button.to_string()),
                     keys: None,
                     app: win.app.clone(),
@@ -465,9 +467,9 @@ impl Worker {
                 if !debounced {
                     self.last_click_grab = Some(Instant::now());
                     // Capture the monitor that was clicked, so the click lands on the frame and
-                    // its marker can be drawn.
-                    let at = (x.round() as i32, y.round() as i32);
-                    let area = self.frame_area(&win, Some(at));
+                    // its marker can be drawn; without a position, the window that was clicked.
+                    let at = pos.unwrap_or_else(|| win.centre());
+                    let area = self.frame_area(&win, pos);
                     self.grab_at(FrameTrigger::Click, crate::now_ms(), at, area);
                 }
             }
@@ -949,5 +951,18 @@ mod tests {
         assert_eq!(sink.events.lock().unwrap().len(), 1, "only the window change");
         w.on_input(InputEvent::Click { ts: 2, x: 400.0, y: 300.0, button: "left" });
         assert_eq!(sink.events.lock().unwrap().last().map(|e| e.kind.as_str()), Some("click"));
+    }
+
+    #[test]
+    fn a_click_without_a_position_is_kept_without_coordinates() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.cfg.click_delay = Duration::ZERO;
+        w.on_window(win("firefox", "Supplier Portal"));
+        w.on_input(InputEvent::Click { ts: 1, x: f64::NAN, y: f64::NAN, button: "left" });
+        let events = sink.events.lock().unwrap();
+        let click = events.iter().find(|e| e.kind == "click").expect("click kept");
+        assert_eq!((click.x, click.y), (None, None));
+        assert_eq!(click.app, "firefox");
     }
 }

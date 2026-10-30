@@ -121,6 +121,34 @@ pub fn set_setting(state: State<AppState>, key: String, value: String) -> Result
         .map_err(err)
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct ScreenshotTest {
+    pub ok: bool,
+    pub ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub error: Option<String>,
+}
+
+/// Take one screenshot and throw it away: whether screenshots work on this desktop, and how long
+/// one takes (on Wayland they go through the desktop's portal or screencopy).
+#[tauri::command]
+pub async fn test_screenshot() -> ScreenshotTest {
+    tauri::async_runtime::spawn_blocking(|| {
+        let at = handoff_capture::window::active_window().map(|w| w.centre()).unwrap_or((0, 0));
+        let t = std::time::Instant::now();
+        match handoff_capture::screen::capture_monitor_at(at.0, at.1) {
+            Ok(shot) => {
+                let (width, height) = shot.image.dimensions();
+                ScreenshotTest { ok: true, ms: t.elapsed().as_millis() as u64, width, height, error: None }
+            }
+            Err(e) => ScreenshotTest { ok: false, ms: t.elapsed().as_millis() as u64, width: 0, height: 0, error: Some(format!("{e:#}")) },
+        }
+    })
+    .await
+    .unwrap_or(ScreenshotTest { ok: false, ms: 0, width: 0, height: 0, error: Some("the test did not finish".into()) })
+}
+
 /// Read the mouse and keyboard for 20 seconds without recording, so Settings can show the hook
 /// works. Settings calls it when it opens; the count stops when the time is up.
 #[tauri::command]

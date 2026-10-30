@@ -222,6 +222,19 @@
     }
   }
 
+  // Linux: whether screenshots work on this desktop, tried on request.
+  let shotTest = $state<{ ok: boolean; ms: number; width: number; height: number; error: string | null } | null>(null);
+  let shotTesting = $state(false);
+  const hyprland = $derived(settings?.desktop.name.toLowerCase().includes("hyprland") ?? false);
+  async function testShot() {
+    shotTesting = true;
+    try {
+      shotTest = await api.testScreenshot();
+    } finally {
+      shotTesting = false;
+    }
+  }
+
   async function setTyped(on: boolean) {
     try {
       await api.setSetting("capture_typed_text", on ? "true" : "false");
@@ -483,19 +496,71 @@
     </div>
   {/if}
 
-  {#if settings.platform !== "macos"}
+  {#if settings.platform === "linux"}
+    <div class="panel">
+      <h2>This desktop</h2>
+      <ul class="plain facts">
+        <li>
+          <span>Session</span>
+          <span>{settings.desktop.wayland ? "Wayland" : "X11"}{settings.desktop.name ? ` · ${settings.desktop.name}` : ""}</span>
+        </li>
+        <li>
+          <span>Window in front</span>
+          <span>{settings.desktop.window_tracking ? "✓ Seen" : "✗ Not seen"}</span>
+        </li>
+        <li>
+          <span>Mouse and keyboard</span>
+          <span>
+            {#if settings.input.error}✗ No access
+            {:else if settings.input.events_seen > 0}✓ {settings.input.events_seen} events
+            {:else}Move the mouse…{/if}
+          </span>
+        </li>
+        {#if settings.desktop.wayland && !hyprland}
+          <li><span>Click positions</span><span>✗ Not given</span></li>
+        {/if}
+        <li>
+          <span>Screenshots</span>
+          <span>
+            {#if shotTest?.ok}✓ {shotTest.width}×{shotTest.height}, {shotTest.ms} ms
+            {:else if shotTest}✗ Failed
+            {/if}
+            <button class="small" onclick={testShot} disabled={shotTesting}>{shotTesting ? "Testing…" : "Test"}</button>
+          </span>
+        </li>
+      </ul>
+      {#if !settings.desktop.window_tracking}
+        <p class="warn-text">
+          Handoff cannot see which window is in front here, so exclusions cannot pause a recording
+          and screenshots show the whole screen. It can on X11, and on Wayland in KDE Plasma and
+          Hyprland.
+        </p>
+      {/if}
+      {#if settings.input.error}<p class="warn-text">{settings.input.error}</p>{/if}
+      {#if settings.desktop.wayland && !hyprland}
+        <p class="muted">
+          Wayland does not tell apps where the pointer is, so clicks are recorded without a
+          position and the guide's screenshots have no click markers. Hyprland does tell.
+        </p>
+      {/if}
+      {#if settings.desktop.wayland}
+        <p class="muted">
+          On Wayland, keys are counted and shortcuts recorded, but typed text cannot be.
+        </p>
+      {/if}
+      {#if shotTest && !shotTest.ok}<p class="error">{shotTest.error}</p>{/if}
+      <p class="muted">
+        Handoff reads the mouse and keyboard only while recording, and for 20 seconds after this tab
+        opens, to check they work.
+      </p>
+    </div>
+  {:else if settings.platform !== "macos"}
     <div class="panel">
       <h2>Input hook</h2>
       {#if settings.input.error}
         <p class="error">{settings.input.error}</p>
       {:else if settings.input.events_seen > 0}
         <p>Working: {settings.input.events_seen} events seen.</p>
-      {:else if settings.desktop.wayland}
-        <p class="warn-text">
-          No mouse or keyboard events seen. On Wayland, apps cannot see global input, so clicks and
-          keys are not recorded; screenshots and timing still are. Log in to an X11 session to
-          record them.
-        </p>
       {:else}
         <p class="muted">No mouse or keyboard events seen yet. Move the mouse over any window.</p>
       {/if}
