@@ -66,6 +66,8 @@ pub struct SessionConfig {
     pub window_probe: fn() -> Option<ActiveWindow>,
     /// Whether a point is on Handoff itself (its menu bar icon, menu or windows).
     pub on_handoff: fn(f64, f64) -> bool,
+    /// Whether the focused control is a password field: keys are not kept while it is.
+    pub password_probe: fn() -> bool,
 }
 
 /// A click outside the window being worked in (a menu, a popover, another window) widens the
@@ -87,6 +89,7 @@ impl SessionConfig {
             whole_screen: false,
             window_probe: active_window,
             on_handoff: crate::target::is_handoff_at,
+            password_probe: crate::target::password_field_focused,
         }
     }
 }
@@ -174,6 +177,8 @@ struct Worker {
     user_paused: bool,
     user_pause_id: Option<i64>,
     exclusion_pause: Option<(i64, String)>,
+    /// A password field has the focus.
+    password_field: bool,
     /// Start of the current effective pause (user or exclusion), for elapsed-time tracking.
     pause_started: Option<i64>,
     paused_total_ms: i64,
@@ -199,6 +204,7 @@ impl Worker {
             user_paused: false,
             user_pause_id: None,
             exclusion_pause: None,
+            password_field: false,
             pause_started: None,
             paused_total_ms: 0,
             frame_seq: 0,
@@ -214,15 +220,25 @@ impl Worker {
         // Input is read for as long as this subscription lives: the length of the recording.
         let input = input::subscribe();
         let (win_tx, win_rx) = bounded::<Option<ActiveWindow>>(4);
+        let (pw_tx, pw_rx) = bounded::<bool>(4);
+        let password_probe = self.cfg.password_probe;
         let poll = self.cfg.window_poll;
         let (stop_tx, stop_rx) = bounded::<()>(1);
         let poller = std::thread::Builder::new()
             .name("handoff-window".into())
             .spawn(move || {
                 let mut last: Option<ActiveWindow> = None;
+                let mut in_password = false;
                 loop {
                     if stop_rx.recv_timeout(poll).is_ok() {
                         break;
+                    }
+                    let pw = password_probe();
+                    if pw != in_password {
+                        in_password = pw;
+                        if pw_tx.send(pw).is_err() {
+                            break;
+                        }
                     }
                     let now = active_window();
                     let changed = match (&now, &last) {
@@ -256,6 +272,7 @@ impl Worker {
                     Err(_) => {}
                 },
                 recv(win_rx) -> w => if let Ok(w) = w { self.on_window(w) },
+                recv(pw_rx) -> p => if let Ok(p) = p { self.on_password_field(p) },
                 recv(heartbeat) -> _ => self.on_heartbeat(),
                 recv(flush) -> _ => self.flush_keys(false),
             }
@@ -361,7 +378,38 @@ impl Worker {
         self.flush_keys(true);
         self.window_tracking = w.is_some();
         self.window = w.unwrap_or_default();
+        self.apply_exclusions(now);
 
+        if self.recording() && !self.ignoring() {
+            self.record_event(NewEvent {
+                run_id: self.cfg.run_id,
+                ts: now,
+                kind: "window_change".into(),
+                x: None,
+                y: None,
+                button: None,
+                keys: None,
+                app: self.window.app.clone(),
+                window_title: self.window.title.clone(),
+                payload: None,
+            });
+            self.grab(FrameTrigger::Window, now);
+        }
+        self.publish_status(None);
+    }
+
+    /// A password field gained or lost the focus. While one has it no key is kept: not counted,
+    /// not as text, not as a shortcut. Screenshots, clicks and the clock carry on: the form
+    /// shows dots, and signing in is a step the person taking over needs.
+    fn on_password_field(&mut self, focused: bool) {
+        if focused != self.password_field {
+            self.flush_keys(true);
+            self.password_field = focused;
+        }
+    }
+
+    /// Open, switch or close the exclusion pause for the window in front.
+    fn apply_exclusions(&mut self, now: i64) {
         let hit = self
             .cfg
             .exclusions
@@ -396,26 +444,17 @@ impl Worker {
             (None, None) => {}
         }
         self.update_pause_clock(now);
-
-        if self.recording() && !self.ignoring() {
-            self.record_event(NewEvent {
-                run_id: self.cfg.run_id,
-                ts: now,
-                kind: "window_change".into(),
-                x: None,
-                y: None,
-                button: None,
-                keys: None,
-                app: self.window.app.clone(),
-                window_title: self.window.title.clone(),
-                payload: None,
-            });
-            self.grab(FrameTrigger::Window, now);
-        }
-        self.publish_status(None);
     }
 
     fn on_input(&mut self, ev: InputEvent) {
+        // Keys into a password field are never kept. Ask on each key as well as in the poller,
+        // so the first keys after the field is clicked are not kept either.
+        if let InputEvent::Key { .. } = ev {
+            if self.password_field || (self.cfg.password_probe)() {
+                self.on_password_field(true);
+                return;
+            }
+        }
         if !self.recording() || self.ignoring() {
             return;
         }
@@ -707,6 +746,7 @@ mod tests {
         let mut cfg = SessionConfig::new(1, dir, exclusions);
         cfg.window_probe = || None;
         cfg.on_handoff = |_, _| false;
+        cfg.password_probe = || false;
         let shared = Arc::new(Mutex::new(StatusEvent {
             run_id: 1,
             state: CaptureState::Recording,
@@ -964,5 +1004,34 @@ mod tests {
         let click = events.iter().find(|e| e.kind == "click").expect("click kept");
         assert_eq!((click.x, click.y), (None, None));
         assert_eq!(click.app, "firefox");
+    }
+
+    #[test]
+    fn keys_into_a_password_field_are_never_kept() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.cfg.capture_typed_text = true;
+        w.cfg.click_delay = Duration::ZERO;
+        w.on_window(win("Safari", "Bank – Sign in"));
+        let key = |ts, k: &str| InputEvent::Key { ts, key: k.into(), modifiers: vec![], text: Some(k.to_lowercase()) };
+        w.on_input(key(1, "J"));
+        // The poller has not noticed yet, but the field has the focus: the first key is not kept.
+        w.cfg.password_probe = || true;
+        w.on_input(key(2, "S"));
+        w.on_input(InputEvent::Key { ts: 3, key: "V".into(), modifiers: vec!["Cmd"], text: None });
+        // Sign in: clicks still count, and the recording never paused.
+        w.on_input(InputEvent::Click { ts: 4, x: f64::NAN, y: f64::NAN, button: "left" });
+        assert_eq!(w.state(), CaptureState::Recording);
+        w.cfg.password_probe = || false;
+        w.on_password_field(false);
+        w.on_input(key(5, "K"));
+        w.flush_keys(true);
+        let events = sink.events.lock().unwrap();
+        let kinds: Vec<&str> = events.iter().map(|e| e.kind.as_str()).collect();
+        assert!(kinds.contains(&"click"), "{kinds:?}");
+        assert!(!kinds.contains(&"shortcut"), "no shortcut from the password field: {kinds:?}");
+        let typed: Vec<String> = events.iter().filter(|e| e.kind == "typed").filter_map(|e| e.payload.clone()).collect();
+        assert!(typed.iter().all(|p| !p.contains('s')), "the password key is not in the text: {typed:?}");
+        assert!(sink.pauses.lock().unwrap().is_empty(), "no pause");
     }
 }
