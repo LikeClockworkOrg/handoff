@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, humanize, when, errorText, type TaskSummary, type Run } from "../lib/api";
-  import { openReview } from "../lib/nav.svelte";
+  import { openReview, openProcedure } from "../lib/nav.svelte";
   import ConfirmButton from "../lib/ConfirmButton.svelte";
   import StorageNotice from "../lib/StorageNotice.svelte";
 
@@ -64,13 +64,18 @@
             <div class="task-name">{t.task.name}</div>
             <div class="muted">{t.summary}</div>
           </div>
-          <button
-            class="small"
-            aria-expanded={open === t.task.id}
-            onclick={() => toggle(t.task.id)}
-          >
-            {open === t.task.id ? "Hide runs" : `${t.runs} run${t.runs === 1 ? "" : "s"}`}
-          </button>
+          <div class="actions">
+            {#if t.runs >= 2}
+              <button class="small" onclick={() => openProcedure(t.task.id)}>Procedure</button>
+            {/if}
+            <button
+              class="small"
+              aria-expanded={open === t.task.id}
+              onclick={() => toggle(t.task.id)}
+            >
+              {open === t.task.id ? "Hide runs" : `${t.runs} run${t.runs === 1 ? "" : "s"}`}
+            </button>
+          </div>
         </li>
         {#if open === t.task.id}
           {#each runs as r (r.id)}

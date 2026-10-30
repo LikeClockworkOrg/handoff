@@ -153,6 +153,30 @@ Record the same task name on several days. The **Library** tab then shows, for e
 Only counted recordings count; the Library marks the others "not counted yet".
 Export from the most recent recording and the guide carries that statistic.
 
+## One procedure from several recordings
+
+A task is rarely done the same way twice. Once a task has two or more recordings with a written
+guide, its **Procedure** button in the Library puts them together:
+
+- the steps every recording shares;
+- steps only some recordings have, marked *sometimes*, with how often ("1 of 3 runs") and when,
+  if your notes say;
+- places where recordings went different ways ("One of these: download the remittance from the
+  portal, or save it from the email");
+- how long each step usually takes.
+
+Press **Build the procedure** (and **Rebuild** after recording again). The local model words each
+step from all the recordings, naming what changes in general terms ("the invoice", not "invoice
+1042"); it states *when* a step is done only if a note of yours says so, never by guessing.
+
+**Questions** ask about what nobody has explained yet: "In 1 of 3 runs you did "Request second
+approval". When do you do it, and when not?" Answer by typing or speaking; the answer becomes a
+note on that step, and the next Rebuild uses it. **Skip** a question you cannot or need not
+answer; it is not asked again.
+
+**Export procedure…** writes a folder like a guide's, with *sometimes* steps and "one of these"
+choices, and a `playbook.json` that tells an agent how often each step occurs and when.
+
 ## If something looks wrong
 
 - **"In front: unknown on this desktop"** while recording: the computer is not telling Handoff

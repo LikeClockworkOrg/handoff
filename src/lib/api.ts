@@ -272,7 +272,47 @@ export interface Settings {
   input: { started: boolean; method: string; events_seen: number; error: string | null };
 }
 
+export type ProcKind = "core" | "conditional" | "alternative";
+
+export interface ProcStep {
+  kind: ProcKind;
+  group: number | null;
+  app: string;
+  title: string;
+  description: string;
+  condition: string | null;
+  runs: number[];
+  members: number[];
+  median_ms: number;
+  frame: [number, number] | null;
+  notes: string[];
+}
+
+export interface ProcedureView {
+  procedure: { task_id: number; built_at: number; runs: number[]; steps: ProcStep[]; written: boolean } | null;
+  runs_ready: number;
+  runs_unwritten: number;
+  run_dates: Record<string, string>;
+  thumbs: Record<string, string>;
+  stale: boolean;
+  usually: string | null;
+}
+
+export interface ProcQuestion {
+  key: string;
+  text: string;
+  run_id: number;
+  step_id: number;
+}
+
 export const api = {
+  getProcedure: (taskId: number) => invoke<ProcedureView>("get_procedure", { taskId }),
+  buildProcedure: (taskId: number) => invoke<ProcedureView>("build_procedure", { taskId }),
+  procedureQuestions: (taskId: number) => invoke<ProcQuestion[]>("procedure_questions", { taskId }),
+  answerQuestion: (runId: number, stepId: number, text: string, source: "typed" | "voice") =>
+    invoke<unknown>("answer_question", { runId, stepId, text, source }),
+  skipQuestion: (taskId: number, key: string) => invoke<void>("skip_question", { taskId, key }),
+  exportProcedure: (taskId: number, dest: string) => invoke<ExportResult>("export_procedure", { taskId, dest }),
   /** Read the mouse and keyboard for 20 s without recording, so the hook can be checked. */
   checkInput: () => invoke<void>("check_input"),
   testScreenshot: () =>

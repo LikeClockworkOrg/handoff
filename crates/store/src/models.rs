@@ -292,9 +292,16 @@ pub struct Note {
 }
 
 impl Note {
-    /// Whether the note is about the time span `start..=end` (a moment counts when inside it).
+    /// Whether the note is about the time span `start..=end`. A note made at a moment counts when
+    /// the moment is inside it, ends included; a note about a span (steps chosen afterwards, an
+    /// answer about a step) must overlap it by more than a shared boundary, or it would also land
+    /// on the steps just before and after.
     pub fn covers(&self, start: i64, end: i64) -> bool {
-        self.start_ts <= end && self.end_ts >= start
+        if self.start_ts == self.end_ts {
+            self.start_ts >= start && self.start_ts <= end
+        } else {
+            self.start_ts < end && self.end_ts > start
+        }
     }
 }
 
@@ -314,4 +321,27 @@ pub struct TitleUsage {
     pub app: String,
     /// Frames and events carrying the title.
     pub count: i64,
+}
+
+#[cfg(test)]
+mod note_tests {
+    use super::Note;
+
+    fn note(start_ts: i64, end_ts: i64) -> Note {
+        Note { id: 1, run_id: 1, created_at: 0, start_ts, end_ts, text: "why".into(), source: "typed".into() }
+    }
+
+    #[test]
+    fn a_note_about_a_step_does_not_spill_onto_its_neighbours() {
+        // Steps 0..100, 100..200, 200..300; a note about the middle one.
+        let n = note(100, 200);
+        assert!(!n.covers(0, 100) && n.covers(100, 200) && !n.covers(200, 300));
+        // A moment, as typed while recording: the step it falls in, ends included.
+        assert!(note(150, 150).covers(100, 200));
+        assert!(note(200, 200).covers(100, 200));
+        assert!(!note(250, 250).covers(100, 200));
+        // A note over two steps covers both.
+        let both = note(0, 200);
+        assert!(both.covers(0, 100) && both.covers(100, 200) && !both.covers(200, 300));
+    }
 }

@@ -682,6 +682,37 @@ impl Store {
         )?)
     }
 
+    /// The procedure last built for a task, as JSON, and when.
+    pub fn procedure(&self, task_id: i64) -> Result<Option<(i64, String)>> {
+        Ok(self
+            .conn
+            .query_row("SELECT built_at, json FROM procedure WHERE task_id = ?1", [task_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?)
+    }
+
+    pub fn save_procedure(&self, task_id: i64, built_at: i64, json: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO procedure (task_id, built_at, json) VALUES (?1, ?2, ?3)
+             ON CONFLICT(task_id) DO UPDATE SET built_at = excluded.built_at, json = excluded.json",
+            rusqlite::params![task_id, built_at, json],
+        )?;
+        Ok(())
+    }
+
+    pub fn skip_question(&self, task_id: i64, key: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO question_skip (task_id, key) VALUES (?1, ?2)",
+            rusqlite::params![task_id, key],
+        )?;
+        Ok(())
+    }
+
+    pub fn skipped_questions(&self, task_id: i64) -> Result<Vec<String>> {
+        let mut st = self.conn.prepare("SELECT key FROM question_skip WHERE task_id = ?1")?;
+        let rows = st.query_map([task_id], |r| r.get(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     pub fn notes(&self, run_id: i64) -> Result<Vec<Note>> {
         let mut st = self.conn.prepare(&format!(
             "SELECT {NOTE_COLS} FROM note WHERE run_id = ?1 ORDER BY start_ts, id"
@@ -760,10 +791,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         {
             let s = Store::open(dir.path()).unwrap();
-            assert_eq!(s.schema_version().unwrap(), 3);
+            assert_eq!(s.schema_version().unwrap(), 4);
         }
         let s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 3);
+        assert_eq!(s.schema_version().unwrap(), 4);
     }
 
     #[test]

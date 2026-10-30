@@ -153,9 +153,27 @@ PY
   fi
 }
 
+# Close the Safari tabs showing the tests' own pages (files under /tmp/handoff*), which earlier
+# suites can leave behind: a later suite would record them as part of its task. Recognised by the
+# page's address, never by title, so other tabs are left alone.
+close_test_tabs() {
+  local n doc
+  for _ in $(seq 1 40); do
+    doc=$(osascript -e 'tell application "System Events" to tell process "Safari"' \
+      -e 'repeat with w in windows' -e 'try' -e 'set d to value of attribute "AXDocument" of w' \
+      -e 'if d starts with "file:///private/tmp/handoff" or d starts with "file:///tmp/handoff" then' \
+      -e 'perform action "AXRaise" of w' -e 'return d' -e 'end if' -e 'end try' -e 'end repeat' -e 'return ""' -e 'end tell' 2>/dev/null)
+    [ -n "$doc" ] || return 0
+    osascript -e 'tell application "System Events" to set frontmost of process "Safari" to true' \
+      -e 'delay 0.3' -e 'tell application "System Events" to keystroke "w" using command down' >/dev/null 2>&1
+    sleep 0.5
+  done
+}
+
 # Tools, helpers, accessibility, Ollama, and the display layout (sets SX SY SW SH: the display
 # Safari goes on, the second one when there is one).
 preflight() {
+  pgrep -x Safari >/dev/null && close_test_tabs
   log "run folder: $RUNDIR"
   # Keep the five newest earlier runs; each holds a data folder and an export.
   ls -dt "$(dirname "$RUNDIR")"/*/ 2>/dev/null | sed 's#/$##' | grep -E '/([a-z]+-)?[0-9]{8}-[0-9]{6}$' \

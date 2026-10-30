@@ -6,6 +6,7 @@ pub mod idle;
 pub mod llm;
 pub mod net;
 pub mod ocr;
+pub mod procedure;
 pub mod redact;
 pub mod segment;
 

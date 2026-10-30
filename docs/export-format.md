@@ -60,6 +60,16 @@ size), then the `image` position together with the screenshot and `screen_text`.
 `user_edited: true` marks steps whose wording a person corrected; weigh those over model-written
 ones when they disagree with `screen_text`.
 
+## A procedure
+
+**Export procedure…** on a task's Procedure screen writes `<task>-procedure-<date>/` with the same
+files. `guide.md` and `guide.html` list the steps of all the task's recordings: steps marked
+*(sometimes)* with "In 1 of 3 runs. When: …" (or "When is not known yet"), and "One of these"
+for places where recordings went different ways. `playbook.json` follows
+[procedure-schema.json](procedure-schema.json): `procedure.steps[]` with `kind` (`core`,
+`conditional` or `alternative`), `group` (alternatives share it), `occurs_in` of `of_runs`,
+`condition` (only from the person's notes or answers), `notes`, `median_ms` and `image`.
+
 ## What is deliberately not there
 
 - Anything from applications the recorder excluded: those stretches were never captured.

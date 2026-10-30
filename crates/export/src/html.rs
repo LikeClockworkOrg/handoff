@@ -5,14 +5,14 @@ use base64::Engine;
 use handoff_analyze::duration::{humanize_ms, summary_line};
 use std::path::Path;
 
-fn esc(s: &str) -> String {
+pub(crate) fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
 }
 
-const STYLE: &str = r#"
+pub(crate) const STYLE: &str = r#"
 :root { --text:#16181d; --muted:#5d6470; --line:#dde1e7; --bg:#fff; --accent:#1d4ed8; }
 @media (prefers-color-scheme: dark) { :root { --text:#eef0f3; --muted:#a0a7b3; --line:#353a44; --bg:#15171c; --accent:#60a5fa; } }
 body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:var(--text); background:var(--bg); max-width:860px; margin:0 auto; padding:24px 16px; line-height:1.5; }

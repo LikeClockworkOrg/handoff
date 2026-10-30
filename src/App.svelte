@@ -4,6 +4,7 @@
   import Review from "./routes/Review.svelte";
   import Settings from "./routes/Settings.svelte";
   import Report from "./routes/Report.svelte";
+  import ProcedureView from "./routes/Procedure.svelte";
   import { onMount } from "svelte";
   import { api, onOpenTab, onOpenReview } from "./lib/api";
   import { nav, openReview, type Tab } from "./lib/nav.svelte";
@@ -70,6 +71,10 @@
     <button role="tab" aria-selected="true" class="active" onclick={() => (nav.tab = "settings")}
       >Report <span class="close" aria-label="Close report">×</span></button
     >
+  {:else if nav.tab === "procedure"}
+    <button role="tab" aria-selected="true" class="active" onclick={() => (nav.tab = "library")}
+      >Procedure <span class="close" aria-label="Close procedure">×</span></button
+    >
   {/if}
 </div>
 
@@ -82,6 +87,8 @@
     <Review runId={nav.reviewRunId} />
   {:else if nav.tab === "report"}
     <Report />
+  {:else if nav.tab === "procedure" && nav.procedureTaskId !== null}
+    <ProcedureView taskId={nav.procedureTaskId} />
   {:else}
     <Settings />
   {/if}

@@ -52,9 +52,16 @@ a network allowlist with Offline mode and a tested "nothing leaves the computer"
 ([docs/network.md](docs/network.md)), the menu bar (record, note, pause, stop), and input read
 only while recording.
 
+M4 added procedures: one guide from several recordings of a task, with the steps every run
+shares, the ones only some runs have and when, and the alternatives, plus questions about what
+nobody has explained yet ([docs/plan-procedures.md](docs/plan-procedures.md)). Also text
+recognition with Apple Vision on macOS, input from `/dev/input` on Linux Wayland, and releases
+that sign and notarise the macOS app once the Apple secrets are set
+([docs/releasing.md](docs/releasing.md)).
+
 macOS is tested end to end. Windows and Linux build and pass the unit tests in CI but have not
 been run by hand; on Linux, Wayland limits what Handoff can see (see
-[Platform notes](docs/architecture.md#platform-notes)). M4 is next. See
+[Platform notes](docs/architecture.md#platform-notes)). See
 [docs/architecture.md](docs/architecture.md) for the design and [docs/prior-art.md](docs/prior-art.md)
 for the tools that were considered first.
 
@@ -66,7 +73,8 @@ for the tools that were considered first.
 | M3 | macOS permissions checklist, typed-text redaction, hide-area tool, HTML export, stop shortcut |
 | Mac live test | Session-level input tap, click targets, notes and voice, detours, Check → Guide → Export review, storage location, logging and reports, macOS end-to-end cohort |
 | Privacy and menu bar | Window-cropped screenshots, network allowlist and Offline mode, menu bar recording and notes, input only while recording |
-| M4 | Linux on Wayland (input, window tracking, screenshots) and Windows, tested by hand; notarised DMG; Apple Vision OCR; run merging and "ask why" questions |
+| M4 | Procedures from several runs with questions, Apple Vision OCR, Linux Wayland input and This desktop panel, release signing and notarisation (needs the Apple secrets); still by hand: Linux and Windows testing |
+| Next | Automatic redaction in screenshots, pause on password fields, handover pack: see [docs/plan-procedures.md](docs/plan-procedures.md#other-features-worth-planning) |
 
 ## Installing
 
