@@ -231,6 +231,23 @@ correction changes are written again, so it takes seconds.
 **Export procedure…** writes a folder like a guide's, with *sometimes* steps and "one of these"
 choices, and a `playbook.json` that tells an agent how often each step occurs and when.
 
+## Following a guide
+
+Handoff can walk someone through a guide step by step, in a small window beside their work. It
+opens any guide, procedure or handover pack Handoff exported, on any computer with Handoff: the
+recordings are not needed.
+
+- **Follow a guide…** in the Library: pick the exported folder. After exporting, **Follow this
+  guide** (Review), **Follow** (Procedure) and **Follow** (a handover pack) do the same.
+- The window shows the step, its why notes, the screenshot with the click marked (click it to
+  see it larger) and any scrolling needed. A step done only sometimes says when; where
+  recordings went different ways it shows "One of these". **Next** and **Back** (or the arrow
+  keys) move through it, and bring the app the step is done in to the front.
+- **Move on by itself**: while it is on, Handoff watches which window is in front and what you
+  click (the name of the button, never your typing) and turns the page when you start the next
+  step. It keeps none of it, and stops when you turn it off or close the window.
+- The window is left out of screen captures, so it never appears in a recording.
+
 ## Finding a task
 
 The search box at the top of the **Library** looks through task names, step titles and

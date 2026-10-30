@@ -362,6 +362,39 @@ export interface SearchResult {
   snippet: string;
 }
 
+export interface FollowStep {
+  title: string;
+  detail: string;
+  app: string;
+  window_title: string;
+  image: string | null;
+  notes: string[];
+  scrolls: string[];
+  targets: string[];
+}
+
+export interface FollowPage {
+  kind: "core" | "conditional" | "alternatives";
+  condition: string | null;
+  how_often: string | null;
+  choices: FollowStep[];
+}
+
+export interface Guide {
+  title: string;
+  dir: string;
+  prerequisites: string[];
+  pages: FollowPage[];
+  /** For a handover pack: its guides, to pick one. */
+  pack: { name: string; dir: string }[];
+}
+
+export interface FollowView {
+  guide: Guide;
+  page: number;
+  watching: boolean;
+}
+
 export interface PackResult {
   dir: string;
   index_path: string;
@@ -389,6 +422,11 @@ export const api = {
   skipQuestion: (taskId: number, key: string) => invoke<void>("skip_question", { taskId, key }),
   exportProcedure: (taskId: number, dest: string) => invoke<ExportResult>("export_procedure", { taskId, dest }),
   search: (query: string) => invoke<SearchResult[]>("search", { query }),
+  followGuide: (path: string) => invoke<void>("follow_guide", { path }),
+  following: () => invoke<FollowView | null>("following"),
+  followPage: (page: number, handBack: boolean) => invoke<void>("follow_page", { page, handBack }),
+  followWatch: (on: boolean) => invoke<void>("follow_watch", { on }),
+  followClose: () => invoke<void>("follow_close"),
   exportPack: (taskIds: number[], dest: string, title: string) =>
     invoke<PackResult>("export_pack", { taskIds, dest, title }),
   /** Read the mouse and keyboard for 20 s without recording, so the hook can be checked. */

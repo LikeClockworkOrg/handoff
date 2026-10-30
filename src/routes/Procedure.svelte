@@ -435,7 +435,12 @@
       <code>guide.md</code>, a screenshot for each step and <code>playbook.json</code> with how often each step occurs and when.
     </p>
     <button class="secondary primary" onclick={exportIt}>Export procedure…</button>
-    {#if exported}<p class="ok-text">Saved in {exported.dir}</p>{/if}
+    {#if exported}
+      <div class="saved">
+        <p class="ok-text">Saved in {exported.dir}</p>
+        <button class="small" onclick={() => api.followGuide(exported!.dir)}>Follow</button>
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -548,6 +553,17 @@
   }
   .out {
     color: var(--muted);
+  }
+  .saved {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .saved p {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .since {
     display: flex;

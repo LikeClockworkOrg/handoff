@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window and the menu bar's note window",
-  "windows": ["main", "note"],
+  "description": "Main window, the menu bar's note window and the follow window",
+  "windows": ["main", "note", "follow"],
   "permissions": ["core:default", "core:window:allow-close", "core:window:allow-hide", "dialog:default", "opener:default"]
 }

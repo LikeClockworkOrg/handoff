@@ -12,6 +12,17 @@
   let runs = $state<Run[]>([]);
   let error = $state("");
 
+  // Follow an exported guide, procedure or pack (this computer's or someone else's).
+  async function followSome() {
+    error = "";
+    try {
+      const dir = await chooseFolder({ directory: true, multiple: false, title: "Pick the folder of an exported guide or handover pack" });
+      if (dir) await api.followGuide(dir as string);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
   // Search across task names, steps, notes and screen text.
   let query = $state("");
   let results = $state<SearchResult[] | null>(null);
@@ -123,6 +134,8 @@
 
 <div class="title-row">
   <h1 class="title">Library</h1>
+  <span class="spacer"></span>
+  <button class="small secondary" onclick={followSome}>Follow a guide…</button>
   {#if tasks.length > 0 && !packing}
     <button
       class="small secondary"
@@ -195,7 +208,10 @@
     {#if pack}
       <div class="done-row" role="status">
         <p><strong>Pack saved.</strong> {pack.tasks} {pack.tasks === 1 ? "task" : "tasks"} in <code class="path">{pack.dir}</code></p>
-        <button class="small" onclick={() => revealItemInDir(pack!.index_path)}>Show in Finder</button>
+        <span class="done-actions">
+          <button class="small" onclick={() => api.followGuide(pack!.dir)}>Follow</button>
+          <button class="small" onclick={() => revealItemInDir(pack!.index_path)}>Show in Finder</button>
+        </span>
       </div>
     {/if}
   </div>
@@ -311,8 +327,15 @@
   .title-row {
     display: flex;
     align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 8px;
+  }
+  .title-row .spacer {
+    flex: 1;
+  }
+  .done-actions {
+    display: flex;
+    gap: 6px;
+    flex: none;
   }
   .pick {
     display: flex;

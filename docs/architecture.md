@@ -304,6 +304,19 @@ The look follows a native macOS utility: the system font, grouped lists, Mac-siz
 and a segmented tab control. The accent comes from `NSColor.controlAccentColor` through the
 `system_accent` command, so buttons match the native checkboxes and focus rings.
 
+## Following a guide
+
+`export::follow::read_guide` reads an export folder's `playbook.json` (a run's or a procedure's;
+a pack's `pack.json` lists its guides) into pages: one step each, or for a procedure, a group of
+alternatives as one page of choices. Procedure playbooks carry each step's click targets and
+window title for this. The follow window (`index.html?view=follow`, always on top, content
+protected) shows one page; `follow_page` brings the step's app to the front by name, else the
+last app worked in. With **Move on by itself** on, a thread holds an input subscription (so input
+is read only then), names each click's control (`target_at`) and watches the window in front,
+and `next_started` turns to the next page whose step that starts: a click on one of its controls,
+or its window (same app, two thirds of the title's words, numbers left out). It may pass over
+steps done only sometimes, never over one done every time, and never goes back.
+
 ## Search
 
 `Store::search` looks for every word of the query (case-insensitive `LIKE`, `%` and `_`

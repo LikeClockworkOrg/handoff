@@ -86,6 +86,12 @@ pub struct ProcStep {
     /// The longest wait in any member, worth asking about.
     #[serde(default)]
     pub wait: Option<Wait>,
+    /// What was clicked in the step, across its runs (the controls' names), for following it.
+    #[serde(default)]
+    pub targets: Vec<String>,
+    /// The window it was done in, in the most recent run.
+    #[serde(default)]
+    pub window_title: String,
 }
 
 /// A wait in one run's step: what was on screen and for how long.
@@ -367,6 +373,19 @@ pub fn build(task_id: i64, runs: &[RunSteps], fixes: &[Fix], now: i64) -> Proced
                 notes,
                 unclear,
                 wait,
+                targets: {
+                    let mut t: Vec<String> = Vec::new();
+                    for m in &col {
+                        for l in &member(m).targets {
+                            let l = l.trim();
+                            if !l.is_empty() && !t.iter().any(|x| x == l) && t.len() < 8 {
+                                t.push(l.to_string());
+                            }
+                        }
+                    }
+                    t
+                },
+                window_title: latest.window_title.clone(),
             }
         })
         .collect();

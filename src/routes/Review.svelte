@@ -450,7 +450,10 @@
       {#if exported}
         <div class="done" role="status">
           <p><strong>Guide saved.</strong> {plural(exported.images, "screenshot")} in <code class="path">{exported.dir}</code></p>
-          <button class="secondary" onclick={reveal}>Show in Finder</button>
+          <span class="done-actions">
+            <button class="secondary" onclick={() => api.followGuide(exported!.dir)}>Follow this guide</button>
+            <button class="secondary" onclick={reveal}>Show in Finder</button>
+          </span>
         </div>
       {/if}
     </div>
@@ -501,6 +504,11 @@
 {/if}
 
 <style>
+  .done-actions {
+    display: flex;
+    gap: 6px;
+    flex: none;
+  }
   .review-head {
     margin-bottom: 12px;
   }

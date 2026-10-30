@@ -7,6 +7,7 @@
 // n counts from 0 (default); -1 is the last match.
 //   osascript -l JavaScript ax.js text  <process>                    -> all static text, one per line
 // <name> matches the element's title, description or value (exact, then prefix).
+// With AX_WIN set, the window of that title is searched instead of the largest one.
 function run(argv) {
   const [cmd, proc, a, b, nth] = argv;
   const se = Application("System Events");
@@ -18,6 +19,15 @@ function run(argv) {
     const area = (w) => { const [a, b] = w.size(); return a * b; };
     for (const w of p.windows()) if (area(w) > area(win)) win = w;
   } catch (_) {}
+  // The environment, read through Foundation (getenv of an unset name crashes JXA).
+  ObjC.import("Foundation");
+  const env = ObjC.deepUnwrap($.NSProcessInfo.processInfo.environment);
+  const wanted = env.AX_WIN;
+  if (wanted) {
+    for (const w of p.windows()) {
+      try { if (w.name() === wanted) win = w; } catch (_) {}
+    }
+  }
   const out = [];
   const label = (e) => {
     const parts = [];

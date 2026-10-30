@@ -2,6 +2,7 @@
 //! playbook an agent can follow. HTML export follows in M3.
 
 pub mod annotate;
+pub mod follow;
 mod docx;
 pub mod html;
 pub mod json;

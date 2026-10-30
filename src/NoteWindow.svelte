@@ -4,6 +4,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { api } from "./lib/api";
+  import { useSystemAccent } from "./lib/accent";
   import NoteComposer from "./lib/NoteComposer.svelte";
 
   // The menu bar's note window: a note about this moment of the recording, without bringing the
@@ -20,6 +21,7 @@
   }
 
   onMount(() => {
+    useSystemAccent();
     ready();
     const opened = listen<boolean>("note-opened", (e) => {
       needsClick = e.payload;
