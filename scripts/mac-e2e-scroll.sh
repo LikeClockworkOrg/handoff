@@ -34,14 +34,16 @@ trap close_test_tabs EXIT
 preflight
 clang -O2 -framework ApplicationServices -o "$BIN/hidscroll" "$E2E/hidscroll.c" || die "building the scroll helper"
 
+# The buttons keep their names when clicked (the status shows beside them): a button that
+# renames itself can be read after the click, and the check needs one name.
 cat >"$WORK/payment.html" <<'HTML'
 <!doctype html><html><head><meta charset="utf-8"><title>Supplier payment</title><style>
 body{font:20px -apple-system,sans-serif;margin:60px;color:#1d1d1f}button{font:inherit;padding:10px 22px}
 .filler{height:2600px;border-left:4px solid #e5e5ea;padding-left:16px;color:#6e6e73}</style></head>
-<body><h1>Acme Ltd: payment run</h1><button onclick="this.textContent='Opened'">Open the payment</button>
+<body><h1>Acme Ltd: payment run</h1><button onclick="opened.textContent='Opened'">Open the payment</button> <span id="opened"></span>
 <div class="filler"><p>Invoice lines</p><p>Line 1: consulting</p><p>Line 2: travel</p></div>
 <h2>Payment details</h2><p>Amount: 1,250.00</p>
-<button onclick="this.textContent='Confirmed'">Confirm payment</button></body></html>
+<button onclick="done.textContent='Confirmed'">Confirm payment</button> <span id="done"></span></body></html>
 HTML
 
 start_handoff
