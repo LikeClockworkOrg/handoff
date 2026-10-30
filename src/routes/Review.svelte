@@ -33,6 +33,8 @@
 
   let detail = $state<RunDetail | null>(null);
   let selected = $state<FrameView | null>(null);
+  const maskCount = $derived(detail?.frames.reduce((n, f) => n + f.masks.filter((m) => m.active).length, 0) ?? 0);
+  const blurredIn = (f: FrameView) => f.masks.filter((m) => m.active).length;
   let error = $state("");
   let missing = $state(new Set<number>());
 
@@ -161,6 +163,18 @@
   function src(path: string): string {
     const u = convertFileSrc(path);
     return bust ? `${u}?v=${bust}` : u;
+  }
+
+  // The next screenshot after the one shown that has an area blurred, wrapping round.
+  function nextBlurred() {
+    if (!detail || !selected) return;
+    const i = detail.frames.findIndex((f) => f.id === selected!.id);
+    const order = [...detail.frames.slice(i + 1), ...detail.frames.slice(0, i + 1)];
+    const next = order.find((f) => f.masks.length > 0);
+    if (next) {
+      selected = next;
+      document.getElementById(`thumb-${next.id}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   }
 
   function stripKeys(e: KeyboardEvent) {
@@ -307,6 +321,16 @@
     {#if selected}
       <div class="panel">
         <h2>Screenshots</h2>
+        {#if maskCount > 0}
+          <div class="blur-note">
+            <p class="muted">
+              {maskCount} {maskCount === 1 ? "area holds" : "areas hold"} a personal detail, such as an
+              email address or card number, and {maskCount === 1 ? "is" : "are"} blurred in the guide.
+              Screenshots with one are marked in the strip.
+            </p>
+            <button class="small" onclick={nextBlurred}>Next blurred screenshot</button>
+          </div>
+        {/if}
         {#if missing.has(selected.id)}
           <div class="placeholder">Screenshot not found. Is the drive with your recordings connected?</div>
         {:else}
@@ -327,6 +351,14 @@
               draggable="false"
               onerror={() => (missing = new Set(missing).add(selected!.id))}
             />
+            {#each selected.masks as m (m.id)}
+              <div
+                class="mask"
+                class:shown={!m.active}
+                title={m.active ? `Blurred in the guide: ${m.what}` : `Shown in the guide: ${m.what}`}
+                style="left:{(m.x / selected.w) * 100}%; top:{(m.y / selected.h) * 100}%; width:{(m.w / selected.w) * 100}%; height:{(m.h / selected.h) * 100}%"
+              ></div>
+            {/each}
             {#if drag}
               <div
                 class="marquee"
@@ -349,6 +381,18 @@
             {/if}
           </span>
         </div>
+        {#if selected.masks.length > 0}
+          <ul class="plain masks">
+            {#each selected.masks as m (m.id)}
+              <li>
+                <span>{m.active ? "Blurred" : "Shown"}: {m.what}</span>
+                <button class="small" onclick={() => apply(api.setMaskActive(runId, m.id, !m.active))}>
+                  {m.active ? "Show" : "Blur again"}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
         <div class="strip" role="listbox" aria-label="Screenshots" tabindex="-1" onkeydown={stripKeys}>
           {#each detail.frames as f (f.id)}
             <button
@@ -356,7 +400,7 @@
               class="thumb"
               role="option"
               aria-selected={f.id === selected.id}
-              aria-label="Screenshot at {offset(f.ts)}, {f.app}"
+              aria-label="Screenshot at {offset(f.ts)}, {f.app}{blurredIn(f) ? `, ${blurredIn(f)} blurred` : ''}"
               tabindex={f.id === selected.id ? 0 : -1}
               class:current={f.id === selected.id}
               onclick={() => (selected = f)}
@@ -365,6 +409,9 @@
                 <span class="muted">?</span>
               {:else}
                 <img src={src(f.abs_path)} alt="" loading="lazy" onerror={() => (missing = new Set(missing).add(f.id))} />
+              {/if}
+              {#if blurredIn(f)}
+                <span class="blur-mark" aria-hidden="true"></span>
               {/if}
             </button>
           {/each}
@@ -457,6 +504,24 @@
     line-height: 0;
     touch-action: none;
   }
+  .mask {
+    position: absolute;
+    background: color-mix(in srgb, var(--text) 55%, transparent);
+    backdrop-filter: blur(6px);
+    border-radius: 3px;
+    pointer-events: none;
+  }
+  .mask.shown {
+    background: none;
+    backdrop-filter: none;
+    outline: 2px dashed var(--accent);
+  }
+  .masks li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
   .preview-wrap.hiding {
     cursor: crosshair;
   }
@@ -506,6 +571,32 @@
   }
   .thumb.current {
     border-color: var(--accent);
+  }
+  .thumb {
+    position: relative;
+  }
+  /* A screenshot with an area blurred in the guide. */
+  .blur-mark {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    width: 14px;
+    height: 8px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--text) 55%, transparent);
+    box-shadow: 0 0 0 1.5px var(--bg);
+  }
+  .blur-note {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .blur-note p {
+    margin: 0;
+  }
+  .blur-note button {
+    flex: 0 0 auto;
   }
   .thumb img {
     width: 100%;

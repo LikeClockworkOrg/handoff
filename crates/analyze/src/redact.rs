@@ -21,7 +21,8 @@ struct Patterns {
 fn patterns() -> &'static Patterns {
     static P: OnceLock<Patterns> = OnceLock::new();
     P.get_or_init(|| Patterns {
-        // 13 to 19 digits, optionally grouped by spaces or dashes.
+        // 13 to 19 digits, optionally grouped by spaces or dashes; a card only when it passes
+        // the Luhn check (see `is_card`), so dates and order numbers are not called cards.
         card: Regex::new(r"\b\d(?:[ -]?\d){12,18}\b").unwrap(),
         sa_id: Regex::new(r"\b\d{13}\b").unwrap(),
         email: Regex::new(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}").unwrap(),
@@ -55,10 +56,56 @@ pub fn scrub(text: &str) -> String {
         })
         .into_owned();
     out = p.email.replace_all(&out, MASK).into_owned();
-    out = p.card.replace_all(&out, MASK).into_owned();
+    out = p
+        .card
+        .replace_all(&out, |c: &regex::Captures| if is_card(&c[0]) { MASK.to_string() } else { c[0].to_string() })
+        .into_owned();
     out = p.sa_id.replace_all(&out, MASK).into_owned();
     out = p.phone.replace_all(&out, MASK).into_owned();
     out
+}
+
+/// What personal detail or secret a piece of screen text holds, if any, in words for the person
+/// reviewing ("email address"). The same patterns as [`scrub`], so a screenshot is blurred where
+/// its text would be redacted.
+pub fn sensitive(text: &str) -> Option<&'static str> {
+    let p = patterns();
+    if p.secret_label.is_match(text) {
+        return Some("password or code");
+    }
+    if p.email.is_match(text) {
+        return Some("email address");
+    }
+    if p.card.find_iter(text).any(|m| is_card(m.as_str())) {
+        return Some("card number");
+    }
+    if p.sa_id.is_match(text) {
+        return Some("ID number");
+    }
+    if p.phone.is_match(text) {
+        return Some("phone number");
+    }
+    if p.url_query.is_match(text) {
+        return Some("web address");
+    }
+    let mixed_token = p.token.find_iter(text).any(|m| {
+        let t = m.as_str();
+        t.chars().any(|c| c.is_ascii_digit()) && t.chars().any(|c| c.is_ascii_alphabetic())
+    });
+    mixed_token.then_some("code")
+}
+
+/// Whether a run of digits (spaces and dashes ignored) passes the Luhn check, as every card
+/// number does.
+fn is_card(digits: &str) -> bool {
+    let sum: u32 = digits
+        .chars()
+        .filter_map(|c| c.to_digit(10))
+        .rev()
+        .enumerate()
+        .map(|(i, d)| if i % 2 == 1 { if d * 2 > 9 { d * 2 - 9 } else { d * 2 } } else { d })
+        .sum();
+    sum % 10 == 0
 }
 
 /// Typed text is riskier than screen text: if the screen just before showed a secret label,
@@ -108,6 +155,19 @@ mod tests {
         assert_eq!(scrub("file:///Users/me/Invoices/october.pdf"), "file:///Users/me/Invoices/october.pdf");
         assert_eq!(scrub("Approve invoice 1042 in Supplier Portal"), "Approve invoice 1042 in Supplier Portal");
         assert_eq!(scrub("supercalifragilisticexpialidocious"), "supercalifragilisticexpialidocious");
+    }
+
+    #[test]
+    fn names_what_a_piece_of_screen_text_holds() {
+        assert_eq!(sensitive("From: jane.doe@example.com"), Some("email address"));
+        assert_eq!(sensitive("Card 4111 1111 1111 1111"), Some("card number"));
+        // A date and time in a file name is not a card, though it is still masked as digits.
+        assert_ne!(sensitive("blur-20261030-181206/work"), Some("card number"));
+        assert_eq!(sensitive("5500-0000-0000-0004"), Some("card number"));
+        assert_eq!(sensitive("Password: hunter2"), Some("password or code"));
+        assert_eq!(sensitive("https://bank.example/login?session=abc123"), Some("web address"));
+        assert_eq!(sensitive("Approve invoice 1042"), None);
+        assert_eq!(sensitive("Supplier Portal"), None);
     }
 
     #[test]

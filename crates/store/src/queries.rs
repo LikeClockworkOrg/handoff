@@ -682,6 +682,43 @@ impl Store {
         )?)
     }
 
+    /// Save the areas to blur on a frame: (x, y, w, h, what).
+    pub fn add_frame_masks(&self, frame_id: i64, masks: &[(i32, i32, u32, u32, &str)]) -> Result<()> {
+        for (x, y, w, h, what) in masks {
+            self.conn.execute(
+                "INSERT INTO frame_mask (frame_id, x, y, w, h, what) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![frame_id, x, y, w, h, what],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Every blurred area of a run's frames.
+    pub fn frame_masks(&self, run_id: i64) -> Result<Vec<crate::FrameMask>> {
+        let mut st = self.conn.prepare(
+            "SELECT m.id, m.frame_id, m.x, m.y, m.w, m.h, m.what, m.active FROM frame_mask m
+             JOIN frame f ON f.id = m.frame_id WHERE f.run_id = ?1 ORDER BY m.frame_id, m.id",
+        )?;
+        let rows = st.query_map([run_id], |r| {
+            Ok(crate::FrameMask {
+                id: r.get(0)?,
+                frame_id: r.get(1)?,
+                x: r.get(2)?,
+                y: r.get(3)?,
+                w: r.get(4)?,
+                h: r.get(5)?,
+                what: r.get(6)?,
+                active: r.get::<_, i64>(7)? != 0,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub fn set_frame_mask_active(&self, mask_id: i64, active: bool) -> Result<()> {
+        self.conn.execute("UPDATE frame_mask SET active = ?2 WHERE id = ?1", params![mask_id, active as i64])?;
+        Ok(())
+    }
+
     /// The procedure last built for a task, as JSON, and when.
     pub fn procedure(&self, task_id: i64) -> Result<Option<(i64, String)>> {
         Ok(self
@@ -791,10 +828,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         {
             let s = Store::open(dir.path()).unwrap();
-            assert_eq!(s.schema_version().unwrap(), 4);
+            assert_eq!(s.schema_version().unwrap(), 5);
         }
         let s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 4);
+        assert_eq!(s.schema_version().unwrap(), 5);
     }
 
     #[test]

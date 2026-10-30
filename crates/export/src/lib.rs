@@ -27,6 +27,8 @@ pub struct ExportInput {
     pub include_typed: bool,
     /// Folder holding this run's frame files.
     pub run_dir: PathBuf,
+    /// Areas of the frames to blur: text recognition found a personal detail there.
+    pub masks: Vec<handoff_store::FrameMask>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -190,6 +192,9 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
             continue;
         };
         let mut img = img.to_rgba8();
+        for m in input.masks.iter().filter(|m| m.active && m.frame_id == frame.id) {
+            annotate::pixelate(&mut img, m.x, m.y, m.w, m.h);
+        }
         let points: Vec<(i32, i32)> = clicks_in(&input.events, step.started_at, step.ended_at)
             .iter()
             .filter_map(|e| frame.to_image_point(e.x?, e.y?))
@@ -345,6 +350,7 @@ pub(crate) mod fixture {
             ],
             include_typed: true,
             run_dir,
+            masks: Vec::new(),
         }
     }
 }

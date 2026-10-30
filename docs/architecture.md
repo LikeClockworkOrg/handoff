@@ -24,6 +24,7 @@ frame     id, run_id, ts, path, phash, app, window_title, w, h, trigger (click |
 event     id, run_id, ts, kind (click | shortcut | keycount | typed | window_change | idle),
           x, y, button, keys, app, window_title, payload (JSON)
 exclusion id, scope ("global" | "task:<id>"), kind (app | title_regex), pattern, mode (pause | blur)
+frame_mask id, frame_id, x, y, w, h, what, active   <- areas to blur in exports, found by OCR
 step      id, run_id, idx, started_at, ended_at, app, title, description, frame_id, confidence, user_edited
 setting   key, value
 ```
@@ -257,6 +258,13 @@ points:
   secret split across bursts is still recognised), OCR text, and every model-written field
   (titles, descriptions, summary, prerequisites). Raw `events[]` in the playbook carry no typed
   text. The recorder's notes are exported as written.
+- **In screenshots:** OCR returns each line's box (Vision's bounding boxes on macOS, ocrs's line
+  rectangles elsewhere). When the guide is written, every line that `redact::sensitive` names
+  (email address, card number, ID or phone number, password or code, web address with a query,
+  long code) becomes a `frame_mask` row, padded by 4 pixels. Exports pixelate the active masks
+  of each image before the click markers are drawn, in the run export and the procedure export;
+  the recording is untouched, and Review's **Show** sets `active = 0`. Card numbers must pass
+  the Luhn check, so dates and order numbers are not called cards.
 - **At capture:** a typing burst ends only after a second without keys, so text typed in one go
   is stored whole.
 

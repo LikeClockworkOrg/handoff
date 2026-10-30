@@ -141,7 +141,7 @@ new run never loses them.
 
 In order of value for the person handing over and for privacy:
 
-1. **Automatic redaction in screenshots.** Vision (macOS) and ocrs give the boxes of the text they
+1. **Automatic redaction in screenshots** (built). Vision (macOS) and ocrs give the boxes of the text they
    read; boxes holding an email address, card or account number, or a field labelled password
    are blurred in the exported images automatically, shown in Review to keep or undo. Today
    redaction covers text only and images rely on the hide-area tool.

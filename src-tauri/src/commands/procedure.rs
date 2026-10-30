@@ -256,7 +256,14 @@ pub fn export_procedure(state: State<AppState>, task_id: i64, dest: String) -> R
                     let points = span
                         .map(|(a, b)| handoff_export::clicks_in(&events, a, b).iter().filter_map(|e| f.to_image_point(e.x?, e.y?)).collect())
                         .unwrap_or_default();
-                    StepImage { src: store.run_dir(run_id).join(&f.path), points }
+                    let blur = store
+                        .frame_masks(run_id)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|m| m.active && m.frame_id == f.id)
+                        .map(|m| (m.x, m.y, m.w, m.h))
+                        .collect();
+                    StepImage { src: store.run_dir(run_id).join(&f.path), points, blur }
                 })
             }
             None => None,

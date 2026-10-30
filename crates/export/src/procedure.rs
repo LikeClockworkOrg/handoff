@@ -11,10 +11,11 @@ use handoff_analyze::procedure::{Kind, ProcStep, Procedure};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
-/// A step's screenshot: the file, and the clicks to mark on it (image pixels).
+/// A step's screenshot: the file, the clicks to mark on it and the areas to blur (image pixels).
 pub struct StepImage {
     pub src: PathBuf,
     pub points: Vec<(i32, i32)>,
+    pub blur: Vec<(i32, i32, u32, u32)>,
 }
 
 pub struct ProcedureInput {
@@ -195,6 +196,9 @@ pub fn export_procedure(input: &ProcedureInput, dest: &Path) -> anyhow::Result<E
         let Some(image) = image else { continue };
         let Ok(img) = image::open(&image.src) else { continue };
         let mut img = img.to_rgba8();
+        for &(x, y, w, h) in &image.blur {
+            annotate::pixelate(&mut img, x, y, w, h);
+        }
         annotate::mark_clicks(&mut img, &image.points);
         img.save(dir.join(image_name(i)))?;
         images += 1;
