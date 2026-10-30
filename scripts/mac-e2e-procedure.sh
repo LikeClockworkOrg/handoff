@@ -32,6 +32,7 @@ DB=$DATA/handoff.db
 mkdir -p "$DATA" "$WORK" "$EXPORT" "$BIN"
 : >"$CLICKS"
 source "$E2E/lib.sh"
+trap close_test_tabs EXIT   # even when a check stops the run early
 preflight
 
 WORK_B=(60 80 1180 860)
