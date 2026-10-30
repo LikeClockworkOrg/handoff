@@ -5,7 +5,7 @@ use super::err;
 use crate::state::AppState;
 use handoff_capture::now_ms;
 use handoff_store::Note;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 fn check_text(text: &str) -> Result<(), String> {
     if text.trim().is_empty() {
@@ -23,7 +23,7 @@ fn check_source(source: &str) -> Result<(), String> {
 
 /// A note about this moment of the recording in progress.
 #[tauri::command]
-pub fn add_note_now(state: State<AppState>, text: String, source: String) -> Result<Note, String> {
+pub fn add_note_now(app: AppHandle, state: State<AppState>, text: String, source: String) -> Result<Note, String> {
     check_text(&text)?;
     check_source(&source)?;
     let run_id = state
@@ -34,7 +34,10 @@ pub fn add_note_now(state: State<AppState>, text: String, source: String) -> Res
         .map(|c| c.run_id)
         .ok_or("Nothing is recording.")?;
     let now = now_ms();
-    state.store.lock().unwrap().add_note(run_id, now, now, now, &text, &source).map_err(err)
+    let note = state.store.lock().unwrap().add_note(run_id, now, now, now, &text, &source).map_err(err)?;
+    // The Record screen counts notes, including ones added from the menu bar's note window.
+    let _ = app.emit("note-added", &note);
+    Ok(note)
 }
 
 /// A note about a span of a finished recording, usually the steps someone selected.

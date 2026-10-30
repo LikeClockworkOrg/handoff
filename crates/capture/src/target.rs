@@ -69,6 +69,18 @@ pub fn target_at(_x: f64, _y: f64) -> Option<ClickTarget> {
     None
 }
 
+/// Whether the point is on Handoff itself: its menu bar icon, its menu or one of its windows.
+/// Such clicks are about the recording, not part of the task, and are never kept.
+#[cfg(target_os = "macos")]
+pub fn is_handoff_at(x: f64, y: f64) -> bool {
+    mac::owner_pid_at(x, y) == Some(std::process::id() as i32)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn is_handoff_at(_x: f64, _y: f64) -> bool {
+    false
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use super::{choose_label, plain_role, ClickTarget};
@@ -84,6 +96,7 @@ mod mac {
         fn AXUIElementSetMessagingTimeout(element: AXUIElementRef, seconds: f32) -> i32;
         fn AXUIElementCopyElementAtPosition(app: AXUIElementRef, x: f32, y: f32, element: *mut AXUIElementRef) -> i32;
         fn AXUIElementCopyAttributeValue(element: AXUIElementRef, attribute: CFStringRef, value: *mut CFTypeRef) -> i32;
+        fn AXUIElementGetPid(element: AXUIElementRef, pid: *mut i32) -> i32;
     }
 
     #[link(name = "CoreFoundation", kind = "framework")]
@@ -138,6 +151,21 @@ mod mac {
             attr_string(el, "AXPlaceholderValue").as_deref(),
         );
         (role, label)
+    }
+
+    /// The process that owns the element at a point.
+    pub fn owner_pid_at(x: f64, y: f64) -> Option<i32> {
+        unsafe {
+            let system = Owned(AXUIElementCreateSystemWide());
+            AXUIElementSetMessagingTimeout(system.0 as AXUIElementRef, 0.25);
+            let mut el: AXUIElementRef = std::ptr::null_mut();
+            if AXUIElementCopyElementAtPosition(system.0 as AXUIElementRef, x as f32, y as f32, &mut el) != 0 || el.is_null() {
+                return None;
+            }
+            let el = Owned(el as CFTypeRef);
+            let mut pid = 0;
+            (AXUIElementGetPid(el.0 as AXUIElementRef, &mut pid) == 0).then_some(pid)
+        }
     }
 
     pub fn target_at(x: f64, y: f64) -> Option<ClickTarget> {

@@ -2,7 +2,7 @@ use super::err;
 use crate::state::{AppState, CurrentRun, StoreSink};
 use handoff_capture::{now_ms, ExclusionSet, Session, SessionConfig, StatusEvent};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RecordingInfo {
@@ -24,11 +24,14 @@ pub struct RunSummary {
 }
 
 #[tauri::command]
-pub fn start_recording(
-    app: AppHandle,
-    state: State<AppState>,
-    task_name: String,
-) -> Result<RecordingInfo, String> {
+pub fn start_recording(app: AppHandle, task_name: String) -> Result<RecordingInfo, String> {
+    start_task(&app, &task_name)
+}
+
+/// Start recording `task_name`. Shared by the Record button and the menu bar, which also tells
+/// the window (`recording-started`) so it shows the recording.
+pub fn start_task(app: &AppHandle, task_name: &str) -> Result<RecordingInfo, String> {
+    let state = app.state::<AppState>();
     let task_name = task_name.trim().to_string();
     if task_name.is_empty() {
         return Err("Give the task a name first.".into());
@@ -73,7 +76,7 @@ pub fn start_recording(
         app: app.clone(),
     };
     let session = Session::start(cfg, sink).map_err(err)?;
-    hide_from_capture(&app, true);
+    hide_from_capture(app, true);
     let status = session.status();
     *state.session.lock().unwrap() = Some(session);
     *state.current.lock().unwrap() = Some(CurrentRun {
@@ -82,12 +85,18 @@ pub fn start_recording(
         task_name: task.name.clone(),
     });
     tracing::info!(run = run.id, task = task.id, "recording started");
-    Ok(RecordingInfo {
+    let info = RecordingInfo {
         run_id: run.id,
         task_id: task.id,
         task_name: task.name,
         status,
-    })
+    };
+    if let Err(e) = app.emit("recording-started", &info) {
+        tracing::warn!(error = %e, "emit recording-started");
+    }
+    crate::tray::refresh(app);
+    crate::tray::prepare_note(app);
+    Ok(info)
 }
 
 #[tauri::command]
@@ -161,7 +170,11 @@ pub fn stop_current<R: Runtime>(app: &AppHandle<R>) -> Result<Option<RunSummary>
     let mut store = state.store.lock().unwrap();
     let run = store.end_run(current.run_id, now_ms()).map_err(err)?;
     let frames = store.frame_count(run.id).map_err(err)?;
+    drop(store);
     tracing::info!(run = run.id, frames, "recording stopped");
+    // After the run is closed, so the menu's "usually takes" includes it.
+    crate::tray::recording_stopped(app);
+    crate::tray::close_note(app);
     Ok(Some(RunSummary {
         run_id: run.id,
         task_id: current.task_id,

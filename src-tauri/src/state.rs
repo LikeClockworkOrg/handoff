@@ -71,5 +71,6 @@ impl CaptureSink for StoreSink {
         if let Err(e) = self.app.emit("capture-status", status) {
             tracing::warn!(error = %e, "emit capture-status");
         }
+        crate::tray::on_status(&self.app, status);
     }
 }
