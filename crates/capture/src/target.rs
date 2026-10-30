@@ -69,6 +69,18 @@ pub fn target_at(_x: f64, _y: f64) -> Option<ClickTarget> {
     None
 }
 
+/// Whether the control with the keyboard focus, in any app, is a password field. Reads only
+/// the control's role, never its value.
+#[cfg(target_os = "macos")]
+pub fn password_field_focused() -> bool {
+    mac::focused_is_secure()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn password_field_focused() -> bool {
+    false
+}
+
 /// Whether the point is on Handoff itself: its menu bar icon, its menu or one of its windows.
 /// Such clicks are about the recording, not part of the task, and are never kept.
 #[cfg(target_os = "macos")]
@@ -151,6 +163,19 @@ mod mac {
             attr_string(el, "AXPlaceholderValue").as_deref(),
         );
         (role, label)
+    }
+
+    /// Whether the system-wide focused element is a secure text field: native ones have the role
+    /// AXSecureTextField, password inputs on web pages the subrole.
+    pub fn focused_is_secure() -> bool {
+        unsafe {
+            let system = Owned(AXUIElementCreateSystemWide());
+            AXUIElementSetMessagingTimeout(system.0 as AXUIElementRef, 0.1);
+            let Some(focused) = attr_raw(system.0 as AXUIElementRef, "AXFocusedUIElement") else { return false };
+            let el = focused.0 as AXUIElementRef;
+            attr_string(el, "AXRole").as_deref() == Some("AXSecureTextField")
+                || attr_string(el, "AXSubrole").as_deref() == Some("AXSecureTextField")
+        }
     }
 
     /// The process that owns the element at a point.
