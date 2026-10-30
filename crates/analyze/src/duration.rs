@@ -59,17 +59,29 @@ pub fn summary_line(stats: &DurationStats) -> String {
     let median = humanize_ms(stats.median_ms);
     match stats.count {
         1 => format!("took {median} (1 run)"),
-        n => format!(
-            "usually takes {median} ({} to {}), {n} runs",
-            humanize_ms(stats.min_ms),
-            humanize_ms(stats.max_ms)
-        ),
+        n => {
+            let (min, max) = (humanize_ms(stats.min_ms), humanize_ms(stats.max_ms));
+            if min == max {
+                // Every run took about as long: "1 min (1 min to 1 min)" says nothing.
+                format!("usually takes {median}, {n} runs")
+            } else {
+                format!("usually takes {median} ({min} to {max}), {n} runs")
+            }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_range_that_rounds_to_one_value_is_left_out() {
+        let s = stats(&[62_000, 75_000, 80_000]).unwrap();
+        assert_eq!(summary_line(&s), "usually takes 1 min, 3 runs");
+        let s = stats(&[9 * 60_000, 14 * 60_000, 22 * 60_000]).unwrap();
+        assert_eq!(summary_line(&s), "usually takes 14 min (9 min to 22 min), 3 runs");
+    }
 
     #[test]
     fn empty_is_none() {

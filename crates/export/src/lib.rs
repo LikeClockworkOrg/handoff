@@ -160,6 +160,13 @@ pub fn scrubbed(input: &ExportInput) -> ExportInput {
     }
     out.run.summary = out.run.summary.as_deref().map(scrub);
     out.run.prerequisites = out.run.prerequisites.iter().map(|p| scrub(p)).collect();
+    // Page titles carry addresses too: a webmail tab is titled with the account's email.
+    for f in &mut out.frames {
+        f.window_title = scrub(&f.window_title);
+    }
+    for e in &mut out.events {
+        e.window_title = scrub(&e.window_title);
+    }
     out
 }
 
@@ -469,6 +476,12 @@ mod scrub_tests {
         input.steps[0].description =
             "Type 'Contact jane.doe@example.com card 4111 1111 1111 1111'. Values used: 4111 1111 1111 1111.".into();
         input.run.summary = Some("Mail jane.doe@example.com when done.".into());
+        for f in &mut input.frames {
+            f.window_title = "Inbox (3) - jane.doe@example.com - Mail".into();
+        }
+        for e in &mut input.events {
+            e.window_title = "Inbox (3) - jane.doe@example.com - Mail".into();
+        }
         let dir = tempfile::tempdir().unwrap();
         let r = export(&input, dir.path()).unwrap();
         for path in [&r.guide_path, &r.html_path, &r.playbook_path] {
