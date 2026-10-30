@@ -1,5 +1,6 @@
-//! Text recognition with `ocrs` (pure Rust, CPU). The two model files are downloaded once into
-//! the app's data folder. Apple Vision can replace this on macOS later.
+//! Text recognition. On macOS, Apple's Vision framework, on the Mac, with nothing to download;
+//! it reads small and dense interface text far better. Elsewhere `ocrs` (pure Rust, CPU), whose
+//! two model files are downloaded once into the app's data folder.
 
 use anyhow::Context;
 use image::RgbaImage;
@@ -27,13 +28,20 @@ pub fn model_paths(dir: &Path) -> (PathBuf, PathBuf) {
     (pick("text-detection"), pick("text-recognition"))
 }
 
+/// Whether text recognition is ready: always on macOS, where Vision needs no files.
 pub fn models_present(dir: &Path) -> bool {
+    if cfg!(target_os = "macos") {
+        return true;
+    }
     let (d, r) = model_paths(dir);
     d.is_file() && r.is_file()
 }
 
-/// Download both model files (about 30 MB together) into `dir`.
+/// Download both model files (about 30 MB together) into `dir`. Nothing to do on macOS.
 pub async fn download_models(dir: &Path) -> anyhow::Result<()> {
+    if cfg!(target_os = "macos") {
+        return Ok(());
+    }
     std::fs::create_dir_all(dir)?;
     let client = crate::net::download_client(Some(std::time::Duration::from_secs(300)))?;
     let (det, rec) = model_paths(dir);
@@ -74,11 +82,15 @@ pub fn crop_around(image: &RgbaImage, x: i32, y: i32, w: u32, h: u32) -> RgbaIma
 }
 
 pub struct Ocr {
-    engine: OcrEngine,
+    /// None: Apple Vision (macOS).
+    engine: Option<OcrEngine>,
 }
 
 impl Ocr {
     pub fn load(dir: &Path) -> anyhow::Result<Ocr> {
+        if cfg!(target_os = "macos") {
+            return Ok(Ocr { engine: None });
+        }
         let (det, rec) = model_paths(dir);
         let detection_model = Model::load_file(&det).context("loading detection model")?;
         let recognition_model = Model::load_file(&rec).context("loading recognition model")?;
@@ -88,7 +100,7 @@ impl Ocr {
             ..Default::default()
         })
         .map_err(|e| anyhow::anyhow!("creating OCR engine: {e}"))?;
-        Ok(Ocr { engine })
+        Ok(Ocr { engine: Some(engine) })
     }
 
     /// The text under a click: what a crop of `w` x `h` image pixels centred on `(x, y)` reads,
@@ -103,15 +115,19 @@ impl Ocr {
 
     /// Recognised text, one line per text line found, top to bottom.
     pub fn text(&self, image: &RgbaImage) -> anyhow::Result<String> {
+        let Some(engine) = &self.engine else {
+            #[cfg(target_os = "macos")]
+            return vision::text(image);
+            #[cfg(not(target_os = "macos"))]
+            unreachable!("ocrs is always loaded off macOS");
+        };
         let rgb = image::DynamicImage::ImageRgba8(image.clone()).to_rgb8();
         let source = ImageSource::from_bytes(rgb.as_raw(), rgb.dimensions())
             .map_err(|e| anyhow::anyhow!("image source: {e}"))?;
-        let input = self
-            .engine
+        let input = engine
             .prepare_input(source)
             .map_err(|e| anyhow::anyhow!("prepare input: {e}"))?;
-        let text = self
-            .engine
+        let text = engine
             .get_text(&input)
             .map_err(|e| anyhow::anyhow!("recognise: {e}"))?;
         Ok(text
@@ -123,16 +139,87 @@ impl Ocr {
     }
 }
 
+/// Pieces of text Vision found, as (top, left, height, text) in image fractions with the top at 0,
+/// joined into lines: pieces whose middles are within half a line's height share a line, left
+/// to right, as table cells and labels beside values do.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn reading_order(mut pieces: Vec<(f64, f64, f64, String)>) -> String {
+    pieces.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let mut lines: Vec<(f64, f64, Vec<(f64, String)>)> = Vec::new(); // (middle, height, cells)
+    for (top, left, h, text) in pieces {
+        let mid = top + h / 2.0;
+        match lines.last_mut() {
+            Some((m, lh, cells)) if (mid - *m).abs() < lh.max(h) / 2.0 => cells.push((left, text)),
+            _ => lines.push((mid, h, vec![(left, text)])),
+        }
+    }
+    lines
+        .into_iter()
+        .map(|(_, _, mut cells)| {
+            cells.sort_by(|a, b| a.0.total_cmp(&b.0));
+            cells.into_iter().map(|c| c.1).collect::<Vec<_>>().join("  ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[cfg(target_os = "macos")]
+mod vision {
+    use anyhow::anyhow;
+    use image::RgbaImage;
+    use objc2::AnyThread;
+    use objc2_foundation::{NSArray, NSData, NSDictionary};
+    use objc2_vision::{VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel};
+
+    pub fn text(image: &RgbaImage) -> anyhow::Result<String> {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut png, image::ImageFormat::Png)?;
+        objc2::rc::autoreleasepool(|_| {
+            let data = NSData::with_bytes(png.get_ref());
+            let handler = VNImageRequestHandler::initWithData_options(VNImageRequestHandler::alloc(), &data, &NSDictionary::new());
+            let request = VNRecognizeTextRequest::new();
+            request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+            request.setUsesLanguageCorrection(true);
+            let as_request: &VNRequest = &request;
+            handler
+                .performRequests_error(&NSArray::from_slice(&[as_request]))
+                .map_err(|e| anyhow!("Vision could not read the image: {}", e.localizedDescription()))?;
+            let mut pieces = Vec::new();
+            for obs in request.results().iter().flat_map(|r| r.iter()) {
+                let Some(best) = obs.topCandidates(1).firstObject() else { continue };
+                // Vision's box is in fractions of the image with the origin at the bottom left.
+                let b = unsafe { obs.boundingBox() };
+                let top = 1.0 - (b.origin.y + b.size.height);
+                pieces.push((top, b.origin.x, b.size.height, best.string().to_string()));
+            }
+            Ok(super::reading_order(pieces))
+        })
+    }
+}
+
 #[cfg(test)]
 mod model_file_tests {
     use super::*;
+
+    #[test]
+    fn pieces_on_one_row_read_as_one_line_top_to_bottom() {
+        let pieces = vec![
+            (0.30, 0.50, 0.04, "£1,250.00".to_string()),
+            (0.10, 0.05, 0.05, "Invoices awaiting approval".to_string()),
+            (0.31, 0.05, 0.04, "Acme Ltd".to_string()),
+            (0.40, 0.05, 0.04, "Northwind".to_string()),
+        ];
+        assert_eq!(reading_order(pieces), "Invoices awaiting approval\nAcme Ltd  £1,250.00\nNorthwind");
+        assert_eq!(reading_order(Vec::new()), "");
+    }
 
     #[test]
     fn onnx_by_default_and_old_rten_copies_still_used() {
         let dir = tempfile::tempdir().unwrap();
         let (d, r) = model_paths(dir.path());
         assert!(d.ends_with("text-detection.onnx") && r.ends_with("text-recognition.onnx"));
-        assert!(!models_present(dir.path()));
+        // On macOS Vision needs no files, so text recognition is always ready.
+        assert_eq!(models_present(dir.path()), cfg!(target_os = "macos"));
         std::fs::write(dir.path().join("text-detection.rten"), b"x").unwrap();
         std::fs::write(dir.path().join("text-recognition.onnx"), b"x").unwrap();
         let (d, _) = model_paths(dir.path());

@@ -25,8 +25,8 @@ Nothing leaves your computer. There is no account and no upload.
 3. Optional, for better guides: install [Ollama](https://ollama.com), then in a terminal run
    `ollama pull qwen3:4b`. Handoff finds it automatically. Without it the guide still works, but
    steps get plain names like "Work in Safari: Supplier portal" that you edit yourself.
-4. Optional: on the Review screen, press **Install (30 MB)** under Guide once, so Handoff can
-   read the text on your screenshots. That makes the step descriptions much more specific.
+4. On Windows and Linux, optional: on the Review screen, press **Install (30 MB)** under Guide
+   once, so Handoff can read the text on your screenshots (on a Mac this is built in). That makes the step descriptions much more specific.
 5. Optional, for spoken notes: Settings → **Voice notes**. On a Mac, Apple's speech recognition
    is used on the Mac itself (macOS asks once for the microphone and for speech recognition);
    or choose **Whisper** and download its model once (150 MB). Only the text is kept.
