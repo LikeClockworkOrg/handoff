@@ -132,7 +132,7 @@ echo "$PJSON" | python3 -c '
 import json, sys
 p = json.load(sys.stdin)
 for s in p["steps"]:
-    print(f"{s[\"kind\"]:<12} {len(s[\"runs\"])}/{len(p[\"runs\"])} group={s[\"group\"]} {s[\"app\"]}: {s[\"title\"]}")
+    print("%-12s %d/%d group=%s %s: %s" % (s["kind"], len(s["runs"]), len(p["runs"]), s["group"], s["app"], s["title"]))
 ' | tee -a "$LOG"
 check "procedure: built from 3 runs" python3 -c "import json,sys; p=json.loads(sys.argv[1]); assert len(p['runs'])==3" "$PJSON"
 check "procedure: the steps every run shares are core" python3 -c "import json,sys; p=json.loads(sys.argv[1]); assert sum(s['kind']=='core' for s in p['steps'])>=2" "$PJSON"
