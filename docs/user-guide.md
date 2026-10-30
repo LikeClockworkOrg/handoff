@@ -141,6 +141,10 @@ Screenshots show only the window you were working in (and the area around a clic
 it), so your desktop and other apps are not in the guide. To keep whole screens, for a task that
 uses several windows side by side, turn on **Keep the whole screen** in Settings before recording.
 
+Nothing typed into a password field is kept, whatever the settings: not the text, not even how
+many keys. Handoff notices the field has the cursor (on a Mac) and keeps recording the clicks and
+screenshots, which show only dots, so signing in is still a step in the guide.
+
 Typed text is only included when **Record what I type** was on. Even then, card numbers, ID
 numbers, email addresses, phone numbers and anything typed after a password prompt are replaced
 with `[redacted]`, in the typed text and in anything the model wrote about it. Your own notes

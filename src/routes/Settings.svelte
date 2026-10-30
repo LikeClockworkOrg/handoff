@@ -404,8 +404,8 @@
     </label>
     <p class="muted">
       When off, Handoff keeps only how many keys were pressed and which shortcuts were used.
-      Leave it off when the task involves passwords or personal data. Applies to the next
-      recording.
+      Nothing typed into a password field is ever kept, on or off. Leave it off when the task
+      involves other personal data. Applies to the next recording.
     </p>
   </div>
 
