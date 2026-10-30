@@ -6,7 +6,7 @@
 |---|---|---|
 | `handoff-store` | rusqlite | Schema, migrations, models, queries. Owns no files, only paths. |
 | `handoff-capture` | store (types), xcap, rdev (Windows, Linux), active-win-pos-rs, image_hasher | Active window poll, global input hub (its own CGEventTap on macOS), click targets, screenshots, dedupe, exclusion gate, the `Session` worker. |
-| `handoff-analyze` | store, ocrs, reqwest, regex | Duration statistics, idle gaps, step segmentation, OCR (ocrs), redaction, Ollama client and prompts. |
+| `handoff-analyze` | store, ocrs, objc2-vision (macOS), reqwest, regex | Duration statistics, idle gaps, step segmentation, OCR (Apple Vision on macOS, ocrs elsewhere), redaction, Ollama client and prompts. |
 | `handoff-export` | store, analyze, imageproc | `guide.md`, `guide.html`, `playbook.json` and click-annotated screenshots; pixelation for the hide tool. |
 | `handoff` (src-tauri) | all of the above, tauri | Commands, the menu bar (`tray.rs`), global shortcuts, app state, the `StoreSink` that wires capture into the store and emits status to the UI and the menu bar. |
 
@@ -124,9 +124,13 @@ heartbeat tick (2 s) ───────────────┘
 
 `analyze_run` (an async Tauri command) does four things in order and reports progress to the UI:
 
-1. **OCR** every kept frame that has no text yet, with ocrs on a blocking thread. The two model
-   files (about 30 MB) are downloaded once into `<data_dir>/models/` from the Settings or Guide
-   panel; without them this step is skipped.
+1. **OCR** every kept frame that has no text yet, on a blocking thread. On macOS with Apple's
+   Vision framework (`VNRecognizeTextRequest`, accurate level, language correction), on the Mac
+   and with nothing to download; its pieces of text are joined into lines, those whose middles
+   are within half a line's height sharing one, so table rows read as rows. It reads interface
+   text far better than ocrs did on the same screens. Elsewhere with ocrs, whose two model files
+   (about 30 MB) are downloaded once into `<data_dir>/models/` from the Settings or Guide panel;
+   without them this step is skipped.
 2. **Segment** frames and events into steps (`analyze::segment`): a new step starts on a window
    change, after 20 s of nothing, or on a click more than 8 s after the previous click. Steps
    under 3 s with no clicks merge into a neighbour in the same app; a glance at another app
