@@ -12,10 +12,18 @@ pub fn playbook(input: &ExportInput) -> Value {
         .iter()
         .map(|s| {
             let frame = s.frame_id.and_then(|id| input.frames.iter().find(|f| f.id == id));
+            // A crop the person made: image positions move with it, and the area shrinks.
+            let crop = s.markup.as_ref().and_then(|m| m.crop);
             let clicks: Vec<Value> = clicks_in(&input.events, s.started_at, s.ended_at)
                 .iter()
                 .map(|e| {
-                    let image_point = frame.and_then(|f| f.to_image_point(e.x?, e.y?));
+                    let image_point = frame.and_then(|f| f.to_image_point(e.x?, e.y?)).and_then(|(x, y)| match crop {
+                        Some(c) => {
+                            let (x, y) = (x - c.x as i32, y - c.y as i32);
+                            (x >= 0 && y >= 0 && x < c.w as i32 && y < c.h as i32).then_some((x, y))
+                        }
+                        None => Some((x, y)),
+                    });
                     json!({
                         "offset_ms": e.ts - start,
                         "button": e.button,
@@ -53,7 +61,19 @@ pub fn playbook(input: &ExportInput) -> Value {
                 "offset_ms": s.started_at - start,
                 "duration_ms": s.ended_at - s.started_at,
                 "image": s.frame_id.map(|_| image_name(s.idx)),
-                "image_area": frame.map(|f| json!({ "x": f.mon_x, "y": f.mon_y, "w": f.mon_w, "h": f.mon_h })),
+                "image_area": frame.map(|f| match crop {
+                    Some(c) => {
+                        // Screen points per image pixel.
+                        let (sx, sy) = (f.mon_w as f64 / f.w.max(1) as f64, f.mon_h as f64 / f.h.max(1) as f64);
+                        json!({
+                            "x": f.mon_x + (c.x as f64 * sx).round() as i32,
+                            "y": f.mon_y + (c.y as f64 * sy).round() as i32,
+                            "w": (c.w as f64 * sx).round() as i64,
+                            "h": (c.h as f64 * sy).round() as i64,
+                        })
+                    }
+                    None => json!({ "x": f.mon_x, "y": f.mon_y, "w": f.mon_w, "h": f.mon_h }),
+                }),
                 "scrolls": crate::scrolls_in(&input.events, s.started_at, s.ended_at),
                 "clicks": clicks,
                 "shortcuts": shortcuts,

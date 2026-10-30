@@ -196,6 +196,14 @@ frame with that step's clicks drawn as red markers. Click positions are mapped f
 global coordinates onto the image through the screen area stored with the frame, which
 `playbook.json` also gives per step as `image_area`.
 
+A step the person edited (`user_edited`) is kept when the guide is written again: a new step
+that mostly covers its time is dropped, and the rest go in time order around the edited steps,
+which keep their order (`Store::replace_steps`). Moving swaps two steps' `idx`; merging and
+splitting change their times; another screenshot sets `frame_id`. What is drawn on a screenshot
+is `step.markup` (migration 0007): a crop and boxes or arrows in the frame's pixels, drawn after
+blurring and click markers (`annotate::apply_markup`); `playbook.json` shifts click positions and
+`image_area` to the crop.
+
 `guide.pdf` is laid out from the exported `guide.md` and `images/` (`export::pdf`), so it says
 exactly what the Markdown says and carries the same blurring: A4, Noto Sans embedded and subset
 (`crates/export/fonts`, SIL OFL), screenshots as JPEG at most 1600 px wide and 255 pt tall so two

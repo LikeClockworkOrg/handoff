@@ -3,6 +3,7 @@
 //   osascript -l JavaScript ax.js list  <process> [maxDepth]
 //   osascript -l JavaScript ax.js find  <process> <role> <name> [n]  -> "x y w h" of the n-th match
 //   osascript -l JavaScript ax.js press <process> <role> <name> [n]  -> AXPress the n-th match
+//   osascript -l JavaScript ax.js show  <process> <role> <name> [n]  -> scroll it into view
 // n counts from 0 (default); -1 is the last match.
 //   osascript -l JavaScript ax.js text  <process>                    -> all static text, one per line
 // <name> matches the element's title, description or value (exact, then prefix).
@@ -51,7 +52,7 @@ function run(argv) {
     });
     return out.join("\n");
   }
-  if (cmd === "find" || cmd === "press") {
+  if (cmd === "find" || cmd === "press" || cmd === "show") {
     let hit = null;
     for (const exact of [true, false]) {
       const hits = [];
@@ -66,6 +67,7 @@ function run(argv) {
     }
     if (!hit) throw new Error("not found: " + a + " " + b);
     if (cmd === "press") { hit.actions.byName("AXPress").perform(); return "pressed"; }
+    if (cmd === "show") { try { hit.actions.byName("AXScrollToVisible").perform(); } catch (_) {} return "shown"; }
     const [x, y] = hit.position(); const [w, h] = hit.size();
     return [x, y, w, h].map(Math.round).join(" ");
   }

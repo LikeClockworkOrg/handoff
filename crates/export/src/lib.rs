@@ -248,6 +248,9 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
             .filter_map(|e| frame.to_image_point(e.x?, e.y?))
             .collect();
         annotate::mark_clicks(&mut img, &points);
+        if let Some(m) = &step.markup {
+            img = annotate::apply_markup(img, m);
+        }
         let out = dir.join(image_name(step.idx));
         img.save(&out)?;
         images += 1;
@@ -368,6 +371,7 @@ pub(crate) mod fixture {
                     user_edited: false,
                     detour: false,
                     keep: None,
+                    markup: None,
                 },
                 Step {
                     id: 2,
@@ -383,6 +387,7 @@ pub(crate) mod fixture {
                     user_edited: true,
                     detour: false,
                     keep: None,
+                    markup: None,
                 },
             ],
             frames: vec![frame(1, 1_700_000_010_000), frame(2, 1_700_000_300_000)],

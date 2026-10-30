@@ -7,6 +7,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0004_procedures.sql"),
     include_str!("migrations/0005_frame_masks.sql"),
     include_str!("migrations/0006_procedure_fixes.sql"),
+    include_str!("migrations/0007_step_markup.sql"),
 ];
 
 impl Store {

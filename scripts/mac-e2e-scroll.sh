@@ -3,11 +3,13 @@
 #
 #   scripts/mac-e2e-scroll.sh
 #
-# Needs what scripts/mac-e2e.sh needs. About three minutes.
+# Needs what scripts/mac-e2e.sh needs, plus dwebp (brew install webp). About five minutes.
 #
 # Records a long Safari page: a click at the top, a scroll down past a screenful, and a click on
 # a button that was below the fold. Checks the scroll is kept as one movement down, that the
 # guide says "Scroll down to “Confirm payment”", and that playbook.json gives the step's scroll.
+# Then edits the guide: moves a step down and back, draws a box and a crop on a screenshot,
+# splits a step and merges it again, and checks the exported picture.
 
 set -u
 cd "$(dirname "$0")/.."
@@ -88,6 +90,64 @@ import json; p=json.load(open('$OUT/playbook.json'))
 s=[x for st in p['steps'] for x in st.get('scrolls', [])]
 assert any(x['direction']=='down' and x['to']=='Confirm payment' for x in s), s"
 grep -A3 -i "scroll" "$OUT/guide.md" >>"$LOG"
+
+# ---- editing the guide ------------------------------------------------------------------------
+# Move the first step down and back, draw a box and crop the second step's screenshot, split a
+# step at one of its screenshots and merge it again, then export and check the picture.
+
+order() { q "select group_concat(id) from (select id from step where run_id = $RUN order by idx)"; }
+drag_on() { # drag_on <x0%> <y0%> <x1%> <y1%>: drag across the step's screenshot in the editor
+  ax show Handoff AXImage "The step's screenshot" >/dev/null; sleep 0.5
+  read -r ix iy iw ih <<<"$(rect_of Handoff AXImage "The step's screenshot")"
+  cliclick dd:$((ix + iw * $1 / 100)),$((iy + ih * $2 / 100)) w:80 m:$((ix + iw * ($1 + $3) / 200)),$((iy + ih * ($2 + $4) / 200)) w:80 \
+    m:$((ix + iw * $3 / 100)),$((iy + ih * $4 / 100)) w:80 du:$((ix + iw * $3 / 100)),$((iy + ih * $4 / 100))
+  sleep 1
+}
+front Handoff
+ax press Handoff AXRadioButton "2 Guide" >/dev/null; sleep 1
+BEFORE=$(order)
+ax press Handoff AXButton Edit 0 >/dev/null || die "Edit button"
+sleep 0.8
+ax press Handoff AXButton "Move down" >/dev/null || die "Move down"
+sleep 1
+AFTER=$(order)
+[ "$AFTER" = "$(echo "$BEFORE" | awk -F, '{print $2","$1}')" ] && ok "editing: Move down swaps the steps" || bad "editing: Move down swaps the steps ($BEFORE -> $AFTER)"
+ax press Handoff AXButton "Move up" >/dev/null || die "Move up"
+sleep 1
+[ "$(order)" = "$BEFORE" ] && ok "editing: Move up puts it back" || bad "editing: Move up puts it back"
+ax press Handoff AXButton Done >/dev/null; sleep 0.5
+ax press Handoff AXButton Edit 1 >/dev/null || die "Edit on the second step"
+sleep 0.8
+STEP2=$(echo "$BEFORE" | cut -d, -f2)
+drag_on 20 30 60 60
+ax press Handoff AXRadioButton Crop >/dev/null || die "Crop tool"
+drag_on 5 5 90 90
+MARKUP=$(q "select markup from step where id = $STEP2")
+log "markup: $MARKUP"
+check "editing: the box and the crop are kept on the step" python3 -c "
+import json,sys; m=json.loads(sys.argv[1]); assert m['crop'] and m['crop']['w']>100 and len(m['shapes'])==1 and m['shapes'][0]['kind']=='box', m" "$MARKUP"
+N_OWN=$(q "select count(*) from frame f, step s where s.id = $STEP2 and f.run_id = $RUN and f.deleted = 0 and f.ts > s.started_at and f.ts <= s.ended_at")
+if [ "$N_OWN" -gt 0 ] && ax press Handoff AXButton "Split here" >/dev/null; then
+  sleep 1
+  [ "$(q "select count(*) from step where run_id = $RUN")" = 3 ] && ok "editing: Split here makes two steps of one" || bad "editing: Split here makes two steps of one"
+  ax press Handoff AXButton "Merge with the next step" >/dev/null || die "Merge"
+  sleep 1
+  [ "$(q "select count(*) from step where run_id = $RUN")" = 2 ] && ok "editing: Merge with the next step joins them again" || bad "editing: Merge with the next step joins them again"
+else
+  bad "editing: the step has a second screenshot to split at ($N_OWN)"
+fi
+MARKUP=$(q "select markup from step where id = $STEP2")
+rm -rf "$EXPORT"/*
+export_guide
+IMG=$(printf "%s/images/step-%02d.webp" "$OUT" 2)
+dwebp -quiet "$IMG" -ppm -o "$RUNDIR/edited.ppm"
+check "editing: the exported screenshot is cut to the crop and has the box" python3 -c "
+import json,sys
+m=json.loads(sys.argv[1]); d=open('$RUNDIR/edited.ppm','rb').read(); parts=d.split(b'\n',3); W,H=map(int,parts[1].split()); px=parts[3]
+assert (W,H)==(m['crop']['w'],m['crop']['h']), ((W,H), m['crop'])
+red=sum(1 for i in range(0,len(px),3) if px[i]>200 and px[i+1]<60 and px[i+2]<60)
+assert red>200, red
+print('size', W, H, 'red pixels', red)" "$MARKUP"
 
 osascript -e 'tell application "Handoff" to quit' >/dev/null 2>&1
 summary
