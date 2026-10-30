@@ -1,8 +1,9 @@
 //! Global mouse and keyboard hook, started once per process and shared by sessions.
 //!
-//! `rdev::listen` blocks its thread for the life of the process and offers no stop, so the hub
-//! runs it once and fans events out to whichever session is subscribed. Nothing is written to
-//! disk here; the session decides what to keep.
+//! The hub listens once per process and fans events out to whichever session is subscribed: a
+//! session-level CGEventTap on macOS (see `listen`), `rdev::listen` elsewhere. Neither can be
+//! stopped, which is why there is one. Nothing is written to disk here; the session decides what
+//! to keep.
 
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use serde::Serialize;
@@ -36,7 +37,7 @@ pub struct InputStatus {
     pub error: Option<String>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Modifiers {
     shift: bool,
     ctrl: bool,
@@ -45,6 +46,17 @@ struct Modifiers {
 }
 
 impl Modifiers {
+    /// Modifiers from a macOS `CGEventFlags` mask.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    fn from_cg_flags(flags: u64) -> Modifiers {
+        Modifiers {
+            shift: flags & 0x0002_0000 != 0,
+            ctrl: flags & 0x0004_0000 != 0,
+            alt: flags & 0x0008_0000 != 0,
+            meta: flags & 0x0010_0000 != 0,
+        }
+    }
+
     fn held(&self) -> Vec<&'static str> {
         let mut v = Vec::new();
         if self.meta {
@@ -77,12 +89,15 @@ const ALT_NAME: &str = "Alt";
 
 struct Hub {
     subscribers: Mutex<Vec<Sender<InputEvent>>>,
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     state: Mutex<HubState>,
     events_seen: AtomicU64,
     started: Mutex<bool>,
     error: Mutex<Option<String>>,
 }
 
+// Tracked between events by the rdev listener; the macOS tap reads both from each event.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 struct HubState {
     mouse: (f64, f64),
     modifiers: Modifiers,
@@ -103,7 +118,7 @@ fn hub() -> &'static Hub {
     })
 }
 
-/// Start the global listener thread if it is not running yet. Safe to call repeatedly.
+/// Start the global listener if it is not running yet. Safe to call repeatedly.
 pub fn ensure_started() {
     let h = hub();
     let mut started = h.started.lock().unwrap();
@@ -113,13 +128,7 @@ pub fn ensure_started() {
     *started = true;
     std::thread::Builder::new()
         .name("handoff-input".into())
-        .spawn(|| {
-            if let Err(e) = rdev::listen(on_event) {
-                let msg = format!("{e:?}");
-                tracing::error!(error = %msg, "input listener failed");
-                *hub().error.lock().unwrap() = Some(msg);
-            }
-        })
+        .spawn(listen)
         .expect("spawn input thread");
 }
 
@@ -145,12 +154,231 @@ fn publish(ev: InputEvent) {
     subs.retain(|s| s.send(ev.clone()).is_ok());
 }
 
+fn seen() {
+    hub().events_seen.fetch_add(1, Ordering::Relaxed);
+}
+
+fn emit_click(button: &'static str, x: f64, y: f64) {
+    publish(InputEvent::Click {
+        ts: crate::now_ms(),
+        x,
+        y,
+        button,
+    });
+}
+
+fn emit_key(key: rdev::Key, modifiers: &Modifiers, text: Option<String>) {
+    use rdev::Key;
+    if matches!(
+        key,
+        Key::ShiftLeft
+            | Key::ShiftRight
+            | Key::ControlLeft
+            | Key::ControlRight
+            | Key::Alt
+            | Key::AltGr
+            | Key::MetaLeft
+            | Key::MetaRight
+            | Key::CapsLock
+    ) {
+        return;
+    }
+    publish(InputEvent::Key {
+        ts: crate::now_ms(),
+        key: key_name(key),
+        modifiers: modifiers.held(),
+        text: text.filter(|t| !t.is_empty() && !t.chars().any(char::is_control)),
+    });
+}
+
+/// macOS: Handoff's own listen-only event tap at the login-session level.
+///
+/// The rdev fork taps at the HID level, where hardware input arrives. Keystrokes posted by
+/// automation, accessibility and remote-control tools enter one level later, at the session, so
+/// an HID tap never sees them (mouse events posted at HID still arrive, which hides the gap).
+/// A session tap sees hardware and posted input alike. Each event also carries its own position
+/// and modifier flags, so nothing has to be tracked between events. The tap is added to the main
+/// run loop, which the app's event loop runs; creation is retried until Input Monitoring is
+/// granted, so a grant takes effect without restarting.
+#[cfg(target_os = "macos")]
+fn listen() {
+    loop {
+        match mac_tap::start() {
+            Ok(()) => {
+                *hub().error.lock().unwrap() = None;
+                tracing::info!("input tap running at session level");
+                return;
+            }
+            Err(e) => {
+                let mut err = hub().error.lock().unwrap();
+                if err.is_none() {
+                    tracing::warn!(error = %e, "input tap not available yet; retrying");
+                }
+                *err = Some(e);
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac_tap {
+    use super::{emit_click, emit_key, seen, Modifiers};
+    use std::ffi::c_void;
+    use std::sync::atomic::{AtomicPtr, Ordering};
+
+    type CGEventRef = *mut c_void;
+    type CFMachPortRef = *mut c_void;
+    type TapCallback =
+        extern "C" fn(proxy: *mut c_void, kind: u32, event: CGEventRef, user: *mut c_void) -> CGEventRef;
+
+    #[repr(C)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventTapCreate(
+            tap: u32,
+            place: u32,
+            options: u32,
+            events_of_interest: u64,
+            callback: TapCallback,
+            user_info: *mut c_void,
+        ) -> CFMachPortRef;
+        fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
+        fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
+        fn CGEventGetFlags(event: CGEventRef) -> u64;
+        fn CGEventGetIntegerValueField(event: CGEventRef, field: u32) -> i64;
+        fn CGEventKeyboardGetUnicodeString(
+            event: CGEventRef,
+            max_len: usize,
+            actual_len: *mut usize,
+            buf: *mut u16,
+        );
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFMachPortCreateRunLoopSource(alloc: *const c_void, port: CFMachPortRef, order: isize) -> *mut c_void;
+        fn CFRunLoopGetMain() -> *mut c_void;
+        fn CFRunLoopAddSource(rl: *mut c_void, source: *mut c_void, mode: *const c_void);
+        static kCFRunLoopCommonModes: *const c_void;
+    }
+
+    // CGEventTapLocation, CGEventTapPlacement, CGEventTapOptions.
+    const SESSION_TAP: u32 = 1;
+    const HEAD_INSERT: u32 = 0;
+    const LISTEN_ONLY: u32 = 1;
+    // CGEventType.
+    const LEFT_DOWN: u32 = 1;
+    const RIGHT_DOWN: u32 = 3;
+    const MOUSE_MOVED: u32 = 5;
+    const LEFT_DRAGGED: u32 = 6;
+    const RIGHT_DRAGGED: u32 = 7;
+    const KEY_DOWN: u32 = 10;
+    const KEY_UP: u32 = 11;
+    const FLAGS_CHANGED: u32 = 12;
+    const OTHER_DOWN: u32 = 25;
+    const OTHER_DRAGGED: u32 = 27;
+    const TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
+    const TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
+    // CGEventField.
+    const MOUSE_BUTTON_NUMBER: u32 = 3;
+    const KEYBOARD_KEYCODE: u32 = 9;
+
+    static TAP: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+    pub fn start() -> Result<(), String> {
+        let mask = [
+            LEFT_DOWN,
+            RIGHT_DOWN,
+            OTHER_DOWN,
+            MOUSE_MOVED,
+            LEFT_DRAGGED,
+            RIGHT_DRAGGED,
+            OTHER_DRAGGED,
+            KEY_DOWN,
+            KEY_UP,
+            FLAGS_CHANGED,
+        ]
+        .iter()
+        .fold(0u64, |m, t| m | (1 << t));
+        unsafe {
+            let tap = CGEventTapCreate(SESSION_TAP, HEAD_INSERT, LISTEN_ONLY, mask, callback, std::ptr::null_mut());
+            if tap.is_null() {
+                return Err("macOS refused the input listener: grant Input Monitoring to Handoff".into());
+            }
+            let source = CFMachPortCreateRunLoopSource(std::ptr::null(), tap, 0);
+            if source.is_null() {
+                return Err("could not attach the input listener to the run loop".into());
+            }
+            TAP.store(tap, Ordering::SeqCst);
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
+            CGEventTapEnable(tap, true);
+        }
+        Ok(())
+    }
+
+    extern "C" fn callback(_proxy: *mut c_void, kind: u32, event: CGEventRef, _user: *mut c_void) -> CGEventRef {
+        // Never unwind into CoreGraphics.
+        let _ = std::panic::catch_unwind(|| unsafe { handle(kind, event) });
+        event
+    }
+
+    unsafe fn handle(kind: u32, event: CGEventRef) {
+        match kind {
+            TAP_DISABLED_BY_TIMEOUT | TAP_DISABLED_BY_USER_INPUT => {
+                // macOS switches a tap off when a callback was slow; switch it back on.
+                let tap = TAP.load(Ordering::SeqCst);
+                if !tap.is_null() {
+                    CGEventTapEnable(tap, true);
+                }
+            }
+            LEFT_DOWN | RIGHT_DOWN | OTHER_DOWN => {
+                seen();
+                let p = CGEventGetLocation(event);
+                let button = match kind {
+                    LEFT_DOWN => "left",
+                    RIGHT_DOWN => "right",
+                    _ if CGEventGetIntegerValueField(event, MOUSE_BUTTON_NUMBER) == 2 => "middle",
+                    _ => "other",
+                };
+                emit_click(button, p.x, p.y);
+            }
+            KEY_DOWN => {
+                seen();
+                let code = CGEventGetIntegerValueField(event, KEYBOARD_KEYCODE);
+                let modifiers = Modifiers::from_cg_flags(CGEventGetFlags(event));
+                let mut buf = [0u16; 8];
+                let mut len = 0usize;
+                CGEventKeyboardGetUnicodeString(event, buf.len(), &mut len, buf.as_mut_ptr());
+                let text = (len > 0).then(|| String::from_utf16_lossy(&buf[..len.min(buf.len())]));
+                emit_key(rdev::key_from_code(code as _), &modifiers, text);
+            }
+            _ => seen(),
+        }
+    }
+}
+
+/// Elsewhere: rdev's global hook, with modifiers tracked from key presses and releases and the
+/// click position from the last pointer move.
+#[cfg(not(target_os = "macos"))]
+fn listen() {
+    if let Err(e) = rdev::listen(on_event) {
+        let msg = format!("{e:?}");
+        tracing::error!(error = %msg, "input listener failed");
+        *hub().error.lock().unwrap() = Some(msg);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 fn on_event(event: rdev::Event) {
     use rdev::{Button, EventType, Key};
-    let h = hub();
-    h.events_seen.fetch_add(1, Ordering::Relaxed);
-    let ts = crate::now_ms();
-    let mut st = h.state.lock().unwrap();
+    seen();
+    let mut st = hub().state.lock().unwrap();
     match event.event_type {
         EventType::MouseMove { x, y } => st.mouse = (x, y),
         EventType::ButtonPress(button) => {
@@ -162,36 +390,20 @@ fn on_event(event: rdev::Event) {
             };
             let (x, y) = st.mouse;
             drop(st);
-            publish(InputEvent::Click {
-                ts,
-                x,
-                y,
-                button: name,
-            });
+            emit_click(name, x, y);
         }
-        EventType::KeyPress(key) => {
-            match key {
-                Key::ShiftLeft | Key::ShiftRight => st.modifiers.shift = true,
-                Key::ControlLeft | Key::ControlRight => st.modifiers.ctrl = true,
-                Key::Alt | Key::AltGr => st.modifiers.alt = true,
-                Key::MetaLeft | Key::MetaRight => st.modifiers.meta = true,
-                _ => {
-                    let modifiers = st.modifiers.held();
-                    drop(st);
-                    let text = event
-                        .unicode
-                        .as_ref()
-                        .filter(|u| !u.is_dead)
-                        .and_then(|u| u.name.clone());
-                    publish(InputEvent::Key {
-                        ts,
-                        key: key_name(key),
-                        modifiers,
-                        text,
-                    });
-                }
+        EventType::KeyPress(key) => match key {
+            Key::ShiftLeft | Key::ShiftRight => st.modifiers.shift = true,
+            Key::ControlLeft | Key::ControlRight => st.modifiers.ctrl = true,
+            Key::Alt | Key::AltGr => st.modifiers.alt = true,
+            Key::MetaLeft | Key::MetaRight => st.modifiers.meta = true,
+            _ => {
+                let modifiers = st.modifiers.clone();
+                drop(st);
+                let text = event.unicode.filter(|u| !u.is_dead).and_then(|u| u.name);
+                emit_key(key, &modifiers, text);
             }
-        }
+        },
         EventType::KeyRelease(key) => match key {
             Key::ShiftLeft | Key::ShiftRight => st.modifiers.shift = false,
             Key::ControlLeft | Key::ControlRight => st.modifiers.ctrl = false,
@@ -249,5 +461,13 @@ mod tests {
             meta: true,
         };
         assert_eq!(m.held(), vec![META_NAME, "Ctrl", "Shift"]);
+    }
+
+    #[test]
+    fn cg_flags_map_to_modifiers() {
+        // kCGEventFlagMaskCommand | kCGEventFlagMaskShift, plus a non-modifier bit.
+        let m = Modifiers::from_cg_flags(0x0010_0000 | 0x0002_0000 | 0x100);
+        assert_eq!(m.held(), vec![META_NAME, "Shift"]);
+        assert!(Modifiers::from_cg_flags(0).held().is_empty());
     }
 }

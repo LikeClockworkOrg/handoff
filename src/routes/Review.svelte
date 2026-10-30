@@ -1,29 +1,75 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
-  import { api, humanize, when, clock, errorText, type RunDetail, type FrameView } from "../lib/api";
+  import { open } from "@tauri-apps/plugin-dialog";
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import {
+    api,
+    humanize,
+    when,
+    clock,
+    errorText,
+    type RunDetail,
+    type FrameView,
+    type Step,
+    type ExportResult,
+    included,
+  } from "../lib/api";
   import { go } from "../lib/nav.svelte";
   import Steps from "../lib/Steps.svelte";
+  import ConfirmButton from "../lib/ConfirmButton.svelte";
+  import StorageNotice from "../lib/StorageNotice.svelte";
 
   let { runId }: { runId: number } = $props();
 
+  // Review runs in order: check what was captured, write the guide, export it.
+  type Stage = "check" | "guide" | "export";
+  const stages: { id: Stage; label: string }[] = [
+    { id: "check", label: "1 Check" },
+    { id: "guide", label: "2 Guide" },
+    { id: "export", label: "3 Export" },
+  ];
+  let stage = $state<Stage>("check");
+
   let detail = $state<RunDetail | null>(null);
   let selected = $state<FrameView | null>(null);
-  let confirmApp = $state<string | null>(null);
-  let confirmDelete = $state(false);
   let error = $state("");
+  let missing = $state(new Set<number>());
+
+  // Hide an area: drag a rectangle, then apply or cancel it.
   let hiding = $state(false);
   let drag = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  let pending = $state(false);
   let previewEl = $state<HTMLImageElement | null>(null);
+  let bust = $state(0);
+
+  // Guide and export.
+  let steps = $state<Step[]>([]);
+  let writing = $state(false);
+  let stepsRef = $state<{ write: () => Promise<void> } | null>(null);
+  let countRun = $state(true);
+  let exporting = $state(false);
+  let exported = $state<ExportResult | null>(null);
+  let typedOn = $state(false);
+
+  const counted = $derived(detail?.run.status === "final");
 
   async function load() {
     try {
       detail = await api.runDetail(runId);
-      if (!selected || !detail.frames.some((f) => f.id === selected?.id)) {
-        selected = detail.frames[0] ?? null;
-      }
+      keepSelection();
+      [steps, typedOn] = await Promise.all([
+        api.listSteps(runId),
+        api.getSettings().then((s) => s.capture_typed_text),
+      ]);
     } catch (e) {
       error = errorText(e);
+    }
+  }
+
+  function keepSelection() {
+    if (detail && (!selected || !detail.frames.some((f) => f.id === selected?.id))) {
+      selected = detail.frames[0] ?? null;
     }
   }
 
@@ -31,41 +77,13 @@
     error = "";
     try {
       detail = await p;
-      if (!selected || !detail.frames.some((f) => f.id === selected?.id)) {
-        selected = detail.frames[0] ?? null;
-      }
-    } catch (e) {
-      error = errorText(e);
-    }
-  }
-
-  function purge(app: string) {
-    if (confirmApp !== app) {
-      confirmApp = app;
-      return;
-    }
-    confirmApp = null;
-    apply(api.purgeApp(runId, app));
-  }
-
-  function deleteFrame(frameId: number) {
-    apply(api.deleteFrame(runId, frameId));
-  }
-
-  async function finish() {
-    try {
-      await api.finalizeRun(runId);
-      await load();
+      keepSelection();
     } catch (e) {
       error = errorText(e);
     }
   }
 
   async function discard() {
-    if (!confirmDelete) {
-      confirmDelete = true;
-      return;
-    }
     try {
       await api.deleteRun(runId);
       go("library");
@@ -78,210 +96,413 @@
     return detail ? clock(ts - detail.run.started_at) : "";
   }
 
-  function pos(e: MouseEvent) {
-    const r = previewEl!.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  function plural(n: number, one: string, many = `${one}s`) {
+    return `${n} ${n === 1 ? one : many}`;
   }
 
-  function dragStart(e: MouseEvent) {
-    if (!hiding || !previewEl) return;
+  // ---- hide an area ----
+
+  function pos(e: PointerEvent) {
+    const r = previewEl!.getBoundingClientRect();
+    return {
+      x: Math.min(Math.max(e.clientX - r.left, 0), r.width),
+      y: Math.min(Math.max(e.clientY - r.top, 0), r.height),
+    };
+  }
+
+  function dragStart(e: PointerEvent) {
+    if (!hiding || !previewEl || pending) return;
     const p = pos(e);
     drag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     e.preventDefault();
   }
 
-  function dragMove(e: MouseEvent) {
-    if (!drag) return;
+  function dragMove(e: PointerEvent) {
+    if (!drag || pending) return;
     const p = pos(e);
     drag = { ...drag, x1: p.x, y1: p.y };
   }
 
-  async function dragEnd() {
+  function dragEnd() {
+    if (!drag || pending) return;
+    const tiny = Math.abs(drag.x1 - drag.x0) < 4 || Math.abs(drag.y1 - drag.y0) < 4;
+    if (tiny) drag = null;
+    else pending = true;
+  }
+
+  function cancelHide() {
+    drag = null;
+    pending = false;
+    hiding = false;
+  }
+
+  async function applyHide() {
     if (!drag || !previewEl || !selected) return;
     const r = previewEl.getBoundingClientRect();
     const sx = selected.w / r.width;
     const sy = selected.h / r.height;
-    const x = Math.min(drag.x0, drag.x1) * sx;
-    const y = Math.min(drag.y0, drag.y1) * sy;
-    const w = Math.abs(drag.x1 - drag.x0) * sx;
-    const h = Math.abs(drag.y1 - drag.y0) * sy;
+    const box = drag;
     const fid = selected.id;
-    drag = null;
-    hiding = false;
-    if (w < 4 || h < 4) return;
-    await apply(api.blurFrameRegion(runId, fid, Math.round(x), Math.round(y), Math.round(w), Math.round(h)));
-    // Force the browser to reload the changed file.
-    bust = Date.now();
+    cancelHide();
+    await apply(
+      api.blurFrameRegion(
+        runId,
+        fid,
+        Math.round(Math.min(box.x0, box.x1) * sx),
+        Math.round(Math.min(box.y0, box.y1) * sy),
+        Math.round(Math.abs(box.x1 - box.x0) * sx),
+        Math.round(Math.abs(box.y1 - box.y0) * sy),
+      ),
+    );
+    bust = Date.now(); // reload the changed file
   }
 
-  let bust = $state(0);
   function src(path: string): string {
     const u = convertFileSrc(path);
     return bust ? `${u}?v=${bust}` : u;
   }
 
+  function stripKeys(e: KeyboardEvent) {
+    if (!detail || !selected || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+    const i = detail.frames.findIndex((f) => f.id === selected!.id);
+    const next = detail.frames[i + (e.key === "ArrowRight" ? 1 : -1)];
+    if (next) {
+      selected = next;
+      e.preventDefault();
+      document.getElementById(`thumb-${next.id}`)?.focus();
+    }
+  }
+
+  // ---- export ----
+
+  async function doExport() {
+    error = "";
+    exporting = true;
+    try {
+      const dest = await open({ directory: true, multiple: false, title: "Where should the guide go?" });
+      if (!dest) return;
+      exported = await api.exportRun(runId, dest as string, typedOn);
+      if (countRun && !counted) await api.finalizeRun(runId);
+      detail = await api.runDetail(runId);
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      exporting = false;
+    }
+  }
+
+  async function countOnly() {
+    error = "";
+    try {
+      await api.finalizeRun(runId);
+      detail = await api.runDetail(runId);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function reveal() {
+    if (!exported) return;
+    try {
+      await revealItemInDir(exported.html_path);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
   onMount(load);
 </script>
 
+<StorageNotice />
+
 {#if detail}
-  <div class="panel">
-    <p class="muted">Review · {when(detail.run.started_at)}</p>
+  <header class="review-head">
     <h1>{detail.task.name}</h1>
-    <div class="elapsed">{humanize(detail.active_ms)}</div>
     <p class="muted">
-      {detail.frames.length} screenshots, {detail.events} clicks and keys{detail.run.paused_ms > 0
-        ? `, ${humanize(detail.run.paused_ms)} paused`
+      {when(detail.run.started_at)} · {humanize(detail.active_ms)} active · {plural(detail.frames.length, "screenshot")}{detail
+        .run.paused_ms > 0
+        ? ` · ${humanize(detail.run.paused_ms)} paused`
         : ""}
     </p>
-    <p>
-      Check what was captured. Remove anything that should not be in the guide, then press Finish
-      so this run counts toward how long the task usually takes.
-    </p>
-  </div>
-
-  <div class="panel">
-    <h2>Apps in this recording</h2>
-    <ul class="plain">
-      {#each detail.apps as a}
-        <li>
-          <span>{a.app || "(unknown app)"} <span class="muted">· {a.frames} screenshots</span></span>
-          <button class="small danger" onclick={() => purge(a.app)}>
-            {confirmApp === a.app ? "Really remove all?" : "Remove all"}
-          </button>
-        </li>
-      {/each}
-      {#if detail.apps.length === 0}
-        <li class="muted">No screenshots left.</li>
+    <p class="usually">
+      {#if detail.usually}
+        This task {detail.usually}{counted ? "" : ", not counting this run yet"}.
+      {:else}
+        {counted ? "This is the first counted run of this task." : "Not counted yet: count it on the Export step."}
       {/if}
-    </ul>
+    </p>
+  </header>
+
+  <div class="tabs stages" role="tablist" aria-label="Review steps">
+    {#each stages as s}
+      <button role="tab" aria-selected={stage === s.id} class:active={stage === s.id} onclick={() => (stage = s.id)}>
+        {s.label}
+      </button>
+    {/each}
   </div>
 
-  {#if detail.idle_gaps.length > 0 || detail.pauses.length > 0}
+  {#if stage === "check"}
+    <p class="lead">Check what was captured. Anything you remove here stays out of the guide.</p>
+
     <div class="panel">
-      <h2>Breaks</h2>
-      {#each detail.idle_gaps as g}
-        <li class="gap">
-          <span>
-            Nothing happened for {humanize(g.end - g.start)} from {offset(g.start)}.
-            Was that a break?
-          </span>
-          <button class="small" onclick={() => apply(api.markPause(runId, g.start, g.end))}>
-            Yes, don't count it
-          </button>
-        </li>
-      {/each}
-      {#each detail.pauses as p}
-        {#if p.ended_at}
-          <li class="gap">
-            <span class="muted">
-              Paused {humanize(p.ended_at - p.started_at)} at {offset(p.started_at)}
-              ({p.reason.replace("exclusion:", "excluded: ")})
+      <h2>Apps</h2>
+      <ul class="plain">
+        {#each detail.apps as a (a.app)}
+          <li>
+            <span>
+              {a.app || "Unknown app"}
+              <span class="muted">· {plural(a.frames, "screenshot")}, {plural(a.events, "click or key", "clicks and keys")}</span>
             </span>
-            {#if p.reason === "idle"}
-              <button class="small" onclick={() => apply(api.removePause(runId, p.id))}>Undo</button>
-            {/if}
+            <ConfirmButton label="Remove all" confirm="Remove everything from {a.app}" onconfirm={() => apply(api.purgeApp(runId, a.app))} />
           </li>
-        {/if}
-      {/each}
-    </div>
-  {/if}
-
-  {#if selected}
-    <div class="panel">
-      <h2>Screenshots</h2>
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <div class="preview-wrap" class:hiding onmousedown={dragStart} onmousemove={dragMove} onmouseup={dragEnd} onmouseleave={() => (drag = null)} role="presentation">
-        <img class="preview" bind:this={previewEl} src={src(selected.abs_path)} alt="screenshot" draggable="false" />
-        {#if drag}
-          <div
-            class="marquee"
-            style="left:{Math.min(drag.x0, drag.x1)}px; top:{Math.min(drag.y0, drag.y1)}px; width:{Math.abs(drag.x1 - drag.x0)}px; height:{Math.abs(drag.y1 - drag.y0)}px"
-          ></div>
-        {/if}
-      </div>
-      <div class="stat-row">
-        <span>{offset(selected.ts)} · {selected.app}{selected.window_title ? ` · ${selected.window_title}` : ""}{selected.redacted ? " · edited" : ""}</span>
-        <span>
-          <button class="small" class:active-tool={hiding} onclick={() => (hiding = !hiding)}>
-            {hiding ? "Drag over the area to hide" : "Hide an area"}
-          </button>
-          <button class="small danger" onclick={() => deleteFrame(selected!.id)}>Delete</button>
-        </span>
-      </div>
-      <div class="strip">
-        {#each detail.frames as f}
-          <button
-            class="thumb"
-            class:current={f.id === selected.id}
-            onclick={() => (selected = f)}
-            title="{offset(f.ts)} {f.app}"
-          >
-            <img src={src(f.abs_path)} alt="" loading="lazy" />
-          </button>
+        {:else}
+          <li class="muted">Nothing left in this recording.</li>
         {/each}
+      </ul>
+    </div>
+
+    {#if detail.titles.length > 0}
+      <div class="panel">
+        <h2>Window titles</h2>
+        <p class="muted">These appear in the guide. Leave out any that name a person, a customer or a file that should stay private.</p>
+        <ul class="plain">
+          {#each detail.titles as t (t.title)}
+            <li>
+              <span>{t.title} <span class="muted">· {t.app}</span></span>
+              <ConfirmButton label="Leave out" confirm="Leave this title out" onconfirm={() => apply(api.clearTitle(runId, t.title))} />
+            </li>
+          {/each}
+        </ul>
       </div>
+    {/if}
+
+    {#if detail.idle_gaps.length > 0 || detail.pauses.some((p) => p.ended_at)}
+      <div class="panel">
+        <h2>Breaks</h2>
+        <ul class="plain">
+          {#each detail.idle_gaps as g}
+            <li>
+              <span>Nothing happened for {humanize(g.end - g.start)} from {offset(g.start)}. Was that a break?</span>
+              <button class="small" onclick={() => apply(api.markPause(runId, g.start, g.end))}>Yes, don't count it</button>
+            </li>
+          {/each}
+          {#each detail.pauses as p}
+            {#if p.ended_at}
+              <li>
+                <span class="muted">
+                  Paused {humanize(p.ended_at - p.started_at)} at {offset(p.started_at)}
+                  ({p.reason === "user" ? "you paused" : p.reason === "idle" ? "marked as a break" : p.reason.replace("exclusion:", "") + " was in front"})
+                </span>
+                {#if p.reason === "idle"}
+                  <button class="small" onclick={() => apply(api.removePause(runId, p.id))}>Count it again</button>
+                {/if}
+              </li>
+            {/if}
+          {/each}
+        </ul>
+      </div>
+    {/if}
+
+    {#if selected}
+      <div class="panel">
+        <h2>Screenshots</h2>
+        {#if missing.has(selected.id)}
+          <div class="placeholder">Screenshot not found. Is the drive with your recordings connected?</div>
+        {:else}
+          <div
+            class="preview-wrap"
+            class:hiding
+            onpointerdown={dragStart}
+            onpointermove={dragMove}
+            onpointerup={dragEnd}
+            onpointercancel={cancelHide}
+            role="presentation"
+          >
+            <img
+              class="preview"
+              bind:this={previewEl}
+              src={src(selected.abs_path)}
+              alt="Screenshot at {offset(selected.ts)} in {selected.app || 'an unknown app'}"
+              draggable="false"
+              onerror={() => (missing = new Set(missing).add(selected!.id))}
+            />
+            {#if drag}
+              <div
+                class="marquee"
+                style="left:{Math.min(drag.x0, drag.x1)}px; top:{Math.min(drag.y0, drag.y1)}px; width:{Math.abs(drag.x1 - drag.x0)}px; height:{Math.abs(drag.y1 - drag.y0)}px"
+              ></div>
+            {/if}
+          </div>
+        {/if}
+        <div class="stat-row">
+          <span class="muted">{offset(selected.ts)} · {selected.app}{selected.window_title && selected.window_title !== selected.app ? ` · ${selected.window_title}` : ""}{selected.redacted ? " · edited" : ""}</span>
+          <span class="tools">
+            {#if pending}
+              <button class="small" onclick={cancelHide}>Cancel</button>
+              <button class="small primary" onclick={applyHide}>Hide this area</button>
+            {:else}
+              <button class="small" aria-pressed={hiding} onclick={() => (hiding ? cancelHide() : (hiding = true))}>
+                {hiding ? "Drag over the area…" : "Hide an area"}
+              </button>
+              <ConfirmButton label="Delete" confirm="Delete this screenshot" onconfirm={() => apply(api.deleteFrame(runId, selected!.id))} />
+            {/if}
+          </span>
+        </div>
+        <div class="strip" role="listbox" aria-label="Screenshots" tabindex="-1" onkeydown={stripKeys}>
+          {#each detail.frames as f (f.id)}
+            <button
+              id="thumb-{f.id}"
+              class="thumb"
+              role="option"
+              aria-selected={f.id === selected.id}
+              aria-label="Screenshot at {offset(f.ts)}, {f.app}"
+              tabindex={f.id === selected.id ? 0 : -1}
+              class:current={f.id === selected.id}
+              onclick={() => (selected = f)}
+            >
+              {#if missing.has(f.id)}
+                <span class="muted">?</span>
+              {:else}
+                <img src={src(f.abs_path)} alt="" loading="lazy" onerror={() => (missing = new Set(missing).add(f.id))} />
+              {/if}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
+  {:else if stage === "guide"}
+    <Steps bind:this={stepsRef} bind:steps bind:working={writing} {runId} frames={detail.frames} />
+  {:else}
+    <div class="panel">
+      <h2>Export</h2>
+      <p>
+        Writes a folder with <strong>guide.html</strong> to open in any browser or attach to an
+        email, the same guide as <code>guide.md</code>, the screenshots with each click marked in
+        red, and <code>playbook.json</code> with the same steps for an AI assistant.
+      </p>
+      {#if steps.filter(included).length === 0}
+        <p class="muted">The guide has no steps yet. Write it on the Guide step first.</p>
+      {/if}
+      {#if counted}
+        <p class="muted">This run counts toward how long the task usually takes.</p>
+      {:else}
+        <label class="switch">
+          <input type="checkbox" bind:checked={countRun} />
+          Count this run toward how long the task usually takes
+        </label>
+      {/if}
+      {#if exported}
+        <div class="done" role="status">
+          <p><strong>Guide saved.</strong> {plural(exported.images, "screenshot")} in <code class="path">{exported.dir}</code></p>
+          <button class="secondary" onclick={reveal}>Show in Finder</button>
+        </div>
+      {/if}
     </div>
   {/if}
 
-  <div class="row">
-    <button class="secondary danger" onclick={discard}>
-      {confirmDelete ? "Really delete?" : "Delete recording"}
-    </button>
-    <button class="big" onclick={finish} disabled={detail.run.status === "final"}>
-      {detail.run.status === "final" ? "Finished" : "Finish"}
-    </button>
-  </div>
+  {#if error}
+    <p class="error" role="alert">{error}</p>
+  {/if}
 
-  <Steps {runId} frames={detail.frames} finished={detail.run.status === "final"} />
+  <div class="action-bar">
+    {#if stage === "check"}
+      <ConfirmButton size="secondary" label="Delete recording" confirm="Delete the whole recording" onconfirm={discard} />
+      <span class="spacer"></span>
+      <button class="big" onclick={() => (stage = "guide")}>Next: guide</button>
+    {:else if stage === "guide"}
+      <button class="secondary" onclick={() => (stage = "check")}>Back</button>
+      <span class="spacer"></span>
+      {#if steps.length === 0}
+        <button class="big" onclick={() => stepsRef?.write()} disabled={writing}>{writing ? "Writing…" : "Write the guide"}</button>
+      {:else}
+        <button class="big" onclick={() => (stage = "export")} disabled={writing}>Next: export</button>
+      {/if}
+    {:else}
+      <button class="secondary" onclick={() => (stage = "guide")}>Back</button>
+      {#if !counted && !exported}
+        <button class="secondary" onclick={countOnly}>Count without exporting</button>
+      {/if}
+      <span class="spacer"></span>
+      <button class="big" onclick={doExport} disabled={exporting || steps.filter(included).length === 0}>
+        {exporting ? "Exporting…" : exported ? "Export again…" : "Export guide…"}
+      </button>
+    {/if}
+  </div>
+{:else if error}
+  <p class="error" role="alert">{error}</p>
 {:else}
   <p class="muted">Loading…</p>
 {/if}
 
-{#if error}
-  <p class="error">{error}</p>
-{/if}
-
 <style>
+  .review-head {
+    margin-bottom: 12px;
+  }
+  .review-head p {
+    margin: 0;
+  }
+  .usually {
+    margin-top: 4px !important;
+    font-weight: 600;
+  }
+  .stages {
+    margin: 0 0 14px;
+  }
+  .lead {
+    color: var(--muted);
+  }
   .preview-wrap {
     position: relative;
     line-height: 0;
+    touch-action: none;
   }
   .preview-wrap.hiding {
     cursor: crosshair;
   }
-  .preview {
+  .preview,
+  .placeholder {
     width: 100%;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: #000;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--text) 6%, transparent);
     user-select: none;
+  }
+  .placeholder {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 10;
+    padding: 16px;
+    text-align: center;
+    color: var(--muted);
   }
   .marquee {
     position: absolute;
-    border: 2px dashed var(--record);
-    background: rgba(220, 38, 38, 0.2);
+    border: 2px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
     pointer-events: none;
   }
-  .active-tool {
-    border-color: var(--accent);
-    color: var(--accent);
+  .tools {
+    display: flex;
+    gap: 6px;
+    flex: none;
   }
   .strip {
     display: flex;
     gap: 6px;
     overflow-x: auto;
-    padding: 8px 0 4px;
+    padding: 8px 2px 4px;
   }
   .thumb {
     flex: 0 0 auto;
-    width: 96px;
-    height: 60px;
+    width: 88px;
+    height: 55px;
     padding: 0;
     border: 2px solid transparent;
     border-radius: 6px;
-    background: var(--bg);
-    cursor: pointer;
+    background: color-mix(in srgb, var(--text) 6%, transparent);
     overflow: hidden;
+    display: grid;
+    place-items: center;
   }
   .thumb.current {
     border-color: var(--accent);
@@ -292,13 +513,20 @@
     object-fit: cover;
     display: block;
   }
-  .gap {
+  .done {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 10px;
-    padding: 8px 0;
-    border-top: 1px solid var(--line);
-    list-style: none;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--ok-bg);
+    color: var(--ok-text);
+  }
+  .done p {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 </style>

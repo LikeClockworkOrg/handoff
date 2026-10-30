@@ -12,6 +12,10 @@
     type RunSummary,
     type TaskSummary,
   } from "../lib/api";
+  import { nav } from "../lib/nav.svelte";
+  import ConfirmButton from "../lib/ConfirmButton.svelte";
+  import StorageNotice from "../lib/StorageNotice.svelte";
+  import NoteComposer from "../lib/NoteComposer.svelte";
   import { openReview } from "../lib/nav.svelte";
 
   let taskName = $state("");
@@ -21,6 +25,22 @@
   let finished = $state<RunSummary | null>(null);
   let error = $state("");
   let busy = $state(false);
+  let storageMissing = $state<string | null>(null);
+  let crashed = $state(false);
+  let noting = $state(false);
+  let notesSaved = $state(0);
+
+  async function saveNote(text: string, source: "typed" | "voice") {
+    await api.addNoteNow(text, source);
+    notesSaved += 1;
+    noting = false;
+  }
+  // What the next recording will keep, shown beside the Record button.
+  let privacy = $state<{ typed: boolean; excluded: number } | null>(null);
+
+  const known = $derived(
+    tasks.find((t) => t.task.name.toLowerCase() === taskName.trim().toLowerCase()) ?? null,
+  );
   let now = $state(Date.now());
   let statusAt = $state(Date.now());
 
@@ -40,6 +60,11 @@
 
   onMount(() => {
     refreshTasks();
+    api.storageLocation().then((l) => (storageMissing = l.unavailable));
+    api.problemReportInfo().then((r) => (crashed = r.crashed_last_time)).catch(() => {});
+    Promise.all([api.getSettings(), api.listExclusions()]).then(([s, x]) => {
+      privacy = { typed: s.capture_typed_text, excluded: x.length };
+    });
     api.recordingStatus().then((r) => {
       if (r) {
         info = r;
@@ -70,6 +95,8 @@
     busy = true;
     try {
       info = await api.startRecording(taskName);
+      notesSaved = 0;
+      noting = false;
       status = info.status;
       statusAt = Date.now();
       finished = null;
@@ -137,7 +164,6 @@
 
 {#if info && status}
   <div class="panel">
-    <p class="muted">Recording</p>
     <h1>{info.task_name}</h1>
     {#if status.state === "paused_by_exclusion"}
       <span class="chip paused">Paused: {status.excluded_by} is excluded</span>
@@ -161,6 +187,20 @@
     </div>
     <div class="stat-row"><span>Screenshots</span><span>{status.frames}</span></div>
     <div class="stat-row"><span>Clicks and keys</span><span>{status.events}</span></div>
+    <div class="stat-row">
+      <span>Notes</span>
+      <span>{notesSaved}</span>
+    </div>
+    {#if noting}
+      <NoteComposer
+        label="Note about what you are doing now"
+        hint="Say or type why, what you check, or what you do when it goes wrong. It is attached to this moment of the recording."
+        onsave={saveNote}
+        oncancel={() => (noting = false)}
+      />
+    {:else}
+      <button class="secondary note-button" onclick={() => (noting = true)}>Add a note…</button>
+    {/if}
   </div>
 
   <div class="row">
@@ -175,25 +215,33 @@
   </p>
 {:else if finished}
   <div class="panel">
-    <p class="muted">Finished</p>
     <h1>{finished.task_name}</h1>
     <div class="elapsed">{humanize(finished.active_ms)}</div>
     <p class="muted">
-      {finished.frames} screenshots, {finished.events} clicks and keys{finished.paused_ms > 0
-        ? `, ${humanize(finished.paused_ms)} paused`
-        : ""}
+      {finished.frames} screenshot{finished.frames === 1 ? "" : "s"}, {finished.events} clicks and
+      keys{finished.paused_ms > 0 ? `, ${humanize(finished.paused_ms)} paused` : ""}
     </p>
     <p>
-      Review what was captured and remove anything private, or keep it as it is so it counts
-      toward how long the task usually takes.
+      Check what was captured and remove anything private before it goes into a guide. Once
+      counted, this run feeds how long the task usually takes.
     </p>
   </div>
   <div class="row">
-    <button class="secondary danger" onclick={discard}>Discard</button>
-    <button class="secondary" onclick={review}>Review</button>
-    <button class="big" onclick={keep}>Keep</button>
+    <ConfirmButton size="secondary" label="Discard" confirm="Delete this recording" onconfirm={discard} />
+    <button class="secondary" onclick={keep}>Count without reviewing</button>
   </div>
+  <button class="big" style="margin-top: 10px" onclick={review}>Review</button>
 {:else}
+  <StorageNotice />
+  {#if crashed}
+    <div class="panel warn" role="alert">
+      <p>Handoff closed unexpectedly last time. Sending a report helps fix it.</p>
+      <div class="row crash-actions">
+        <button class="secondary" onclick={() => { api.dismissCrashNotice(); crashed = false; }}>Not now</button>
+        <button class="secondary" onclick={() => (nav.tab = "report")}>Report the problem…</button>
+      </div>
+    </div>
+  {/if}
   <div class="panel">
     <h1>What are you about to do?</h1>
     <p class="muted">
@@ -205,6 +253,9 @@
       id="task"
       type="text"
       list="task-names"
+      autocapitalize="off"
+      spellcheck="false"
+      autocorrect="off"
       placeholder="e.g. Monthly supplier invoices"
       bind:value={taskName}
       onkeydown={(e) => e.key === "Enter" && start()}
@@ -214,10 +265,39 @@
         <option value={t.task.name}></option>
       {/each}
     </datalist>
+    {#if known}
+      <p class="muted hint">Recorded before: {known.summary}.</p>
+    {/if}
   </div>
-  <button class="big record" onclick={start} disabled={busy || !taskName.trim()}>Record</button>
+  <button class="big record" onclick={start} disabled={busy || !taskName.trim() || storageMissing !== null}>Record</button>
+  <p class="muted hint centred">
+    {#if !taskName.trim()}
+      Name the task to start.
+    {:else if privacy}
+      {privacy.typed ? "Typing is recorded" : "Typing is not recorded"} ·
+      {privacy.excluded === 0 ? "no apps excluded" : `${privacy.excluded} excluded`} ·
+      <button class="link" onclick={() => (nav.tab = "settings")}>Change</button>
+    {/if}
+  </p>
 {/if}
 
 {#if error}
-  <p class="error">{error}</p>
+  <p class="error" role="alert">{error}</p>
 {/if}
+
+<style>
+  .hint {
+    margin: 8px 0 0;
+    font-size: 13px;
+  }
+  .centred {
+    text-align: center;
+  }
+  .crash-actions {
+    margin-top: 8px;
+  }
+  .note-button {
+    width: 100%;
+    margin-top: 8px;
+  }
+</style>

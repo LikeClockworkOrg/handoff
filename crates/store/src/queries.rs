@@ -81,14 +81,31 @@ fn step_from_row(r: &Row) -> rusqlite::Result<Step> {
         frame_id: r.get(8)?,
         confidence: r.get(9)?,
         user_edited: r.get::<_, i64>(10)? != 0,
+        detour: r.get::<_, i64>(11)? != 0,
+        keep: r.get::<_, Option<i64>>(12)?.map(|k| k != 0),
     })
 }
+
+fn note_from_row(r: &Row) -> rusqlite::Result<Note> {
+    Ok(Note {
+        id: r.get(0)?,
+        run_id: r.get(1)?,
+        created_at: r.get(2)?,
+        start_ts: r.get(3)?,
+        end_ts: r.get(4)?,
+        text: r.get(5)?,
+        source: r.get(6)?,
+    })
+}
+
+const NOTE_COLS: &str = "id, run_id, created_at, start_ts, end_ts, text, source";
 
 const RUN_COLS: &str = "id, task_id, started_at, ended_at, paused_ms, status, notes, summary, prerequisites";
 const FRAME_COLS: &str = "id, run_id, ts, path, phash, app, window_title, w, h, trigger, ocr_text, \
                           redacted, deleted, mon_x, mon_y, mon_w, mon_h";
 const EVENT_COLS: &str = "id, run_id, ts, kind, x, y, button, keys, app, window_title, payload";
-const STEP_COLS: &str = "id, run_id, idx, started_at, ended_at, app, title, description, frame_id, confidence, user_edited";
+const STEP_COLS: &str = "id, run_id, idx, started_at, ended_at, app, title, description, frame_id, \
+                         confidence, user_edited, detour, keep";
 
 /// Sum of a set of possibly overlapping closed intervals, with overlaps counted once.
 pub fn merged_interval_ms(intervals: &mut Vec<(i64, i64)>) -> i64 {
@@ -444,18 +461,86 @@ impl Store {
         Ok(paths)
     }
 
+    /// Every app with anything captured in the run: kept frames or input events. An app with
+    /// clicks but no screenshot still ends up in the guide, so it is listed too.
     pub fn apps_in_run(&self, run_id: i64) -> Result<Vec<AppUsage>> {
         let mut st = self.conn.prepare(
-            "SELECT app, COUNT(*) FROM frame WHERE run_id = ?1 AND deleted = 0 \
-             GROUP BY app ORDER BY COUNT(*) DESC",
+            "SELECT app, SUM(f), SUM(e) FROM ( \
+               SELECT app, 1 AS f, 0 AS e FROM frame WHERE run_id = ?1 AND deleted = 0 \
+               UNION ALL \
+               SELECT app, 0, 1 FROM event WHERE run_id = ?1 \
+                 AND kind IN ('click', 'shortcut', 'keycount', 'typed') \
+             ) WHERE app <> '' GROUP BY app COLLATE NOCASE ORDER BY SUM(f) DESC, SUM(e) DESC",
         )?;
         let rows = st.query_map([run_id], |r| {
             Ok(AppUsage {
                 app: r.get(0)?,
                 frames: r.get(1)?,
+                events: r.get(2)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Number of recordings of any task, in any state.
+    pub fn run_count(&self) -> Result<i64> {
+        Ok(self.conn.query_row("SELECT COUNT(*) FROM run", [], |r| r.get(0))?)
+    }
+
+    /// Write a consistent copy of the database, including anything still in the WAL, to
+    /// `<dest_dir>/handoff.db`. Fails if that file exists.
+    pub fn copy_database_to(&self, dest_dir: &std::path::Path) -> Result<()> {
+        std::fs::create_dir_all(dest_dir)?;
+        let dest = dest_dir.join("handoff.db");
+        self.conn
+            .execute("VACUUM INTO ?1", [dest.to_string_lossy().as_ref()])?;
+        Ok(())
+    }
+
+    /// Apps seen in any recording, most recently seen first. Frames removed in review count
+    /// too: an app someone purged is a likely candidate for an exclusion.
+    pub fn recent_apps(&self, limit: usize) -> Result<Vec<String>> {
+        let mut st = self.conn.prepare(
+            "SELECT app FROM frame WHERE app <> '' GROUP BY app COLLATE NOCASE \
+             ORDER BY MAX(ts) DESC LIMIT ?1",
+        )?;
+        let rows = st.query_map([limit as i64], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Window titles captured in the run, most used first.
+    pub fn titles_in_run(&self, run_id: i64) -> Result<Vec<TitleUsage>> {
+        let mut st = self.conn.prepare(
+            "SELECT window_title, MIN(app), COUNT(*) FROM ( \
+               SELECT window_title, app FROM frame WHERE run_id = ?1 AND deleted = 0 \
+               UNION ALL \
+               SELECT window_title, app FROM event WHERE run_id = ?1 \
+             ) WHERE window_title <> '' GROUP BY window_title ORDER BY COUNT(*) DESC",
+        )?;
+        let rows = st.query_map([run_id], |r| {
+            Ok(TitleUsage {
+                title: r.get(0)?,
+                app: r.get(1)?,
+                count: r.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Blank one window title everywhere in a run, so it reaches neither the guide nor the
+    /// playbook. Returns how many frames and events changed.
+    pub fn clear_title(&mut self, run_id: i64, title: &str) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        let mut n = tx.execute(
+            "UPDATE frame SET window_title = '' WHERE run_id = ?1 AND window_title = ?2",
+            params![run_id, title],
+        )?;
+        n += tx.execute(
+            "UPDATE event SET window_title = '' WHERE run_id = ?1 AND window_title = ?2",
+            params![run_id, title],
+        )?;
+        tx.commit()?;
+        Ok(n)
     }
 
     // ---- events ----
@@ -543,8 +628,8 @@ impl Store {
         )?;
         for s in steps {
             tx.execute(
-                "INSERT INTO step (run_id, idx, started_at, ended_at, app, title, description, frame_id, confidence) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                "INSERT INTO step (run_id, idx, started_at, ended_at, app, title, description, frame_id, confidence, detour) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     run_id,
                     s.idx,
@@ -554,7 +639,8 @@ impl Store {
                     s.title,
                     s.description,
                     s.frame_id,
-                    s.confidence
+                    s.confidence,
+                    s.detour as i64
                 ],
             )?;
         }
@@ -568,6 +654,50 @@ impl Store {
         ))?;
         let rows = st.query_map([run_id], step_from_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Put a step in the guide (`Some(true)`), leave it out (`Some(false)`) or go back to what
+    /// analysis suggested (`None`).
+    pub fn set_step_keep(&self, step_id: i64, keep: Option<bool>) -> Result<()> {
+        self.conn.execute(
+            "UPDATE step SET keep = ?2 WHERE id = ?1",
+            params![step_id, keep.map(|k| k as i64)],
+        )?;
+        Ok(())
+    }
+
+    // ---- notes ----
+
+    pub fn add_note(&self, run_id: i64, created_at: i64, start_ts: i64, end_ts: i64, text: &str, source: &str) -> Result<Note> {
+        let (start_ts, end_ts) = (start_ts.min(end_ts), start_ts.max(end_ts));
+        self.conn.execute(
+            "INSERT INTO note (run_id, created_at, start_ts, end_ts, text, source) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![run_id, created_at, start_ts, end_ts, text.trim(), source],
+        )?;
+        let id = self.conn.last_insert_rowid();
+        Ok(self.conn.query_row(
+            &format!("SELECT {NOTE_COLS} FROM note WHERE id = ?1"),
+            [id],
+            note_from_row,
+        )?)
+    }
+
+    pub fn notes(&self, run_id: i64) -> Result<Vec<Note>> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT {NOTE_COLS} FROM note WHERE run_id = ?1 ORDER BY start_ts, id"
+        ))?;
+        let rows = st.query_map([run_id], note_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn update_note(&self, note_id: i64, text: &str) -> Result<()> {
+        self.conn.execute("UPDATE note SET text = ?2 WHERE id = ?1", params![note_id, text.trim()])?;
+        Ok(())
+    }
+
+    pub fn delete_note(&self, note_id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM note WHERE id = ?1", [note_id])?;
+        Ok(())
     }
 
     pub fn update_step_text(&self, step_id: i64, title: &str, description: &str) -> Result<()> {
@@ -630,10 +760,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         {
             let s = Store::open(dir.path()).unwrap();
-            assert_eq!(s.schema_version().unwrap(), 2);
+            assert_eq!(s.schema_version().unwrap(), 3);
         }
         let s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 2);
+        assert_eq!(s.schema_version().unwrap(), 3);
     }
 
     #[test]
@@ -698,6 +828,89 @@ mod tests {
         assert_eq!(merged_interval_ms(&mut vec![(10, 5)]), 0);
     }
 
+    fn click(run_id: i64, ts: i64, app: &str, title: &str) -> NewEvent {
+        NewEvent {
+            run_id,
+            ts,
+            kind: "click".into(),
+            x: Some(1),
+            y: Some(1),
+            button: Some("left".into()),
+            keys: None,
+            app: app.into(),
+            window_title: title.into(),
+            payload: None,
+        }
+    }
+
+    #[test]
+    fn apps_with_only_input_are_listed() {
+        let (_d, s) = store();
+        let t = s.get_or_create_task("x", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        s.insert_frame(&frame(run.id, 1, "Safari", "0001.webp")).unwrap();
+        s.insert_event(&click(run.id, 2, "Safari", "Portal")).unwrap();
+        s.insert_event(&click(run.id, 3, "TextEdit", "notes.txt")).unwrap();
+        let apps = s.apps_in_run(run.id).unwrap();
+        assert_eq!(apps.len(), 2);
+        assert_eq!((apps[0].app.as_str(), apps[0].frames, apps[0].events), ("Safari", 1, 1));
+        assert_eq!((apps[1].app.as_str(), apps[1].frames, apps[1].events), ("TextEdit", 0, 1));
+    }
+
+    #[test]
+    fn titles_are_listed_and_can_be_cleared() {
+        let (_d, mut s) = store();
+        let t = s.get_or_create_task("x", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        let mut f = frame(run.id, 1, "TextEdit", "0001.webp");
+        f.window_title = "payroll-jane.txt".into();
+        s.insert_frame(&f).unwrap();
+        s.insert_event(&click(run.id, 2, "TextEdit", "payroll-jane.txt")).unwrap();
+        s.insert_event(&click(run.id, 3, "Safari", "Portal")).unwrap();
+        let titles = s.titles_in_run(run.id).unwrap();
+        assert_eq!(titles[0].title, "payroll-jane.txt");
+        assert_eq!(titles[0].count, 2);
+
+        assert_eq!(s.clear_title(run.id, "payroll-jane.txt").unwrap(), 2);
+        let titles = s.titles_in_run(run.id).unwrap();
+        assert_eq!(titles.len(), 1);
+        assert_eq!(titles[0].title, "Portal");
+        assert!(s.frames(run.id).unwrap()[0].window_title.is_empty());
+    }
+
+    #[test]
+    fn database_copy_has_the_same_runs() {
+        let (_d, s) = store();
+        let t = s.get_or_create_task("Invoices", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        s.insert_frame(&frame(run.id, 1, "Safari", "0001.webp")).unwrap();
+        s.start_run(t.id, 10).unwrap();
+        assert_eq!(s.run_count().unwrap(), 2);
+
+        let dest = tempfile::tempdir().unwrap();
+        s.copy_database_to(dest.path()).unwrap();
+        let copy = Store::open(dest.path()).unwrap();
+        assert_eq!(copy.run_count().unwrap(), 2);
+        assert_eq!(copy.frames(run.id).unwrap().len(), 1);
+        assert!(s.copy_database_to(dest.path()).is_err(), "never overwrites");
+    }
+
+    #[test]
+    fn recent_apps_are_newest_first_and_deduplicated() {
+        let (_d, s) = store();
+        let t = s.get_or_create_task("x", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        for (ts, app) in [(1, "Mail"), (2, "Safari"), (3, "mail"), (4, ""), (5, "Finder")] {
+            s.insert_frame(&frame(run.id, ts, app, &format!("{ts:04}.webp"))).unwrap();
+        }
+        let apps = s.recent_apps(10).unwrap();
+        assert_eq!(apps.len(), 3);
+        assert_eq!(apps[0], "Finder");
+        assert!(apps[1].eq_ignore_ascii_case("mail"));
+        assert_eq!(apps[2], "Safari");
+        assert_eq!(s.recent_apps(1).unwrap(), vec!["Finder".to_string()]);
+    }
+
     #[test]
     fn purge_app_soft_deletes_frames_and_removes_events() {
         let (_d, mut s) = store();
@@ -722,7 +935,8 @@ mod tests {
             .unwrap();
         }
         let apps = s.apps_in_run(run.id).unwrap();
-        assert_eq!(apps.len(), 3);
+        assert_eq!(apps.len(), 2, "Mail and mail are one app, as purge treats them");
+        assert_eq!((apps[0].frames, apps[0].events), (2, 1));
 
         let mut removed = s.purge_app(run.id, "MAIL").unwrap();
         removed.sort();
@@ -793,6 +1007,7 @@ mod tests {
             description: String::new(),
             frame_id: None,
             confidence: Some(0.5),
+            detour: idx == 1,
         };
         s.replace_steps(run.id, &[step(0, "Open portal"), step(1, "Log in")])
             .unwrap();
@@ -804,5 +1019,51 @@ mod tests {
         assert_eq!(steps.len(), 2);
         assert!(steps.iter().any(|st| st.user_edited && st.title == "Sign in with SSO"));
         assert!(steps.iter().any(|st| !st.user_edited && st.title == "Open the portal"));
+    }
+
+    #[test]
+    fn detours_are_left_out_unless_kept() {
+        let (_d, mut s) = store();
+        let t = s.get_or_create_task("x", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        let step = |idx: i64, detour: bool| NewStep {
+            idx,
+            started_at: idx,
+            ended_at: idx + 1,
+            app: "Safari".into(),
+            title: format!("Step {idx}"),
+            description: String::new(),
+            frame_id: None,
+            confidence: None,
+            detour,
+        };
+        s.replace_steps(run.id, &[step(0, false), step(1, true)]).unwrap();
+        let steps = s.steps(run.id).unwrap();
+        assert!(steps[0].included() && !steps[1].included());
+        s.set_step_keep(steps[1].id, Some(true)).unwrap();
+        s.set_step_keep(steps[0].id, Some(false)).unwrap();
+        let steps = s.steps(run.id).unwrap();
+        assert!(!steps[0].included() && steps[1].included());
+        s.set_step_keep(steps[1].id, None).unwrap();
+        assert!(!s.steps(run.id).unwrap()[1].included(), "back to the suggestion");
+    }
+
+    #[test]
+    fn notes_round_trip_and_cover_their_span() {
+        let (_d, s) = store();
+        let t = s.get_or_create_task("x", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        let moment = s.add_note(run.id, 1, 500, 500, " Only approve if the PO matches ", "voice").unwrap();
+        assert_eq!(moment.text, "Only approve if the PO matches");
+        assert!(moment.covers(400, 600) && !moment.covers(600, 700));
+        let span = s.add_note(run.id, 2, 900, 100, "Monthly, before the 5th", "typed").unwrap();
+        assert_eq!((span.start_ts, span.end_ts), (100, 900), "ordered");
+        assert_eq!(s.notes(run.id).unwrap().len(), 2);
+        s.update_note(moment.id, "Check the PO first").unwrap();
+        s.delete_note(span.id).unwrap();
+        let notes = s.notes(run.id).unwrap();
+        assert_eq!(notes, vec![Note { text: "Check the PO first".into(), ..moment }]);
+        s.delete_run(run.id).unwrap();
+        assert!(s.notes(run.id).unwrap().is_empty(), "deleted with the run");
     }
 }

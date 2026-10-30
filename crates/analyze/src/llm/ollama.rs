@@ -1,5 +1,5 @@
 use anyhow::{anyhow, Context};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -22,6 +22,15 @@ struct TagsResponse {
 #[derive(Debug, Deserialize)]
 struct TagModel {
     name: String,
+}
+
+/// One line of `ollama pull` progress. `total` and `completed` are bytes of the layer being
+/// downloaded, absent while Ollama is resolving or verifying.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct PullProgress {
+    pub status: String,
+    pub total: Option<u64>,
+    pub completed: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -61,6 +70,45 @@ impl Ollama {
         Ok(r.models.into_iter().map(|m| m.name).collect())
     }
 
+    /// Download a model, reporting progress as Ollama streams it. Returns once Ollama reports
+    /// success; a pull can take many minutes, so there is no overall timeout.
+    pub async fn pull(
+        &self,
+        model: &str,
+        mut on_progress: impl FnMut(&PullProgress),
+    ) -> anyhow::Result<()> {
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(5))
+            .build()?;
+        let mut resp = client
+            .post(format!("{}/api/pull", self.base))
+            .json(&json!({ "model": model, "stream": true }))
+            .send()
+            .await
+            .context("Ollama is not reachable")?
+            .error_for_status()?;
+        let mut buf: Vec<u8> = Vec::new();
+        let mut done = false;
+        while let Some(chunk) = resp.chunk().await? {
+            buf.extend_from_slice(&chunk);
+            while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+                let line: Vec<u8> = buf.drain(..=pos).collect();
+                if let Some(p) = parse_pull_line(&line)? {
+                    done |= p.status == "success";
+                    on_progress(&p);
+                }
+            }
+        }
+        if let Some(p) = parse_pull_line(&buf)? {
+            done |= p.status == "success";
+            on_progress(&p);
+        }
+        if !done {
+            return Err(anyhow!("download of {model} stopped before it finished"));
+        }
+        Ok(())
+    }
+
     /// One chat turn in JSON mode. Returns the parsed object the model produced.
     pub async fn chat_json(
         &self,
@@ -68,6 +116,19 @@ impl Ollama {
         system: &str,
         user: &str,
         images_b64: &[String],
+    ) -> anyhow::Result<Value> {
+        self.chat_json_at(model, system, user, images_b64, 0.2).await
+    }
+
+    /// As [`Ollama::chat_json`] at a chosen temperature: 0 for questions that should get the
+    /// same answer every time (classifications), a little above for writing.
+    pub async fn chat_json_at(
+        &self,
+        model: &str,
+        system: &str,
+        user: &str,
+        images_b64: &[String],
+        temperature: f32,
     ) -> anyhow::Result<Value> {
         let mut user_msg = json!({ "role": "user", "content": user });
         if !images_b64.is_empty() {
@@ -82,7 +143,7 @@ impl Ollama {
             "format": "json",
             "stream": false,
             "think": false,
-            "options": { "temperature": 0.2 }
+            "options": { "temperature": temperature, "seed": 7 }
         });
         let r: ChatResponse = self
             .client
@@ -96,6 +157,19 @@ impl Ollama {
             .await?;
         parse_json_content(&r.message.content)
     }
+}
+
+/// Parse one NDJSON line of pull progress; an `error` field becomes an error.
+fn parse_pull_line(line: &[u8]) -> anyhow::Result<Option<PullProgress>> {
+    let text = std::str::from_utf8(line)?.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let v: Value = serde_json::from_str(text).context("unreadable progress from Ollama")?;
+    if let Some(e) = v.get("error").and_then(Value::as_str) {
+        return Err(anyhow!("Ollama could not download the model: {e}"));
+    }
+    Ok(Some(serde_json::from_value(v)?))
 }
 
 /// Models sometimes wrap JSON in prose or code fences; find the outermost object.
@@ -144,6 +218,20 @@ mod tests {
         let only: Vec<String> = vec!["llava:7b".into()];
         assert_eq!(pick_model(&only, None).as_deref(), Some("llava:7b"));
         assert_eq!(pick_model(&[], None), None);
+    }
+
+    #[test]
+    fn pull_lines_parse_progress_and_errors() {
+        let p = parse_pull_line(br#"{"status":"pulling abc","digest":"sha256:abc","total":100,"completed":40}"#)
+            .unwrap()
+            .unwrap();
+        assert_eq!(p.status, "pulling abc");
+        assert_eq!((p.total, p.completed), (Some(100), Some(40)));
+        let p = parse_pull_line(b"{\"status\":\"success\"}\n").unwrap().unwrap();
+        assert_eq!(p, PullProgress { status: "success".into(), ..Default::default() });
+        assert!(parse_pull_line(b"  ").unwrap().is_none());
+        let e = parse_pull_line(br#"{"error":"pull model manifest: file does not exist"}"#).unwrap_err();
+        assert!(e.to_string().contains("file does not exist"));
     }
 
     #[test]

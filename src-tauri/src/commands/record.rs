@@ -36,6 +36,17 @@ pub fn start_recording(
     if state.session.lock().unwrap().is_some() {
         return Err("A recording is already running.".into());
     }
+    let missing = state
+        .storage_unavailable
+        .clone()
+        .or_else(|| (!state.data_dir.is_dir()).then(|| state.data_dir.clone()));
+    if let Some(missing) = &missing {
+        return Err(format!(
+            "Recordings are kept in {}, which is not reachable. Connect the drive and reopen \
+             Handoff, or choose another location in Settings.",
+            missing.display()
+        ));
+    }
 
     let now = now_ms();
     let (task, run, cfg) = {
@@ -68,7 +79,7 @@ pub fn start_recording(
         task_id: task.id,
         task_name: task.name.clone(),
     });
-    tracing::info!(run = run.id, task = %task.name, "recording started");
+    tracing::info!(run = run.id, task = task.id, "recording started");
     Ok(RecordingInfo {
         run_id: run.id,
         task_id: task.id,

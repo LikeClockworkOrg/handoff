@@ -1,38 +1,62 @@
+/* Handoff: a native macOS utility window. Grouped lists on the window ground as in System
+   Settings, Mac-sized controls, the system font and, where WebKit offers them, the system's own
+   colours so the accent and dark mode follow the user's settings. Colour goes on meaning (record,
+   destructive, the guide's headline figure), not on chrome. */
 :root {
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --text: #16181d;
-  --muted: #5d6470;
-  --line: #dde1e7;
-  --accent: #1d4ed8;
+  --bg: #ececee;
+  --group: #ffffff;
+  --text: #1d1d1f;
+  --muted: #6e6e73;
+  --line: #dcdce0;
+  --control: #ffffff;
+  --control-line: #c8c8cd;
+  --accent: #0a63d6;
   --accent-text: #ffffff;
-  --record: #dc2626;
-  --warn-bg: #fff4e0;
-  --warn-text: #8a4b00;
-  --ok-bg: #e7f6ec;
-  --ok-text: #166534;
-  --danger: #b91c1c;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  font-size: 16px;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --record: #d92d20;
+  --warn-bg: #fdf1d6;
+  --warn-text: #7a4800;
+  --ok-bg: #e2f3e6;
+  --ok-text: #1a6531;
+  --danger: #c4261a;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --radius: 10px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
   color: var(--text);
   background: var(--bg);
   color-scheme: light dark;
+  scrollbar-gutter: stable;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #15171c;
-    --panel: #1f2228;
-    --text: #eef0f3;
-    --muted: #a0a7b3;
-    --line: #353a44;
-    --accent: #60a5fa;
-    --accent-text: #0b1120;
-    --warn-bg: #3a2a10;
-    --warn-text: #fbbf24;
-    --ok-bg: #12301d;
-    --ok-text: #86efac;
-    --danger: #f87171;
+    --bg: #1e1e20;
+    --group: #2a2a2d;
+    --text: #f2f2f5;
+    --muted: #a0a0a7;
+    --line: #3a3a3e;
+    --control: #3a3a3e;
+    --control-line: #4b4b50;
+    --accent: #3b8cff;
+    --accent-text: #ffffff;
+    --record: #ff4f44;
+    --warn-bg: #3b2b0e;
+    --warn-text: #f5c35b;
+    --ok-bg: #133020;
+    --ok-text: #7fdc9a;
+    --danger: #ff6b60;
+  }
+}
+
+/* macOS WebKit: the user's accent colour and the system label and separator colours. */
+@supports (color: -apple-system-control-accent) {
+  :root {
+    --accent: -apple-system-control-accent;
+    --text: -apple-system-label;
+    --muted: -apple-system-secondary-label;
+    --line: -apple-system-separator;
   }
 }
 
@@ -46,56 +70,93 @@ body {
   min-height: 100vh;
 }
 
+::selection {
+  background: var(--accent-soft);
+}
+
+input,
+textarea {
+  caret-color: var(--accent);
+}
+
 #app {
   max-width: 640px;
   margin: 0 auto;
-  padding: 16px;
+  padding: 12px 16px 24px;
 }
 
-nav.tabs {
+/* Keyboard focus gets the system-style ring; a mouse click does not leave one behind. */
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 1px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Tabs: a compact segmented control, as in a Mac toolbar. */
+.tabs {
   display: flex;
-  gap: 6px;
-  margin-bottom: 16px;
+  width: fit-content;
+  gap: 2px;
+  padding: 2px;
+  margin: 0 auto 16px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  border-radius: 8px;
 }
 
-nav.tabs button {
-  flex: 1;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--muted);
-  border-radius: 10px;
-  font-size: 15px;
-  cursor: pointer;
-}
-
-nav.tabs button.active {
+.tabs button {
+  min-width: 96px;
+  height: 26px;
+  padding: 0 14px;
+  border: none;
+  background: transparent;
   color: var(--text);
-  border-color: var(--accent);
-  font-weight: 600;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  cursor: default;
 }
 
+.tabs button.active {
+  background: var(--group);
+  font-weight: 600;
+  box-shadow:
+    0 0.5px 1px rgba(0, 0, 0, 0.15),
+    0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.tabs .close {
+  margin-left: 6px;
+  color: var(--muted);
+}
+
+/* A group: rows on a lighter surface, separated by hairlines. */
 .panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 20px;
-  margin-bottom: 14px;
+  background: var(--group);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--text) 10%, transparent);
 }
 
 h1 {
-  font-size: 22px;
-  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 4px;
+  text-wrap: balance;
 }
 
 h2 {
-  font-size: 17px;
-  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 8px;
+  text-wrap: balance;
 }
 
 p {
-  margin: 0 0 10px;
-  line-height: 1.45;
+  margin: 0 0 8px;
 }
 
 .muted {
@@ -104,34 +165,65 @@ p {
 
 label {
   display: block;
-  font-size: 14px;
-  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
   margin-bottom: 6px;
+}
+
+input[type="text"],
+textarea,
+select {
+  font: inherit;
+  color: var(--text);
+  background: var(--control);
+  border: 1px solid var(--control-line);
+  border-radius: 7px;
 }
 
 input[type="text"] {
   width: 100%;
-  padding: 12px 14px;
-  font-size: 17px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
-  color: var(--text);
+  height: 32px;
+  padding: 0 10px;
 }
 
-input[type="text"]:focus {
-  outline: 2px solid var(--accent);
-  border-color: transparent;
+input[type="text"]:focus,
+textarea:focus,
+select:focus {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+
+/* Buttons: Mac push buttons, one filled primary per screen. */
+button {
+  font: inherit;
+  transition: transform 120ms var(--ease-out);
+}
+
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+button.big,
+button.secondary,
+button.small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 7px;
+  cursor: default;
+  white-space: nowrap;
 }
 
 button.big {
   width: 100%;
-  padding: 18px;
-  font-size: 19px;
+  height: 36px;
+  padding: 0 16px;
+  font-size: 15px;
   font-weight: 600;
   border: none;
-  border-radius: 12px;
-  cursor: pointer;
   background: var(--accent);
   color: var(--accent-text);
 }
@@ -141,9 +233,53 @@ button.big.record {
   color: #fff;
 }
 
-button.big:disabled {
-  opacity: 0.5;
-  cursor: default;
+button.secondary,
+button.small {
+  border: 1px solid var(--control-line);
+  background: var(--control);
+  color: var(--text);
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.06);
+}
+
+button.secondary {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+button.small {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-text);
+}
+
+button:disabled {
+  opacity: 0.45;
+}
+
+button.danger {
+  color: var(--danger);
+}
+
+button.danger.armed {
+  background: var(--danger);
+  border-color: transparent;
+  color: #fff;
+}
+
+button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
 }
 
 .row {
@@ -155,38 +291,48 @@ button.big:disabled {
   flex: 1;
 }
 
-button.secondary {
-  padding: 14px;
-  font-size: 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-  color: var(--text);
-  cursor: pointer;
+/* A bar of actions pinned to the bottom of a long screen. */
+.action-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0 -16px;
+  padding: 10px 16px 12px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--line);
 }
 
-button.small {
-  padding: 6px 10px;
-  font-size: 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--text);
-  cursor: pointer;
+.action-bar .spacer {
+  flex: 1;
 }
 
-button.danger {
-  color: var(--danger);
+.action-bar button.big {
+  width: auto;
 }
 
+/* Status: pale tint, dark text of the same hue. */
 .chip {
-  display: inline-block;
-  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   background: var(--ok-bg);
   color: var(--ok-text);
+}
+
+.chip.small {
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+.chip.neutral {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--muted);
 }
 
 .chip.paused {
@@ -197,11 +343,11 @@ button.danger {
 .chip.recording::before {
   content: "";
   display: inline-block;
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: var(--record);
-  margin-right: 8px;
+  margin-right: 7px;
   animation: blink 1.2s infinite;
 }
 
@@ -211,24 +357,66 @@ button.danger {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .chip.recording::before {
+    animation: none;
+  }
+  button:not(:disabled):active {
+    transform: none;
+  }
+}
+
+/* Suggestions you click to add, e.g. apps to exclude. */
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.picks button {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 13px;
+  border: 1px dashed var(--control-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  cursor: default;
+}
+
+.picks button:hover {
+  border-style: solid;
+  border-color: var(--accent);
+}
+
 .elapsed {
-  font-size: 44px;
-  font-weight: 700;
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  margin: 10px 0 4px;
+  margin: 8px 0 2px;
 }
 
 .stat-row {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
   padding: 8px 0;
   border-top: 1px solid var(--line);
-  font-size: 15px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-row > :last-child {
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .error {
   color: var(--danger);
-  margin-top: 8px;
+  margin: 8px 0 0;
 }
 
 ul.plain {
@@ -242,7 +430,8 @@ ul.plain li {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding: 10px 0;
+  min-height: 40px;
+  padding: 8px 0;
   border-top: 1px solid var(--line);
 }
 
@@ -250,20 +439,58 @@ ul.plain li:first-child {
   border-top: none;
 }
 
+ul.plain li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+ul.plain li > :last-child:not(:first-child) {
+  flex: none;
+}
+
 .task-name {
   font-weight: 600;
 }
 
 code {
-  font-size: 13px;
-  background: var(--bg);
-  padding: 2px 6px;
-  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  padding: 1px 5px;
+  border-radius: 5px;
 }
 
 .switch {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 0;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.panel.warn {
+  background: var(--warn-bg);
+  box-shadow: none;
+  color: var(--warn-text);
+}
+
+.panel.warn p:last-child {
+  margin-bottom: 0;
+}
+
+.panel.warn button.link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.tabs button:not(:disabled):active {
+  transform: none;
 }

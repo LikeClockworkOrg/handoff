@@ -168,6 +168,8 @@ struct Worker {
     last_click_grab: Option<Instant>,
     key_count: u32,
     key_count_started: Option<i64>,
+    /// Time of the latest key in the burst: a burst ends after a second without keys.
+    key_last: Option<i64>,
     typed: String,
 }
 
@@ -190,6 +192,7 @@ impl Worker {
             last_click_grab: None,
             key_count: 0,
             key_count_started: None,
+            key_last: None,
             typed: String::new(),
         }
     }
@@ -255,6 +258,11 @@ impl Worker {
         !self.user_paused && self.exclusion_pause.is_none()
     }
 
+    /// Handoff or a system prompt is in front: the clock runs but nothing is captured.
+    fn ignoring(&self) -> bool {
+        crate::exclusions::is_ignored_app(&self.window.app)
+    }
+
     fn state(&self) -> CaptureState {
         if self.exclusion_pause.is_some() {
             CaptureState::PausedByExclusion
@@ -318,7 +326,7 @@ impl Worker {
             }
         }
         self.update_pause_clock(now);
-        if !paused {
+        if !paused && !self.ignoring() {
             // Resume with a fresh frame so the guide shows where the user picked up.
             self.deduper.reset();
             self.grab(FrameTrigger::Window, now);
@@ -329,6 +337,12 @@ impl Worker {
     // ---- signals ----
 
     fn on_window(&mut self, w: Option<ActiveWindow>) {
+        // With window tracking working, "no window" is a moment between windows (a document just
+        // closed, an app with no window open yet): keep the last window instead of capturing an
+        // unnamed frame. Platforms that never report windows still capture as before.
+        if w.is_none() && self.window_tracking && !self.window.app.is_empty() {
+            return;
+        }
         let now = crate::now_ms();
         self.flush_keys(true);
         self.window_tracking = w.is_some();
@@ -369,7 +383,7 @@ impl Worker {
         }
         self.update_pause_clock(now);
 
-        if self.recording() {
+        if self.recording() && !self.ignoring() {
             self.record_event(NewEvent {
                 run_id: self.cfg.run_id,
                 ts: now,
@@ -388,12 +402,14 @@ impl Worker {
     }
 
     fn on_input(&mut self, ev: InputEvent) {
-        if !self.recording() {
+        if !self.recording() || self.ignoring() {
             return;
         }
         match ev {
             InputEvent::Click { ts, x, y, button } => {
                 self.flush_keys(true);
+                // The control under the pointer, while it is still there.
+                let target = crate::target::target_at(x, y);
                 self.record_event(NewEvent {
                     run_id: self.cfg.run_id,
                     ts,
@@ -404,7 +420,7 @@ impl Worker {
                     keys: None,
                     app: self.window.app.clone(),
                     window_title: self.window.title.clone(),
-                    payload: None,
+                    payload: target.map(|t| serde_json::json!({ "target": t }).to_string()),
                 });
                 let debounced = self
                     .last_click_grab
@@ -413,7 +429,10 @@ impl Worker {
                 if !debounced {
                     std::thread::sleep(self.cfg.click_delay);
                     self.last_click_grab = Some(Instant::now());
-                    self.grab(FrameTrigger::Click, crate::now_ms());
+                    // Capture the monitor that was clicked: the window poller may not have caught
+                    // up yet, and the click has to land on the frame for its marker to be drawn.
+                    let at = (x.round() as i32, y.round() as i32);
+                    self.grab_at(FrameTrigger::Click, crate::now_ms(), at);
                 }
             }
             InputEvent::Key {
@@ -442,6 +461,7 @@ impl Worker {
                         self.key_count_started = Some(ts);
                     }
                     self.key_count += 1;
+                    self.key_last = Some(ts);
                     if self.cfg.capture_typed_text {
                         match (key.as_str(), text) {
                             ("Return", _) => self.typed.push('\n'),
@@ -460,7 +480,8 @@ impl Worker {
     }
 
     fn on_heartbeat(&mut self) {
-        if !self.recording() {
+        if !self.recording() || self.ignoring() {
+            self.publish_status(None);
             return;
         }
         self.grab(FrameTrigger::Heartbeat, crate::now_ms());
@@ -468,14 +489,18 @@ impl Worker {
     }
 
     /// Write out the pending key count (and typed text) as one event. With `force` false the
-    /// count is only flushed once it has been idle for a second.
+    /// burst is only flushed after a second without keys (or once it is very long), so text
+    /// typed in one go stays in one piece: redaction can only recognise an email address or a
+    /// card number it sees whole.
     fn flush_keys(&mut self, force: bool) {
         if self.key_count == 0 {
             return;
         }
         let now = crate::now_ms();
         let started = self.key_count_started.unwrap_or(now);
-        if !force && now - started < 1000 {
+        let last = self.key_last.unwrap_or(started);
+        let long = now - started >= 30_000 || self.typed.chars().count() >= 500;
+        if !force && now - last < 1000 && !long {
             return;
         }
         let payload = if self.cfg.capture_typed_text && !self.typed.is_empty() {
@@ -503,6 +528,7 @@ impl Worker {
         });
         self.key_count = 0;
         self.key_count_started = None;
+        self.key_last = None;
         self.typed.clear();
     }
 
@@ -516,8 +542,13 @@ impl Worker {
     }
 
     fn grab(&mut self, trigger: FrameTrigger, ts: i64) {
-        let (cx, cy) = self.window.centre();
-        let shot = match screen::capture_monitor_at(cx, cy) {
+        let centre = self.window.centre();
+        self.grab_at(trigger, ts, centre);
+    }
+
+    /// Screenshot the monitor containing `(x, y)` in global coordinates.
+    fn grab_at(&mut self, trigger: FrameTrigger, ts: i64, (x, y): (i32, i32)) {
+        let shot = match screen::capture_monitor_at(x, y) {
             Ok(s) => s,
             Err(e) => {
                 tracing::warn!(error = %e, "screenshot failed");
@@ -676,6 +707,50 @@ mod tests {
     }
 
     #[test]
+    fn handoff_and_system_prompts_are_not_captured_but_time_runs() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.on_window(win("Handoff", "Handoff"));
+        assert_eq!(w.state(), CaptureState::Recording, "no pause for Handoff itself");
+        w.on_input(InputEvent::Click {
+            ts: 1,
+            x: 1.0,
+            y: 1.0,
+            button: "left",
+        });
+        w.on_window(win("UserNotificationCenter", ""));
+        assert!(sink.events.lock().unwrap().is_empty(), "nothing captured");
+        assert!(sink.pauses.lock().unwrap().is_empty(), "and no pause logged");
+
+        w.on_window(win("TextEdit", "notes.txt"));
+        let events = sink.events.lock().unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].app, "TextEdit");
+    }
+
+    #[test]
+    fn a_moment_without_a_window_is_not_captured() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.on_window(win("TextEdit", "notes.txt"));
+        w.on_window(None);
+        assert_eq!(w.window.app, "TextEdit", "keeps the last window");
+        w.on_window(win("Safari", "Portal"));
+        let events = sink.events.lock().unwrap();
+        let apps: Vec<&str> = events.iter().map(|e| e.app.as_str()).collect();
+        assert_eq!(apps, vec!["TextEdit", "Safari"], "no event for the gap");
+    }
+
+    #[test]
+    fn platforms_without_window_tracking_still_capture() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.on_window(None);
+        assert!(!w.window_tracking);
+        assert_eq!(sink.events.lock().unwrap().len(), 1, "window_change still recorded");
+    }
+
+    #[test]
     fn user_pause_is_recorded_and_elapsed_excludes_it() {
         let sink = Arc::new(MemSink::default());
         let mut w = worker(sink.clone(), ExclusionSet::default());
@@ -716,6 +791,31 @@ mod tests {
         assert_eq!(events[0].keys.as_deref(), Some("Ctrl+S"));
         assert_eq!(events[1].kind, "keycount");
         assert_eq!(events[1].payload.as_deref(), Some(r#"{"count":2}"#));
+    }
+
+    #[test]
+    fn a_burst_ends_only_after_a_pause() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.cfg.capture_typed_text = true;
+        let now = crate::now_ms();
+        // Typing that began two seconds ago and is still going.
+        for (i, ch) in "jane.doe@example.com".chars().enumerate() {
+            w.on_input(InputEvent::Key {
+                ts: now - 2_000 + i as i64 * 100,
+                key: ch.to_string(),
+                modifiers: vec![],
+                text: Some(ch.to_string()),
+            });
+        }
+        w.key_last = Some(crate::now_ms());
+        w.flush_keys(false);
+        assert!(sink.events.lock().unwrap().is_empty(), "still typing: not split");
+        w.key_last = Some(crate::now_ms() - 1_500);
+        w.flush_keys(false);
+        let events = sink.events.lock().unwrap();
+        assert_eq!(events.len(), 1);
+        assert!(events[0].payload.as_ref().unwrap().contains("jane.doe@example.com"));
     }
 
     #[test]

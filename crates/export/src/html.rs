@@ -19,6 +19,7 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,
 h1 { font-size:28px; margin:0 0 8px; } h2 { font-size:20px; margin:32px 0 12px; } h3 { font-size:17px; margin:0 0 6px; }
 .lead { font-size:18px; font-weight:600; } .muted { color:var(--muted); }
 ol.steps { list-style:none; padding:0; counter-reset:s; } ol.steps > li { counter-increment:s; border-top:1px solid var(--line); padding:20px 0; }
+.note { background:color-mix(in srgb, var(--accent) 9%, transparent); border-radius:8px; padding:8px 12px; margin:8px 0; }
 ol.steps > li h3::before { content:counter(s) ". "; color:var(--accent); }
 img { max-width:100%; border:1px solid var(--line); border-radius:8px; margin:10px 0; }
 .facts { font-size:14px; color:var(--muted); } ul.prereq { padding-left:20px; }
@@ -69,6 +70,9 @@ pub fn guide(input: &ExportInput, export_dir: &Path) -> String {
         ));
         if !step.description.trim().is_empty() {
             h.push_str(&format!("<p>{}</p>\n", esc(step.description.trim())));
+        }
+        for note in crate::notes_for(input, step) {
+            h.push_str(&format!("<p class=\"note\"><strong>Why:</strong> {}</p>\n", esc(note.trim())));
         }
         if step.frame_id.is_some() {
             let path = export_dir.join(image_name(step.idx));

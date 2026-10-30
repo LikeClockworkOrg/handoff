@@ -7,11 +7,12 @@ pub mod json;
 pub mod markdown;
 
 use handoff_analyze::DurationStats;
-use handoff_store::{Event, Frame, Run, Step, Task};
+use handoff_store::{Event, Frame, Note, Run, Step, Task};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone)]
 pub struct ExportInput {
     pub task: Task,
     pub run: Run,
@@ -20,6 +21,8 @@ pub struct ExportInput {
     pub steps: Vec<Step>,
     pub frames: Vec<Frame>,
     pub events: Vec<Event>,
+    /// The person's notes; each step shows those covering its time.
+    pub notes: Vec<Note>,
     pub include_typed: bool,
     /// Folder holding this run's frame files.
     pub run_dir: PathBuf,
@@ -32,6 +35,35 @@ pub struct ExportResult {
     pub html_path: String,
     pub playbook_path: String,
     pub images: usize,
+}
+
+/// The steps that go into the guide (detours left out unless kept), numbered from 0 again.
+pub fn prepare_steps(steps: Vec<Step>) -> Vec<Step> {
+    steps
+        .into_iter()
+        .filter(Step::included)
+        .enumerate()
+        .map(|(i, mut s)| {
+            s.idx = i as i64;
+            s
+        })
+        .collect()
+}
+
+/// Notes about a step's time span, in order.
+pub fn notes_for<'a>(input: &'a ExportInput, step: &Step) -> Vec<&'a str> {
+    input
+        .notes
+        .iter()
+        .filter(|n| n.covers(step.started_at, step.ended_at))
+        .map(|n| n.text.as_str())
+        .collect()
+}
+
+/// `{"role": "button", "label": "Download remittance"}` recorded with a click, when there is one.
+pub fn click_target(e: &Event) -> Option<serde_json::Value> {
+    let v: serde_json::Value = serde_json::from_str(e.payload.as_deref()?).ok()?;
+    v.get("target").filter(|t| t.is_object()).cloned()
 }
 
 /// Image file name used for a step's screenshot inside the export folder.
@@ -63,21 +95,37 @@ pub fn slug(s: &str) -> String {
 /// Typed-text bursts inside a time range, scrubbed of secrets. The screen text of the frame
 /// just before each burst decides whether the whole burst is masked (password prompts).
 pub fn typed_in(input: &ExportInput, start: i64, end: i64) -> Vec<String> {
-    input
-        .events
-        .iter()
-        .filter(|e| e.kind == "typed" && e.ts >= start && e.ts <= end)
-        .filter_map(|e| {
-            let text = e
-                .payload
-                .as_deref()
-                .and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
-                .and_then(|v| v["text"].as_str().map(|t| t.trim().to_string()))
-                .filter(|t| !t.is_empty())?;
+    // Join bursts typed close together before scrubbing: a secret split across two bursts
+    // (an older recording, or a pause mid-word) would otherwise slip past as fragments.
+    let mut groups: Vec<(i64, i64, String)> = Vec::new(); // (first ts, last ts, text)
+    for e in input.events.iter().filter(|e| e.kind == "typed" && e.ts >= start && e.ts <= end) {
+        let Some(text) = e
+            .payload
+            .as_deref()
+            .and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
+            .and_then(|v| v["text"].as_str().map(str::to_string))
+        else {
+            continue;
+        };
+        match groups.last_mut() {
+            Some((_, last, joined)) if e.ts - *last < 3_000 => {
+                joined.push_str(&text);
+                *last = e.ts;
+            }
+            _ => groups.push((e.ts, e.ts, text)),
+        }
+    }
+    groups
+        .into_iter()
+        .filter_map(|(first, _, text)| {
+            let text = text.trim().to_string();
+            if text.is_empty() {
+                return None;
+            }
             let before = input
                 .frames
                 .iter()
-                .filter(|f| f.ts <= e.ts)
+                .filter(|f| f.ts <= first)
                 .last()
                 .and_then(|f| f.ocr_text.as_deref())
                 .unwrap_or("");
@@ -100,7 +148,23 @@ pub fn clicks_in(events: &[Event], start: i64, end: i64) -> Vec<&Event> {
 }
 
 /// Write `guide.md`, `playbook.json` and `images/` under `<dest>/<task-slug>-<date>/`.
+/// The input with every model-written text scrubbed of secrets: the model may repeat what it
+/// was shown, so titles, descriptions, the summary and prerequisites get the same redaction as
+/// typed text. The recorder's own notes are left as written.
+pub fn scrubbed(input: &ExportInput) -> ExportInput {
+    use handoff_analyze::redact::scrub;
+    let mut out = input.clone();
+    for s in &mut out.steps {
+        s.title = scrub(&s.title);
+        s.description = scrub(&s.description);
+    }
+    out.run.summary = out.run.summary.as_deref().map(scrub);
+    out.run.prerequisites = out.run.prerequisites.iter().map(|p| scrub(p)).collect();
+    out
+}
+
 pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> {
+    let input = &scrubbed(input);
     let date = chrono::DateTime::from_timestamp_millis(input.run.started_at)
         .map(|d| d.format("%Y-%m-%d").to_string())
         .unwrap_or_else(|| "undated".into());
@@ -237,6 +301,8 @@ pub(crate) mod fixture {
                     frame_id: Some(1),
                     confidence: Some(0.8),
                     user_edited: false,
+                    detour: false,
+                    keep: None,
                 },
                 Step {
                     id: 2,
@@ -250,9 +316,20 @@ pub(crate) mod fixture {
                     frame_id: Some(2),
                     confidence: None,
                     user_edited: true,
+                    detour: false,
+                    keep: None,
                 },
             ],
             frames: vec![frame(1, 1_700_000_010_000), frame(2, 1_700_000_300_000)],
+            notes: vec![Note {
+                id: 1,
+                run_id: 1,
+                created_at: 1_700_000_700_000,
+                start_ts: 1_700_000_200_000,
+                end_ts: 1_700_000_200_000,
+                text: "Only approve if the PO number matches".into(),
+                source: "voice".into(),
+            }],
             events: vec![
                 click(1_700_000_005_000, 1000, 500),
                 click(1_700_000_200_000, 100, 100),
@@ -303,5 +380,103 @@ mod tests {
             .to_rgba8();
         assert_eq!(img.get_pixel(100, 50), &image::Rgba([220, 38, 38, 255]));
         assert_eq!(img.get_pixel(5, 5), &image::Rgba([240, 240, 240, 255]));
+    }
+}
+
+#[cfg(test)]
+mod prepare_tests {
+    use super::*;
+
+    #[test]
+    fn left_out_steps_are_dropped_and_the_rest_renumbered() {
+        let mut input = fixture::input(std::path::PathBuf::from("/nonexistent"));
+        input.steps[0].detour = true;
+        let kept = prepare_steps(input.steps.clone());
+        assert_eq!(kept.len(), 1);
+        assert_eq!((kept[0].idx, kept[0].title.as_str()), (0, "Approve each invoice"));
+        input.steps[0].keep = Some(true);
+        assert_eq!(prepare_steps(input.steps).len(), 2, "a detour the person kept stays");
+    }
+
+    #[test]
+    fn notes_show_in_the_guides() {
+        let input = fixture::input(std::path::PathBuf::from("/nonexistent"));
+        assert!(markdown::guide(&input).contains("> **Why:** Only approve if the PO number matches"));
+        let dir = std::env::temp_dir();
+        assert!(html::guide(&input, &dir).contains("<strong>Why:</strong> Only approve if the PO number matches"));
+    }
+
+    #[test]
+    fn click_targets_reach_the_playbook() {
+        let mut input = fixture::input(std::path::PathBuf::from("/nonexistent"));
+        let click = input.events.iter_mut().find(|e| e.kind == "click").unwrap();
+        click.payload = Some(r#"{"target":{"role":"button","label":"Approve"}}"#.into());
+        let v = json::playbook(&input);
+        let clicks: Vec<&serde_json::Value> = v["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|s| s["clicks"].as_array().unwrap())
+            .collect();
+        assert!(clicks.iter().any(|c| c["target"]["label"] == "Approve"));
+    }
+}
+
+#[cfg(test)]
+mod typed_tests {
+    use super::*;
+
+    #[test]
+    fn secrets_split_across_bursts_are_still_redacted() {
+        let mut input = fixture::input(std::path::PathBuf::from("/nonexistent"));
+        input.include_typed = true;
+        let t0 = input.run.started_at + 1_000;
+        let burst = |i: i64, text: &str| Event {
+            id: 100 + i,
+            run_id: 1,
+            ts: t0 + i * 1_200,
+            kind: "typed".into(),
+            x: None,
+            y: None,
+            button: None,
+            keys: None,
+            app: "TextEdit".into(),
+            window_title: String::new(),
+            payload: Some(serde_json::json!({ "count": text.len(), "text": text }).to_string()),
+        };
+        input.events = vec![
+            burst(0, "Contact jane.doe@example.c"),
+            burst(1, "om card 4111 1111"),
+            burst(2, " 1111 1111 done"),
+        ];
+        let typed = typed_in(&input, input.run.started_at, input.run.started_at + 60_000);
+        assert_eq!(typed.len(), 1, "bursts typed in one go are one");
+        assert!(!typed[0].contains("jane.doe") && !typed[0].contains("4111"), "got {}", typed[0]);
+        assert!(typed[0].contains("[redacted]"));
+        let v = json::playbook(&input);
+        let raw = v["events"].to_string();
+        assert!(!raw.contains("4111") && !raw.contains("example.c"), "raw events carry no typed text");
+    }
+}
+
+#[cfg(test)]
+mod scrub_tests {
+    use super::*;
+
+    #[test]
+    fn model_text_is_redacted_in_every_export() {
+        let mut input = fixture::input(std::path::PathBuf::from("/nonexistent"));
+        input.steps[0].description =
+            "Type 'Contact jane.doe@example.com card 4111 1111 1111 1111'. Values used: 4111 1111 1111 1111.".into();
+        input.run.summary = Some("Mail jane.doe@example.com when done.".into());
+        let dir = tempfile::tempdir().unwrap();
+        let r = export(&input, dir.path()).unwrap();
+        for path in [&r.guide_path, &r.html_path, &r.playbook_path] {
+            let text = std::fs::read_to_string(path).unwrap();
+            assert!(!text.contains("4111") && !text.contains("jane.doe@"), "{path} leaks a secret");
+            assert!(text.contains("[redacted]"), "{path} shows the redaction");
+        }
+        let md = std::fs::read_to_string(&r.guide_path).unwrap();
+        assert!(md.contains("Only approve if the PO number matches"), "notes are left as written");
     }
 }

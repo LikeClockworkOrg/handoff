@@ -8,6 +8,26 @@ first use; this page explains what each one is for and what breaks without it.
 | Screen Recording | Screenshots (xcap) and window titles (active-win-pos-rs) | Screenshots fail; window titles come back empty, so title exclusions cannot match. |
 | Accessibility | Global mouse and keyboard listener (rdev) | The listener starts but never receives an event. No error is raised. |
 | Input Monitoring | Same listener on macOS 10.15 and later | As above. |
+| Microphone | Voice notes, only while the microphone button is on | Spoken notes record silence and Handoff says so; typed notes still work. |
+| Speech Recognition | Turning voice notes into text with Apple's recogniser, on the Mac only | Choose Whisper in Settings instead. |
+
+Microphone and Speech Recognition are asked for the first time someone speaks a note, not at
+install. Recognition is forced on-device; Handoff never lets Apple's servers transcribe.
+
+## The screen capture prompt
+
+On macOS 15 and later, the first screenshot an app takes through the window-list capture API
+raises a second, separate prompt even with Screen Recording on: "Handoff is requesting to bypass
+the system private window picker and directly access your screen and audio". Choose **Allow**.
+While it is open, screenshots come out black and the prompt itself is the window in front.
+Handoff takes one throwaway screenshot when the Settings tab opens with Screen Recording granted,
+so the prompt appears during setup rather than during a recording. Handoff never records its own
+window or system prompts (UserNotificationCenter, SecurityAgent and similar) in any case.
+
+## External drives
+
+Keeping recordings on an external drive (Settings → Storage) triggers one more prompt the first
+time: "Handoff would like to access files on a removable volume". Choose **Allow**.
 
 ## Verifying
 
@@ -19,15 +39,22 @@ Screen Recording only takes effect after the app is restarted; the checklist say
 
 ## Development builds
 
-TCC ties a grant to the app's code signature. An unsigned debug build gets a new identity on
-every rebuild and loses its grants. Ad-hoc sign dev builds with a stable identifier so the grants
-survive:
+TCC ties a grant to the app's code signature. An ad-hoc signature (`codesign --sign -`) is a
+hash of that exact build, so every rebuild is a new app to macOS and loses its grants, while
+System Settings may still show the old toggles as on. Sign local builds with a certificate
+instead; an Apple Development certificate (free with an Apple ID in Xcode) is enough on your own
+Mac, and the grants then survive rebuilds:
 
 ```sh
-codesign --force --deep --sign - target/debug/bundle/macos/Handoff.app
+scripts/mac-build.sh --install
 ```
 
-Release builds will be signed with a Developer ID and notarised (M4).
+The script signs with `$HANDOFF_SIGNING_IDENTITY`, else the first Developer ID Application or
+Apple Development identity in the keychain, else ad-hoc with a warning. After switching an
+installed copy from ad-hoc to a certificate, clear the stale entries once with
+`tccutil reset All org.likeclockwork.handoff` and grant again.
+
+Release builds for other people still need a Developer ID certificate and notarisation.
 
 ## Info.plist
 

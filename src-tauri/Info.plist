@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Handoff records a voice note only while you hold its microphone button, to explain a step of your guide. Only the text is kept.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Handoff turns your voice notes into text on this Mac. Nothing is sent to Apple.</string>
+</dict>
+</plist>

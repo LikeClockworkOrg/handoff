@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/james-likeclockwork/handoff/docs/playbook-schema.json",
+  "$id": "https://github.com/LikeClockworkOrg/handoff/docs/playbook-schema.json",
   "title": "Handoff playbook",
   "description": "Machine-readable export of one recorded run of a task, for an agent that should repeat it. Offsets are milliseconds from the start of the run. Image coordinates are pixels in the referenced screenshot.",
   "type": "object",
@@ -53,6 +53,11 @@
               "properties": {
                 "offset_ms": { "type": "integer" },
                 "button": { "type": ["string", "null"] },
+                "target": {
+                  "type": ["object", "null"],
+                  "description": "The control clicked, as the platform's accessibility API named it; null when unknown. Prefer it over coordinates.",
+                  "properties": { "role": { "type": "string" }, "label": { "type": "string" } }
+                },
                 "screen": { "type": "object", "properties": { "x": { "type": ["integer", "null"] }, "y": { "type": ["integer", "null"] } } },
                 "image": { "type": ["object", "null"], "properties": { "x": { "type": "integer" }, "y": { "type": "integer" } } }
               }
@@ -61,7 +66,22 @@
           "shortcuts": { "type": "array", "items": { "type": "string" } },
           "typed": { "type": "array", "items": { "type": "string" }, "description": "Only present when typed-text capture was on and included in the export" },
           "screen_text": { "type": ["string", "null"], "description": "OCR of the step's screenshot" },
+          "notes": { "type": "array", "items": { "type": "string" }, "description": "What the person said or wrote about this step: the reasons, rules and exceptions" },
           "user_edited": { "type": "boolean" }
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "description": "All notes the person added, typed or transcribed from speech",
+      "items": {
+        "type": "object",
+        "required": ["offset_ms", "text"],
+        "properties": {
+          "offset_ms": { "type": "integer" },
+          "duration_ms": { "type": "integer" },
+          "text": { "type": "string" },
+          "source": { "type": "string", "enum": ["typed", "voice"] }
         }
       }
     },

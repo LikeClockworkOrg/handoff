@@ -9,6 +9,7 @@ pub mod exclusions;
 pub mod input;
 pub mod screen;
 pub mod session;
+pub mod target;
 pub mod window;
 
 pub use exclusions::ExclusionSet;

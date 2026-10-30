@@ -67,6 +67,11 @@ export interface Run {
   notes: string;
 }
 
+export interface AppSuggestions {
+  running: string[];
+  recent: string[];
+}
+
 export interface Exclusion {
   id: number;
   scope: string;
@@ -112,11 +117,15 @@ export interface RunDetail {
   run: Run;
   task: Task;
   frames: FrameView[];
-  apps: { app: string; frames: number }[];
+  apps: { app: string; frames: number; events: number }[];
+  /** Window titles that will appear in the guide. */
+  titles: { title: string; app: string; count: number }[];
   pauses: Pause[];
   idle_gaps: Gap[];
   events: number;
   active_ms: number;
+  /** "usually takes 14 min (9 to 22), 5 runs" over counted runs, when there are any. */
+  usually: string | null;
 }
 
 export interface Step {
@@ -131,6 +140,44 @@ export interface Step {
   frame_id: number | null;
   confidence: number | null;
   user_edited: boolean;
+  /** Looks unrelated to the task; left out of the guide unless kept. */
+  detour: boolean;
+  /** The person's choice: true in the guide, false left out, null follows `detour`. */
+  keep: boolean | null;
+}
+
+/** Whether a step goes into the guide. */
+export function included(s: Step): boolean {
+  return s.keep ?? !s.detour;
+}
+
+export interface Note {
+  id: number;
+  run_id: number;
+  created_at: number;
+  start_ts: number;
+  end_ts: number;
+  text: string;
+  source: "typed" | "voice";
+}
+
+/** Notes about a step's time span. */
+export function notesFor(notes: Note[], s: Step): Note[] {
+  return notes.filter((n) => n.start_ts <= s.ended_at && n.end_ts >= s.started_at);
+}
+
+export interface VoiceStatus {
+  engine: "apple" | "whisper";
+  engines: ("apple" | "whisper")[];
+  whisper_ready: boolean;
+  recording: boolean;
+}
+
+export interface CatalogEntry {
+  name: string;
+  size_bytes: number;
+  note: string;
+  installed: boolean;
 }
 
 export interface OllamaStatus {
@@ -138,6 +185,14 @@ export interface OllamaStatus {
   models: string[];
   selected: string | null;
   error: string | null;
+  catalog: CatalogEntry[];
+}
+
+export interface PullStatus {
+  model: string;
+  status: string;
+  completed: number | null;
+  total: number | null;
 }
 
 export interface OcrStatus {
@@ -156,6 +211,7 @@ export interface Progress {
 export interface ExportResult {
   dir: string;
   guide_path: string;
+  html_path: string;
   playbook_path: string;
   images: number;
 }
@@ -166,6 +222,38 @@ export interface PermissionsStatus {
   accessibility: boolean;
   input_monitoring: boolean;
   events_seen: number;
+}
+
+export interface Volume {
+  name: string;
+  path: string;
+  free_bytes: number;
+  total_bytes: number;
+}
+
+export interface StorageLocation {
+  dir: string;
+  default_dir: string;
+  is_default: boolean;
+  free_bytes: number | null;
+  total_bytes: number | null;
+  unavailable: string | null;
+  env_override: boolean;
+  volumes: Volume[];
+}
+
+export interface ReportInfo {
+  support_email: string;
+  /** System details exactly as they will be sent, one per line. */
+  details: string;
+  log_tail: string;
+  log_path: string;
+  crashed_last_time: boolean;
+}
+
+export interface SentReport {
+  report_path: string;
+  email: string;
 }
 
 export interface StorageUsage {
@@ -193,6 +281,7 @@ export const api = {
   deleteRun: (runId: number) => invoke<void>("delete_run", { runId }),
   runDetail: (runId: number) => invoke<RunDetail>("run_detail", { runId }),
   purgeApp: (runId: number, app: string) => invoke<RunDetail>("purge_app", { runId, app }),
+  clearTitle: (runId: number, title: string) => invoke<RunDetail>("clear_title", { runId, title }),
   deleteFrame: (runId: number, frameId: number) =>
     invoke<RunDetail>("delete_frame", { runId, frameId }),
   markPause: (runId: number, start: number, end: number) =>
@@ -200,17 +289,42 @@ export const api = {
   removePause: (runId: number, pauseId: number) =>
     invoke<RunDetail>("remove_pause", { runId, pauseId }),
   ollamaStatus: () => invoke<OllamaStatus>("ollama_status"),
+  pullModel: (model: string) => invoke<OllamaStatus>("pull_model", { model }),
   ocrStatus: () => invoke<OcrStatus>("ocr_status"),
   downloadOcrModels: () => invoke<OcrStatus>("download_ocr_models"),
   analyzeRun: (runId: number) => invoke<Step[]>("analyze_run", { runId }),
   listSteps: (runId: number) => invoke<Step[]>("list_steps", { runId }),
   updateStep: (runId: number, stepId: number, title: string, description: string) =>
     invoke<Step[]>("update_step", { runId, stepId, title, description }),
+  setStepKeep: (runId: number, stepId: number, keep: boolean | null) =>
+    invoke<Step[]>("set_step_keep", { runId, stepId, keep }),
+  addNoteNow: (text: string, source: "typed" | "voice") => invoke<Note>("add_note_now", { text, source }),
+  addNote: (runId: number, startTs: number, endTs: number, text: string, source: "typed" | "voice") =>
+    invoke<Note[]>("add_note", { runId, startTs, endTs, text, source }),
+  listNotes: (runId: number) => invoke<Note[]>("list_notes", { runId }),
+  updateNote: (runId: number, noteId: number, text: string) => invoke<Note[]>("update_note", { runId, noteId, text }),
+  deleteNote: (runId: number, noteId: number) => invoke<Note[]>("delete_note", { runId, noteId }),
+  voiceStatus: () => invoke<VoiceStatus>("voice_status"),
+  startVoice: () => invoke<void>("start_voice"),
+  stopVoice: () => invoke<string>("stop_voice"),
+  cancelVoice: () => invoke<void>("cancel_voice"),
+  downloadWhisperModel: () => invoke<VoiceStatus>("download_whisper_model"),
   exportRun: (runId: number, dest: string, includeTyped: boolean) =>
     invoke<ExportResult>("export_run", { runId, dest, includeTyped }),
   blurFrameRegion: (runId: number, frameId: number, x: number, y: number, w: number, h: number) =>
     invoke<RunDetail>("blur_frame_region", { runId, frameId, x, y, w, h }),
+  appSuggestions: () => invoke<AppSuggestions>("app_suggestions"),
+  storageLocation: () => invoke<StorageLocation>("storage_location"),
+  moveStorage: (dest: string) => invoke<string>("move_storage", { dest }),
+  restartApp: () => invoke<void>("restart_app"),
   permissionsStatus: () => invoke<PermissionsStatus>("permissions_status"),
+  primeScreenCapture: () => invoke<void>("prime_screen_capture"),
+  systemAccent: () => invoke<string | null>("system_accent"),
+  problemReportInfo: () => invoke<ReportInfo>("problem_report_info"),
+  sendProblemReport: (description: string, details: string, includeLog: boolean) =>
+    invoke<SentReport>("send_problem_report", { description, details, includeLog }),
+  logUiError: (message: string) => invoke<void>("log_ui_error", { message }),
+  dismissCrashNotice: () => invoke<void>("dismiss_crash_notice"),
   requestPermission: (kind: "screen_recording" | "accessibility" | "input_monitoring") =>
     invoke<void>("request_permission", { kind }),
   storageUsage: () => invoke<StorageUsage>("storage_usage"),
@@ -230,9 +344,22 @@ export function onProgress(cb: (p: Progress) => void): Promise<UnlistenFn> {
   return listen<Progress>("analyze-progress", (e) => cb(e.payload));
 }
 
+export function onWhisperProgress(cb: (p: { done: number; total: number | null }) => void): Promise<UnlistenFn> {
+  return listen<{ done: number; total: number | null }>("whisper-download-progress", (e) => cb(e.payload));
+}
+
+export function onPullProgress(cb: (p: PullStatus) => void): Promise<UnlistenFn> {
+  return listen<PullStatus>("model-pull-progress", (e) => cb(e.payload));
+}
+
 /** Fired when a recording was stopped from outside the window (shortcut or tray). */
 export function onRecordingFinished(cb: (s: RunSummary) => void): Promise<UnlistenFn> {
   return listen<RunSummary>("recording-finished", (e) => cb(e.payload));
+}
+
+/** Drive sizes the way Finder shows them (decimal GB). */
+export function diskSize(n: number): string {
+  return n >= 1e12 ? `${(n / 1e12).toFixed(1)} TB` : `${Math.round(n / 1e9)} GB`;
 }
 
 export function bytes(n: number): string {

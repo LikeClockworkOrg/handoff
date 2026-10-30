@@ -21,3 +21,7 @@ image_hasher.workspace = true
 xcap = "0.9"
 active-win-pos-rs = "0.11"
 rdev = { git = "https://github.com/rustdesk-org/rdev", branch = "master" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSRunningApplication", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString"] }
