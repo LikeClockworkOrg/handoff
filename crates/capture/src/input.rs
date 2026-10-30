@@ -282,7 +282,7 @@ fn listen() {
 mod mac_tap {
     use super::{emit_click, emit_key, seen, Modifiers};
     use std::ffi::c_void;
-    use std::sync::atomic::{AtomicPtr, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
     type CGEventRef = *mut c_void;
     type CFMachPortRef = *mut c_void;
@@ -374,15 +374,21 @@ mod mac_tap {
             }
             TAP.store(tap, Ordering::SeqCst);
             CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
+            ENABLED.store(super::active(), Ordering::SeqCst);
             CGEventTapEnable(tap, super::active());
         }
         Ok(())
     }
 
     /// Off: macOS delivers no events to Handoff at all.
+    /// Whether the tap is switched on, as Handoff last asked.
+    static ENABLED: AtomicBool = AtomicBool::new(false);
+
+    /// Off: macOS delivers no events to Handoff at all. Only calls into the system when the state
+    /// changes.
     pub fn set_enabled(on: bool) {
         let tap = TAP.load(Ordering::SeqCst);
-        if !tap.is_null() {
+        if !tap.is_null() && ENABLED.swap(on, Ordering::SeqCst) != on {
             unsafe { CGEventTapEnable(tap, on) };
         }
     }
@@ -395,10 +401,16 @@ mod mac_tap {
 
     unsafe fn handle(kind: u32, event: CGEventRef) {
         match kind {
-            TAP_DISABLED_BY_TIMEOUT | TAP_DISABLED_BY_USER_INPUT => {
-                // macOS switches a tap off when a callback was slow; switch it back on if wanted.
-                set_enabled(super::active());
+            TAP_DISABLED_BY_TIMEOUT => {
+                // macOS switched the tap off after a slow callback: back on, if input is wanted.
+                // (Not on TAP_DISABLED_BY_USER_INPUT: that is the notice of Handoff's own switch
+                // off, and answering it with another switch made the two call each other forever.)
+                if super::active() {
+                    ENABLED.store(false, Ordering::SeqCst);
+                    set_enabled(true);
+                }
             }
+            TAP_DISABLED_BY_USER_INPUT => {}
             _ if !seen() => {}
             LEFT_DOWN | RIGHT_DOWN | OTHER_DOWN => {
                 let p = CGEventGetLocation(event);
