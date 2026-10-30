@@ -141,6 +141,10 @@
     type="search"
     placeholder="Search steps, notes and what was on screen"
     aria-label="Search"
+    autocomplete="off"
+    autocorrect="off"
+    autocapitalize="off"
+    spellcheck="false"
     bind:value={query}
     oninput={onSearch}
   />

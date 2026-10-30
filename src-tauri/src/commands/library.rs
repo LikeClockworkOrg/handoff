@@ -73,7 +73,7 @@ pub struct SearchResult {
     pub task_id: i64,
     pub task_name: String,
     pub run_id: Option<i64>,
-    /// "30 Oct".
+    /// "30 Oct, 14:05".
     pub date: Option<String>,
     pub kind: &'static str,
     /// From 1, for a step.
@@ -94,11 +94,14 @@ fn snippet(text: &str, words: &[String]) -> String {
     let chars: Vec<char> = flat.chars().collect();
     let end_char = (start_char + 2 * SNIPPET + 20).min(chars.len());
     let mut s: String = chars[start_char..end_char].iter().collect();
+    // Start and end on whole words.
     if start_char > 0 {
-        s = format!("…{}", s.trim_start());
+        let from = s.find(' ').map(|i| i + 1).unwrap_or(0);
+        s = format!("…{}", &s[from..]);
     }
     if end_char < chars.len() {
-        s = format!("{}…", s.trim_end());
+        let to = s.rfind(' ').unwrap_or(s.len());
+        s = format!("{}…", &s[..to]);
     }
     handoff_analyze::redact::scrub(&s)
 }
@@ -115,7 +118,7 @@ pub fn search(state: State<AppState>, query: String) -> Result<Vec<SearchResult>
             task_name: h.task_name,
             run_id: h.run_id,
             date: h.run_started_at.and_then(chrono::DateTime::from_timestamp_millis).map(|d| {
-                d.with_timezone(&chrono::Local).format("%-d %b").to_string()
+                d.with_timezone(&chrono::Local).format("%-d %b, %H:%M").to_string()
             }),
             kind: h.kind,
             step: h.step_idx.map(|i| i + 1),
@@ -133,6 +136,8 @@ mod tests {
         let text = format!("{} Supplier Portal remittance {}", "lorem ".repeat(40), "ipsum ".repeat(40));
         let s = snippet(&text, &["portal".into()]);
         assert!(s.starts_with('…') && s.ends_with('…'));
+        assert!(s.starts_with("…lorem ") || s.starts_with("…Supplier"), "starts on a word: {s}");
+        assert!(s.ends_with(" ipsum…") || s.ends_with("remittance…"), "ends on a word: {s}");
         assert!(s.contains("Supplier Portal remittance"));
         assert!(s.chars().count() < 2 * SNIPPET + 30);
         assert_eq!(snippet("Card 4111 1111 1111 1111 on file", &["card".into()]), "Card [redacted] on file");

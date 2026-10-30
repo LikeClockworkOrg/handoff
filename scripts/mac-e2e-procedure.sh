@@ -286,13 +286,14 @@ ax press Handoff AXRadioButton Library >/dev/null; sleep 1.5
 click_at $(read -r x y w h <<<"$(rect_of Handoff AXSearchField Search || rect_of Handoff AXTextField Search)"; echo $((x + w / 2)) $((y + h / 2))) "search field"
 type_text "remittance"
 sleep 1.5
-FOUND=$(handoff_text)
+# Results are buttons: "30 Oct, 14:05 · step 3", then the text around the match.
+FOUND=$(ax list Handoff 16 2>/dev/null | grep AXButton)
 echo "$FOUND" | grep -qE '· step [0-9]+' && ok "search: finds steps that mention it" || bad "search: finds steps that mention it"
 echo "$FOUND" | grep -q '· on screen' && ok "search: finds it in what was on screen" || bad "search: finds it in what was on screen"
-RUN_DAY=$(python3 -c "import datetime,sys; print(datetime.datetime.fromtimestamp(int(sys.argv[1])/1000).strftime('%-d %b'))" "$(q "select max(r.started_at) from step s join run r on r.id = s.run_id where lower(s.title || ' ' || s.description) like '%remittance%'")")
+RUN_DAY=$(python3 -c "import datetime,sys; print(datetime.datetime.fromtimestamp(int(sys.argv[1])/1000).strftime('%-d %b, %H:%M'))" "$(q "select max(r.started_at) from step s join run r on r.id = s.run_id where lower(s.title || ' ' || s.description) like '%remittance%'")")
 ax press Handoff AXButton "$RUN_DAY · step" >/dev/null || die "search result"
 sleep 2
-handoff_text | grep -q "2 Guide" && ok "search: a result opens the recording" || bad "search: a result opens the recording"
+rect_of Handoff AXRadioButton "2 Guide" >/dev/null && ok "search: a result opens the recording" || bad "search: a result opens the recording"
 osascript -e 'tell application "System Events" to keystroke "a" using command down' >/dev/null
 ax press Handoff AXRadioButton Library >/dev/null; sleep 1
 # Clear the search so the Library lists the tasks again.
