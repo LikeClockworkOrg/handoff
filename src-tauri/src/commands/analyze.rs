@@ -535,7 +535,16 @@ pub fn export_run(
     dest: String,
     include_typed: bool,
 ) -> Result<ExportResult, String> {
-    let store = state.store.lock().unwrap();
+    write_run(&state.store.lock().unwrap(), run_id, std::path::Path::new(&dest), include_typed)
+}
+
+/// Write a run's guide folder into `dest` (also used by the handover pack).
+pub(crate) fn write_run(
+    store: &handoff_store::Store,
+    run_id: i64,
+    dest: &std::path::Path,
+    include_typed: bool,
+) -> Result<ExportResult, String> {
     let run = store.run(run_id).map_err(err)?;
     let task = store.task(run.task_id).map_err(err)?;
     let steps = handoff_export::prepare_steps(store.steps(run_id).map_err(err)?);
@@ -555,7 +564,7 @@ pub fn export_run(
         steps,
         include_typed,
     };
-    let result = handoff_export::export(&input, std::path::Path::new(&dest)).map_err(err)?;
+    let result = handoff_export::export(&input, dest).map_err(err)?;
     tracing::info!(run = run_id, images = result.images, "exported");
     Ok(result)
 }

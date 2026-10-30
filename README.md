@@ -35,7 +35,9 @@ anything from a recording before it is exported.
    Steps that look like detours (the news, the weather) are folded away and left out unless you
    include them. Without Ollama the steps get plain names. Everything can be edited.
 7. **Export.** A folder with `guide.html` (one file, screenshots embedded), `guide.pdf` to
-   print or send, `guide.md`, screenshots with the clicks marked in red, and `playbook.json` for an AI agent.
+   print or send, `guide.md`, screenshots with the clicks marked in red, and `playbook.json` for
+   an AI agent. A **handover pack** puts several tasks in one folder, after an overview of how
+   long each takes and how often it is done.
 
 Read [docs/user-guide.md](docs/user-guide.md) for the walkthrough, and
 [docs/export-format.md](docs/export-format.md) for what the recipient gets.

@@ -1,6 +1,7 @@
 pub mod analyze;
 pub mod library;
 pub mod notes;
+pub mod pack;
 pub mod procedure;
 pub mod record;
 pub mod report;
