@@ -35,6 +35,11 @@ pub struct RunStep {
     pub shortcuts: Vec<String>,
     pub notes: Vec<String>,
     pub frame_id: Option<i64>,
+    /// The model's confidence in the step: below 0.5 when it could not tell why it is done.
+    pub confidence: Option<f64>,
+    /// The longest stretch in the step without input that was not a break (1 to 5 minutes),
+    /// and the window it was spent on.
+    pub wait_ms: i64,
 }
 
 /// A run: its id, when it started, and its steps in order.
@@ -75,7 +80,25 @@ pub struct ProcStep {
     /// The screenshot to show: the most recent member's frame.
     pub frame: Option<(i64, i64)>,
     pub notes: Vec<String>,
+    /// No member says why it is done: the model could not tell from the screen, nor a note.
+    #[serde(default)]
+    pub unclear: bool,
+    /// The longest wait in any member, worth asking about.
+    #[serde(default)]
+    pub wait: Option<Wait>,
 }
+
+/// A wait in one run's step: what was on screen and for how long.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Wait {
+    pub run_id: i64,
+    pub step_id: i64,
+    pub ms: i64,
+    pub window: String,
+}
+
+/// A wait shorter than this is ordinary.
+pub const WAIT_FROM_MS: i64 = 60_000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Procedure {
@@ -315,6 +338,19 @@ pub fn build(task_id: i64, runs: &[RunSteps], fixes: &[Fix], now: i64) -> Proced
             }
             let runs_here: HashSet<usize> = col.iter().map(|&(r, _)| r).collect();
             let core = runs_here == all;
+            let rated: Vec<f64> = col.iter().filter_map(|m| member(m).confidence).collect();
+            let unclear = notes.is_empty() && !rated.is_empty() && rated.iter().all(|c| *c < 0.5);
+            let wait = col
+                .iter()
+                .map(member)
+                .filter(|m| m.wait_ms >= WAIT_FROM_MS)
+                .max_by_key(|m| m.wait_ms)
+                .map(|m| Wait {
+                    run_id: m.run_id,
+                    step_id: m.step_id,
+                    ms: m.wait_ms,
+                    window: if m.window_title.is_empty() { m.app.clone() } else { m.window_title.clone() },
+                });
             ProcStep {
                 kind: if core { Kind::Core } else { Kind::Conditional },
                 group: None,
@@ -329,6 +365,8 @@ pub fn build(task_id: i64, runs: &[RunSteps], fixes: &[Fix], now: i64) -> Proced
                 median_ms: median(col.iter().map(|m| member(m).ended_at - member(m).started_at).collect()),
                 frame: latest.frame_id.map(|f| (latest.run_id, f)),
                 notes,
+                unclear,
+                wait,
             }
         })
         .collect();
@@ -400,6 +438,58 @@ fn group_alternatives(steps: &mut Vec<ProcStep>, n_runs: usize) {
     *steps = out;
 }
 
+// ---- versions ---------------------------------------------------------------------------------
+
+/// How a procedure step changed between two versions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeKind {
+    Added,
+    Removed,
+    NowSometimes,
+    NowAlways,
+    NowOneOfSeveral,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Change {
+    pub kind: ChangeKind,
+    /// The step's title in the newer version (the older one's for a removed step).
+    pub title: String,
+    /// "in 1 of 4 recordings" for steps that are not in every run.
+    pub how_often: Option<String>,
+}
+
+/// What changed from `old` to `new`. Steps are the same when they share a run step (the same
+/// recording's step went into both), or failing that, when their titles are the same.
+pub fn changes(old: &Procedure, new: &Procedure) -> Vec<Change> {
+    let same = |a: &ProcStep, b: &ProcStep| {
+        a.members.iter().any(|m| b.members.contains(m)) || a.title.eq_ignore_ascii_case(&b.title)
+    };
+    let often = |s: &ProcStep, of: usize| (s.kind != Kind::Core).then(|| format!("in {} of {of} recordings", s.runs.len()));
+    let mut out = Vec::new();
+    for n in &new.steps {
+        match old.steps.iter().find(|o| same(o, n)) {
+            None => out.push(Change { kind: ChangeKind::Added, title: n.title.clone(), how_often: often(n, new.runs.len()) }),
+            Some(o) if o.kind != n.kind => {
+                let kind = match n.kind {
+                    Kind::Core => ChangeKind::NowAlways,
+                    Kind::Conditional => ChangeKind::NowSometimes,
+                    Kind::Alternative => ChangeKind::NowOneOfSeveral,
+                };
+                out.push(Change { kind, title: n.title.clone(), how_often: often(n, new.runs.len()) });
+            }
+            Some(_) => {}
+        }
+    }
+    for o in &old.steps {
+        if !new.steps.iter().any(|n| same(o, n)) {
+            out.push(Change { kind: ChangeKind::Removed, title: o.title.clone(), how_often: None });
+        }
+    }
+    out
+}
+
 // ---- questions ----------------------------------------------------------------------------------
 
 /// A question about the procedure, asked after recording; the answer becomes a note on `step_id`
@@ -413,52 +503,116 @@ pub struct Question {
     pub step_id: i64,
 }
 
-/// Questions for conditional steps and alternatives that have no condition yet, most valuable
-/// first, at most `max`.
+/// Questions about what nobody has explained yet, most valuable first, at most `max`: how the
+/// latest recording differs (a step every other run has is missing, or a step is new), then
+/// alternatives, steps only some runs have, long waits, and steps whose purpose the screen does
+/// not show.
 pub fn questions(p: &Procedure, run_dates: &HashMap<i64, String>, max: usize) -> Vec<Question> {
     let n = p.runs.len();
+    let latest = p.runs.first().copied();
+    let latest_date = latest.and_then(|r| run_dates.get(&r).cloned()).unwrap_or_else(|| "your latest recording".into());
     let mut out = Vec::new();
     let mut done_groups = HashSet::new();
     for s in &p.steps {
-        if s.condition.is_some() || !s.notes.is_empty() {
-            continue;
-        }
-        match s.kind {
-            Kind::Core => {}
-            Kind::Conditional => out.push(Question {
-                key: format!("when:{}", s.title.to_lowercase()),
-                text: format!(
-                    "In {} of {n} runs you did \"{}\". When do you do it, and when not?",
-                    s.runs.len(),
-                    s.title
-                ),
-                run_id: s.runs[0],
-                step_id: s.members[0],
-            }),
-            Kind::Alternative => {
-                let g = s.group.unwrap_or(0);
-                if !done_groups.insert(g) {
-                    continue;
-                }
-                let group: Vec<&ProcStep> = p.steps.iter().filter(|o| o.group == Some(g)).collect();
-                let usual = group.iter().max_by_key(|o| o.runs.len()).unwrap();
-                for other in group.iter().filter(|o| !std::ptr::eq(**o, *usual)) {
-                    let date = run_dates.get(&other.runs[0]).cloned().unwrap_or_else(|| "one run".into());
-                    out.push(Question {
-                        key: format!("why:{}|{}", usual.title.to_lowercase(), other.title.to_lowercase()),
-                        text: format!(
-                            "Usually you \"{}\"; on {date} you \"{}\" instead. Why, and when does that happen?",
-                            usual.title, other.title
-                        ),
-                        run_id: other.runs[0],
-                        step_id: other.members[0],
-                    });
+        let explained = s.condition.is_some() || !s.notes.is_empty();
+        if !explained {
+            let only_latest = n >= 2 && latest.is_some_and(|l| s.runs == [l]);
+            // An alternative the latest run did differently is asked about as an alternative.
+            let all_but_latest = n >= 3
+                && s.kind == Kind::Conditional
+                && s.runs.len() == n - 1
+                && latest.is_some_and(|l| !s.runs.contains(&l));
+            if all_but_latest {
+                out.push(Question {
+                    key: format!("skip:{}", s.title.to_lowercase()),
+                    text: format!(
+                        "In your latest recording ({latest_date}) you did not \"{}\", which every other recording has. Was that on purpose? When is it left out?",
+                        s.title
+                    ),
+                    run_id: s.runs[0],
+                    step_id: s.members[0],
+                });
+                continue;
+            }
+            if only_latest && s.kind == Kind::Conditional {
+                out.push(Question {
+                    key: format!("new:{}", s.title.to_lowercase()),
+                    text: format!(
+                        "Your latest recording ({latest_date}) has a step the others do not: \"{}\". Is it part of the task now, and when is it done?",
+                        s.title
+                    ),
+                    run_id: s.runs[0],
+                    step_id: s.members[0],
+                });
+                continue;
+            }
+            match s.kind {
+                Kind::Core => {}
+                Kind::Conditional => out.push(Question {
+                    key: format!("when:{}", s.title.to_lowercase()),
+                    text: format!(
+                        "In {} of {n} runs you did \"{}\". When do you do it, and when not?",
+                        s.runs.len(),
+                        s.title
+                    ),
+                    run_id: s.runs[0],
+                    step_id: s.members[0],
+                }),
+                Kind::Alternative => {
+                    let g = s.group.unwrap_or(0);
+                    if done_groups.insert(g) {
+                        let group: Vec<&ProcStep> = p.steps.iter().filter(|o| o.group == Some(g)).collect();
+                        let usual = group.iter().max_by_key(|o| o.runs.len()).unwrap();
+                        for other in group.iter().filter(|o| !std::ptr::eq(**o, *usual)) {
+                            let date = run_dates.get(&other.runs[0]).cloned().unwrap_or_else(|| "one run".into());
+                            out.push(Question {
+                                key: format!("why:{}|{}", usual.title.to_lowercase(), other.title.to_lowercase()),
+                                text: format!(
+                                    "Usually you \"{}\"; on {date} you \"{}\" instead. Why, and when does that happen?",
+                                    usual.title, other.title
+                                ),
+                                run_id: other.runs[0],
+                                step_id: other.members[0],
+                            });
+                        }
+                    }
                 }
             }
         }
+        // Waits and unclear purposes are asked about even on explained steps' siblings, but not
+        // when a note already covers the step.
+        if !s.notes.is_empty() {
+            continue;
+        }
+        if let Some(w) = &s.wait {
+            out.push(Question {
+                key: format!("wait:{}", s.title.to_lowercase()),
+                text: format!(
+                    "During \"{}\" you waited about {} on \"{}\". What were you waiting for or checking?",
+                    s.title,
+                    crate::duration::humanize_ms(w.ms),
+                    w.window
+                ),
+                run_id: w.run_id,
+                step_id: w.step_id,
+            });
+        } else if s.unclear {
+            out.push(Question {
+                key: format!("purpose:{}", s.title.to_lowercase()),
+                text: format!("Why is \"{}\" done? Nothing on the screen says.", s.title),
+                run_id: s.runs[0],
+                step_id: s.members[0],
+            });
+        }
     }
-    // Alternatives and steps in fewer runs first: they hide the most.
-    out.sort_by_key(|q| if q.key.starts_with("why:") { 0 } else { 1 });
+    let rank = |q: &Question| match q.key.split(':').next().unwrap_or("") {
+        "skip" | "new" => 0,
+        "why" => 1,
+        "when" => 2,
+        "wait" => 3,
+        _ => 4,
+    };
+    out.sort_by_key(rank);
     out.truncate(max);
     out
 }
@@ -481,6 +635,8 @@ mod tests {
             shortcuts: Vec::new(),
             notes: Vec::new(),
             frame_id: Some(id * 10),
+            confidence: Some(0.7),
+            wait_ms: 0,
         }
     }
 
@@ -636,5 +792,71 @@ mod tests {
         let merged = p.steps.iter().find(|s| s.members.contains(&103)).unwrap();
         assert!(merged.members.contains(&203) && merged.members.contains(&303), "{:?}", titles(&p));
         assert_eq!(merged.kind, Kind::Core);
+    }
+
+    #[test]
+    fn the_latest_recording_is_compared_with_the_others() {
+        // Runs 1 to 3 have the second approval; the latest, 4, does not, and adds a new step.
+        let second = |run: i64| step(run, run * 100 + 2, run * 1_000_000 + 2, "Mail", "Second approval – Finance", "Ask Finance for a second approval", &["Send"]);
+        let mut latest = portal(4, 400, 1043, None, false);
+        latest.steps.insert(1, step(4, 499, 4_000_000 + 1, "Excel", "Budget.xlsx", "Check the budget sheet", &[]));
+        let runs = vec![
+            portal(1, 100, 1040, Some(second(1)), false),
+            portal(2, 200, 1041, Some(second(2)), false),
+            portal(3, 300, 1042, Some(second(3)), false),
+            latest,
+        ];
+        let p = build(7, &runs, &[], 0);
+        let dates = HashMap::from([(4, "30 Oct".to_string())]);
+        let q = questions(&p, &dates, 5);
+        assert!(q[0].key.starts_with("skip:") || q[0].key.starts_with("new:"), "{q:?}");
+        let skip = q.iter().find(|x| x.key.starts_with("skip:")).expect("skipped step asked about");
+        assert!(skip.text.starts_with("In your latest recording (30 Oct) you did not \"Ask Finance for a second approval\""));
+        assert_eq!(skip.run_id, 3, "the answer goes on a run that has the step");
+        let new = q.iter().find(|x| x.key.starts_with("new:")).expect("new step asked about");
+        assert!(new.text.contains("\"Check the budget sheet\""));
+        assert_eq!((new.run_id, new.step_id), (4, 499));
+        assert!(!q.iter().any(|x| x.key.starts_with("when:")), "not asked twice: {q:?}");
+    }
+
+    #[test]
+    fn long_waits_and_unclear_steps_are_asked_about() {
+        let mut a = portal(1, 100, 1040, None, false);
+        let mut b = portal(2, 200, 1041, None, false);
+        a.steps[1].wait_ms = 3 * 60_000;
+        for r in [&mut a, &mut b] {
+            r.steps[3].confidence = Some(0.4);
+        }
+        let p = build(7, &[a, b], &[], 0);
+        let q = questions(&p, &HashMap::new(), 5);
+        let keys: Vec<&str> = q.iter().map(|x| x.key.split(':').next().unwrap()).collect();
+        assert_eq!(keys, ["wait", "purpose"], "{q:?}");
+        assert!(q[0].text.starts_with("During \"Approve invoice 1041\" you waited about 3 min on \"Invoice 1040 – Supplier Portal\""), "{}", q[0].text);
+        assert_eq!((q[0].run_id, q[0].step_id), (1, 101));
+        assert_eq!(q[1].text, "Why is \"Record it in the ledger\" done? Nothing on the screen says.");
+    }
+
+    #[test]
+    fn versions_say_what_changed() {
+        let second = |run: i64| step(run, run * 100 + 2, run * 1_000_000 + 2, "Mail", "Second approval – Finance", "Ask Finance for a second approval", &["Send"]);
+        let old = build(7, &[portal(1, 100, 1040, None, false), portal(2, 200, 1041, None, false)], &[], 0);
+        // Since then: one run with a second approval, one by email.
+        let new = build(
+            7,
+            &[
+                portal(1, 100, 1040, None, false),
+                portal(2, 200, 1041, None, false),
+                portal(3, 300, 1042, Some(second(3)), false),
+                portal(4, 400, 1043, None, true),
+            ],
+            &[],
+            0,
+        );
+        let c = changes(&old, &new);
+        assert!(c.contains(&Change { kind: ChangeKind::Added, title: "Ask Finance for a second approval".into(), how_often: Some("in 1 of 4 recordings".into()) }), "{c:?}");
+        assert!(c.iter().any(|x| x.kind == ChangeKind::NowOneOfSeveral && x.title == "Download remittance"), "{c:?}");
+        assert!(c.iter().any(|x| x.kind == ChangeKind::Added && x.title == "Save the remittance from the email"), "{c:?}");
+        assert!(!c.iter().any(|x| x.kind == ChangeKind::Removed), "{c:?}");
+        assert!(changes(&new, &new).is_empty());
     }
 }

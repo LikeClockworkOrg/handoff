@@ -167,6 +167,10 @@ Work since, each change tested on the installed, signed app on this Mac:
 | `mac-e2e-menubar.sh` (menu bar recording, ⌃⌥N note, pause, Stop and review, menu clicks not recorded) | 21 | 21 passed, three runs in a row |
 | `mac-e2e-procedure.sh` (three variants of a task, procedure, question answered, rebuild, export with `guide.pdf`, corrections: merge, untouched steps keep their wording, undo, leave a run out, include it again; handover pack) | 37 | 37 passed (the pack's overview check corrected after the run and confirmed on its output) |
 | `mac-e2e-blur.sh` (a page with an email address and card number: found, pixelated in the export and its PDF, kept out of the text, Show in Review) | 19 | 19 passed |
+| M5: `mac-e2e.sh` with the Word and Notion checks | 41 | 41 passed |
+| M5: `mac-e2e-scroll.sh` (a scroll past a screenful kept as one movement, "Scroll down to “Confirm payment”", the playbook's scrolls; editing: move, box, crop, split, merge, the exported picture) | 26 | 26 passed |
+| M5: `mac-e2e-blur.sh` with the Word and Notion checks | 23 | 23 passed |
+| M6: `mac-e2e-procedure.sh` with versions (kept per change, What changed since the email run was left out) and search (steps, screen text, a result opens the recording) | 45 | 44 passed; the last check looked for a tab as text and was corrected, then confirmed by hand |
 | Rust unit tests | 135 | all passed |
 
 Problems these found and fixed:
@@ -208,4 +212,5 @@ as "Monthlv supplier invoices" and "Safarl Sunplier Porta", reads correctly row 
 - **Windows and Linux** were not run by hand. CI builds and tests both; Linux on Wayland now reads
   input from `/dev/input` and Settings → This desktop shows what works, which needs a run on a
   Wayland desktop.
-- Next, from `docs/plan-procedures.md`: a handover pack, procedure corrections and versions.
+- Next, from `docs/plan-next.md`: the notarised release (Apple secrets, Actions minutes), then
+  follow along, testing a guide by following it, clips, and Windows and Linux by hand.

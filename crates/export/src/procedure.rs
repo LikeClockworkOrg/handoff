@@ -244,6 +244,8 @@ mod tests {
             median_ms: 60_000,
             frame: None,
             notes: Vec::new(),
+            unclear: false,
+            wait: None,
         }
     }
 

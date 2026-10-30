@@ -198,10 +198,27 @@ Press **Build the procedure** (and **Rebuild** after recording again). The local
 step from all the recordings, naming what changes in general terms ("the invoice", not "invoice
 1042"); it states *when* a step is done only if a note of yours says so, never by guessing.
 
-**Questions** ask about what nobody has explained yet: "In 1 of 3 runs you did "Request second
-approval". When do you do it, and when not?" Answer by typing or speaking; the answer becomes a
-note on that step, and the next Rebuild uses it. **Skip** a question you cannot or need not
-answer; it is not asked again.
+**Questions** ask about what nobody has explained yet, the most useful first:
+
+- what your latest recording did differently: "In your latest recording (30 Oct) you did not
+  "Ask Finance for a second approval", which every other recording has. Was that on purpose?",
+  or a step that is new;
+- where recordings went different ways, and steps only some recordings have: "In 1 of 3 runs you
+  did "Request second approval". When do you do it, and when not?";
+- long waits: "During "Approve each invoice" you waited about 3 min on "Approvals". What were you
+  waiting for or checking?";
+- steps whose purpose the screen does not show: "Why is "Export the CSV" done?".
+
+Answer by typing or speaking; the answer becomes a note on that step, and the next Rebuild uses
+it. **Skip** a question you cannot or need not answer; it is not asked again.
+
+After you record a task that already has a procedure, the recording's **Export** step offers
+**Compare with the procedure**: the procedure is rebuilt with the new recording and asks about
+what it did differently.
+
+**What changed** compares the procedure with an earlier version of it ("Since 30 Sep, 3
+recordings"): steps that are new, no longer done, now only sometimes, now every time, or now one
+of several ways. A version is kept each time the steps change; the twenty most recent are kept.
 
 **Correct** a step when Handoff put things together wrongly. It lists the recordings the step was
 put together from; **Move to…** moves one recording's step to another step, or makes it a step
@@ -213,6 +230,13 @@ correction changes are written again, so it takes seconds.
 
 **Export procedure…** writes a folder like a guide's, with *sometimes* steps and "one of these"
 choices, and a `playbook.json` that tells an agent how often each step occurs and when.
+
+## Finding a task
+
+The search box at the top of the **Library** looks through task names, step titles and
+descriptions, your notes and the text read off screenshots: "remittance" finds every recording
+where a remittance was mentioned or on screen. Every word you type must be there. Pick a result
+to open that recording.
 
 ## Handing over several tasks
 

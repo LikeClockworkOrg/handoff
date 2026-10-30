@@ -1,6 +1,7 @@
 # Plan: what comes after M4
 
-Status: proposed, 30 October 2026. M4 (procedures, corrections, questions), password fields,
+Status: M5 and M6 built on 30 October 2026, except the notarised release (waiting on the Apple
+secrets and on GitHub Actions minutes). First proposed the same day. M4 (procedures, corrections, questions), password fields,
 automatic blurring, PDF export and the handover pack are built and tested on macOS.
 
 Where Handoff stands against Scribe, Tango and Guidde: it is alone in keeping everything on the

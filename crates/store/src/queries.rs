@@ -845,6 +845,102 @@ impl Store {
         Ok(())
     }
 
+    /// Search task names, steps, notes and screen text for every word of `query` (any case).
+    /// At most `limit` hits of each kind, the most recent runs first.
+    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
+        let words: Vec<String> = query
+            .split_whitespace()
+            .map(|w| w.to_lowercase())
+            .filter(|w| w.chars().count() >= 2)
+            .take(6)
+            .collect();
+        if words.is_empty() {
+            return Ok(Vec::new());
+        }
+        // Each word must be in the field: `lower(field) LIKE ?` once per word, escaped.
+        let like = |field: &str| words.iter().map(|_| format!("lower({field}) LIKE ? ESCAPE '\\'")).collect::<Vec<_>>().join(" AND ");
+        let params: Vec<String> = words
+            .iter()
+            .map(|w| format!("%{}%", w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")))
+            .collect();
+        let mut out = Vec::new();
+        let mut run = |sql: String, kind: &'static str| -> Result<()> {
+            let mut st = self.conn.prepare(&sql)?;
+            let rows = st.query_map(rusqlite::params_from_iter(params.iter()), |r| {
+                Ok(SearchHit {
+                    task_id: r.get(0)?,
+                    task_name: r.get(1)?,
+                    run_id: r.get(2)?,
+                    run_started_at: r.get(3)?,
+                    kind,
+                    step_idx: r.get(4)?,
+                    text: r.get(5)?,
+                })
+            })?;
+            for row in rows {
+                out.push(row?);
+            }
+            Ok(())
+        };
+        run(
+            format!("SELECT t.id, t.name, NULL, NULL, NULL, t.name FROM task t WHERE {} ORDER BY t.name LIMIT {limit}", like("t.name")),
+            "task",
+        )?;
+        run(
+            format!(
+                "SELECT t.id, t.name, r.id, r.started_at, s.idx, s.title || '. ' || s.description FROM step s \
+                 JOIN run r ON r.id = s.run_id JOIN task t ON t.id = r.task_id \
+                 WHERE {} ORDER BY r.started_at DESC, s.idx LIMIT {limit}",
+                like("s.title || ' ' || s.description")
+            ),
+            "step",
+        )?;
+        run(
+            format!(
+                "SELECT t.id, t.name, r.id, r.started_at, NULL, n.text FROM note n \
+                 JOIN run r ON r.id = n.run_id JOIN task t ON t.id = r.task_id \
+                 WHERE {} ORDER BY r.started_at DESC LIMIT {limit}",
+                like("n.text")
+            ),
+            "note",
+        )?;
+        // Screen text: one hit per run, its first matching screenshot.
+        run(
+            format!(
+                "SELECT t.id, t.name, r.id, r.started_at, NULL, f.ocr_text FROM frame f \
+                 JOIN run r ON r.id = f.run_id JOIN task t ON t.id = r.task_id \
+                 WHERE f.deleted = 0 AND f.ocr_text IS NOT NULL AND {} \
+                 GROUP BY r.id HAVING f.ts = MIN(f.ts) ORDER BY r.started_at DESC LIMIT {limit}",
+                like("f.ocr_text")
+            ),
+            "screen",
+        )?;
+        Ok(out)
+    }
+
+    /// Keep a built procedure as a version; the twenty most recent per task are kept.
+    pub fn add_procedure_version(&self, task_id: i64, built_at: i64, json: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO procedure_version (task_id, built_at, json) VALUES (?1, ?2, ?3)",
+            params![task_id, built_at, json],
+        )?;
+        self.conn.execute(
+            "DELETE FROM procedure_version WHERE task_id = ?1 AND id NOT IN \
+             (SELECT id FROM procedure_version WHERE task_id = ?1 ORDER BY built_at DESC, id DESC LIMIT 20)",
+            [task_id],
+        )?;
+        Ok(())
+    }
+
+    /// The task's procedure versions as (id, built_at, JSON), newest first.
+    pub fn procedure_versions(&self, task_id: i64) -> Result<Vec<(i64, i64, String)>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT id, built_at, json FROM procedure_version WHERE task_id = ?1 ORDER BY built_at DESC, id DESC")?;
+        let rows = st.query_map([task_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Keep a correction of the task's procedure (JSON); returns its id.
     pub fn add_procedure_fix(&self, task_id: i64, created_at: i64, json: &str) -> Result<i64> {
         self.conn.execute(
@@ -958,10 +1054,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         {
             let s = Store::open(dir.path()).unwrap();
-            assert_eq!(s.schema_version().unwrap(), 7);
+            assert_eq!(s.schema_version().unwrap(), 8);
         }
         let s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 7);
+        assert_eq!(s.schema_version().unwrap(), 8);
     }
 
     #[test]
@@ -1346,5 +1442,50 @@ mod tests {
         s.set_step_frame(after[2].id, f9).unwrap();
         let st = &s.steps(run).unwrap()[2];
         assert_eq!((st.frame_id, st.markup.is_none(), st.user_edited), (Some(f9), true, true), "drawing went with the old screenshot");
+    }
+
+    #[test]
+    fn procedure_versions_keep_the_twenty_newest() {
+        let (_d, s) = store();
+        let t = s.get_or_create_task("x", 0).unwrap();
+        for i in 0..25 {
+            s.add_procedure_version(t.id, i, &format!("{{\"v\":{i}}}")).unwrap();
+        }
+        let v = s.procedure_versions(t.id).unwrap();
+        assert_eq!(v.len(), 20);
+        assert_eq!((v[0].1, v[19].1), (24, 5), "newest first");
+    }
+
+    #[test]
+    fn search_finds_every_word_in_tasks_steps_notes_and_screens() {
+        let (_d, mut s) = store();
+        let t = s.get_or_create_task("Monthly supplier invoices", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        s.replace_steps(
+            run.id,
+            &[NewStep {
+                idx: 0,
+                started_at: 0,
+                ended_at: 10,
+                app: "Safari".into(),
+                title: "Approve the invoice".into(),
+                description: "In the Supplier Portal.".into(),
+                frame_id: None,
+                confidence: None,
+                detour: false,
+            }],
+        )
+        .unwrap();
+        s.add_note(run.id, 1, 0, 10, "Only when the PO matches 100%", "typed").unwrap();
+        let f = s.insert_frame(&frame(run.id, 5, "Safari", "0001.webp")).unwrap();
+        s.set_frame_ocr(f, "Remittance advice\nSupplier Portal").unwrap();
+        let kinds = |q: &str| s.search(q, 10).unwrap().iter().map(|h| h.kind).collect::<Vec<_>>();
+        assert_eq!(kinds("supplier PORTAL"), ["step", "screen"], "every word, any case");
+        assert_eq!(kinds("supplier"), ["task", "step", "screen"]);
+        assert_eq!(kinds("100%"), ["note"], "a % is a character, not a wildcard");
+        assert_eq!(kinds("10%"), Vec::<&str>::new());
+        assert!(s.search(" a ", 10).unwrap().is_empty(), "too short to search for");
+        let hit = &s.search("approve", 10).unwrap()[0];
+        assert_eq!((hit.run_id, hit.step_idx, hit.task_name.as_str()), (Some(run.id), Some(0), "Monthly supplier invoices"));
     }
 }

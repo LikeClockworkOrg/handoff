@@ -331,6 +331,7 @@ pub async fn analyze_run(
     for (i, seg) in segs.iter().enumerate() {
         let (mut title, mut detail) = template_description(seg);
         let mut confidence = None;
+        let mut unclear = false;
         let mut part_of_task: Option<bool> = None;
         let notes: Vec<String> = data
             .notes
@@ -384,6 +385,10 @@ pub async fn analyze_run(
                     };
                     // The verdict counts even when the wording is not used.
                     part_of_task = parse_step(&v).and_then(|d| d.part_of_task);
+                    // Below 0.5: the model could not tell why the step is done, and no note says.
+                    if notes.is_empty() && parse_step(&v).and_then(|d| d.why_clear) == Some(false) {
+                        unclear = true;
+                    }
                     if let Some(d) = parsed {
                         title = d.title;
                         detail = d.detail;
@@ -394,7 +399,7 @@ pub async fn analyze_run(
                             detail.push_str(&format!(" Values used: {}.", d.inputs.join(", ")));
                             detail = detail.trim().to_string();
                         }
-                        confidence = Some(0.7);
+                        confidence = Some(if unclear { 0.4 } else { 0.7 });
                     }
                 }
                 Err(e) => tracing::warn!(step = i, error = %e, "model description failed"),
