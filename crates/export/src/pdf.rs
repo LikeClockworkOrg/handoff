@@ -34,7 +34,8 @@ const MAX_IMAGE_PX: u32 = 1600;
 
 const INK: (u8, u8, u8) = (0x1d, 0x1d, 0x1f);
 const MUTED: (u8, u8, u8) = (0x6e, 0x6e, 0x73);
-const ACCENT: (u8, u8, u8) = (0x0a, 0x64, 0xd8);
+// The accent at 9% on white, as the app shows a note.
+const NOTE_BG: (u8, u8, u8) = (0xe9, 0xf1, 0xfc);
 const RULE: (u8, u8, u8) = (0xd2, 0xd2, 0xd7);
 
 #[derive(Debug, PartialEq)]
@@ -265,8 +266,17 @@ impl<'a> Layout<'a> {
         page.finish();
     }
 
+    /// Text inset on both sides, as inside a box.
+    fn text_in(&mut self, text: &str, size: f32, inset: f32) {
+        self.text_wrapped(text, Style::Plain, size, INK, inset, WIDTH - 2.0 * inset);
+    }
+
     fn text(&mut self, text: &str, base: Style, size: f32, color: (u8, u8, u8), indent: f32) {
-        let lines = wrap(self.fonts, words(text, base), size, WIDTH - indent);
+        self.text_wrapped(text, base, size, color, indent, WIDTH - indent);
+    }
+
+    fn text_wrapped(&mut self, text: &str, base: Style, size: f32, color: (u8, u8, u8), indent: f32, width: f32) {
+        let lines = wrap(self.fonts, words(text, base), size, width);
         let lh = size * LEADING;
         for line in lines {
             self.ensure(lh);
@@ -316,17 +326,37 @@ impl<'a> Layout<'a> {
             return;
         }
         let Ok(image) = Image::from_jpeg(jpeg.into(), true) else { return };
-        let max_w = WIDTH - indent;
-        // Two screenshots and their steps fit on a page; tall ones are shrunk to that.
-        let max_h = 330.0;
-        let scale = (max_w / pw as f32).min(max_h / ph as f32).min(1.0);
-        let (w, h) = (pw as f32 * scale, ph as f32 * scale);
+        let (w, h) = image_box(pw, ph, indent);
         self.ensure(h + 8.0);
         let x = MARGIN + indent;
         self.y += 2.0;
         self.ops.push(Op::Rect { x: x - 0.75, y: self.y - 0.75, w: w + 1.5, h: h + 1.5, color: RULE });
         self.ops.push(Op::Image { x, y: self.y, w, h, image });
         self.y += h + 12.0;
+    }
+}
+
+/// The size a screenshot of `pw` x `ph` pixels is shown at: the text width at most, and short
+/// enough that two steps with their screenshots fit on a page.
+fn image_box(pw: u32, ph: u32, indent: f32) -> (f32, f32) {
+    let scale = ((WIDTH - indent) / pw as f32).min(255.0 / ph as f32).min(1.0);
+    (pw as f32 * scale, ph as f32 * scale)
+}
+
+/// About how much height a block takes, to keep a step's heading with its screenshot.
+fn height(fonts: &Fonts, block: &Block, dir: &Path) -> f32 {
+    let lines = |t: &str, style: Style, size: f32, width: f32| wrap(fonts, words(t, style), size, width).len() as f32 * size * LEADING;
+    match block {
+        Block::Title(t) => lines(t, Style::Bold, 22.0, WIDTH) + 6.0,
+        Block::Heading(t) => lines(t, Style::Bold, 14.0, WIDTH) + 18.0,
+        Block::Subheading(t) => lines(t, Style::Bold, 12.0, WIDTH) + 9.0,
+        Block::Para { text, indent } => lines(text, Style::Plain, BODY, WIDTH - indent) + 6.0,
+        Block::Bullet(t) => lines(t, Style::Plain, BODY, WIDTH - 14.0) + 2.0,
+        Block::Note(t) => lines(t, Style::Plain, BODY, WIDTH - 20.0) + 18.0,
+        Block::Image { src, indent } => match image::image_dimensions(dir.join(src)) {
+            Ok((pw, ph)) => image_box(pw.min(MAX_IMAGE_PX), ph * pw.min(MAX_IMAGE_PX) / pw.max(1), *indent).1 + 14.0,
+            Err(_) => 0.0,
+        },
     }
 }
 
@@ -368,7 +398,27 @@ pub(crate) fn write(md: &str, dir: &Path, title: &str, out: &Path) -> anyhow::Re
         y: TOP,
         outline: Outline::new(),
     };
-    for block in blocks(md) {
+    let all = blocks(md);
+    // From each step's heading through its first screenshot: kept together on a page.
+    let keep: Vec<f32> = (0..all.len())
+        .map(|k| {
+            if !matches!(all[k], Block::Subheading(_)) {
+                return 0.0;
+            }
+            let mut h = 0.0;
+            for b in &all[k..] {
+                if !std::ptr::eq(b, &all[k]) && matches!(b, Block::Subheading(_) | Block::Heading(_)) {
+                    break;
+                }
+                h += height(&fonts, b, dir);
+                if matches!(b, Block::Image { .. }) {
+                    break;
+                }
+            }
+            h
+        })
+        .collect();
+    for (k, block) in all.into_iter().enumerate() {
         match block {
             Block::Title(t) => {
                 l.text(&t, Style::Bold, 22.0, INK, 0.0);
@@ -383,8 +433,8 @@ pub(crate) fn write(md: &str, dir: &Path, title: &str, out: &Path) -> anyhow::Re
                 l.y += 8.0;
             }
             Block::Subheading(t) => {
-                // A step's title stays with the start of the step.
-                l.ensure(140.0);
+                // A step's title stays with the start of the step, up to its screenshot.
+                l.ensure(if keep[k] < PAGE_H - TOP - BOTTOM { keep[k] } else { 140.0 });
                 l.y += 6.0;
                 l.bookmark(&t);
                 l.text(&t, Style::Bold, 12.0, INK, 0.0);
@@ -401,14 +451,17 @@ pub(crate) fn write(md: &str, dir: &Path, title: &str, out: &Path) -> anyhow::Re
                 l.y += 2.0;
             }
             Block::Note(text) => {
-                let top = l.y;
-                let pages = l.pages;
-                l.text(&text, Style::Plain, BODY, INK, 12.0);
-                // The bar runs beside the note, unless the note was split over a page.
-                if l.pages == pages {
-                    l.ops.push(Op::Rect { x: MARGIN, y: top + 1.0, w: 2.5, h: l.y - top - 3.0, color: ACCENT });
+                // On a tinted box, kept on one page unless it is longer than a page.
+                let (pad, inset) = (6.0, 10.0);
+                let lines = wrap(&fonts, words(&text, Style::Plain), BODY, WIDTH - 2.0 * inset).len();
+                let h = lines as f32 * BODY * LEADING + 2.0 * pad;
+                if h < PAGE_H - TOP - BOTTOM {
+                    l.ensure(h);
+                    l.ops.push(Op::Rect { x: MARGIN, y: l.y, w: WIDTH, h, color: NOTE_BG });
                 }
-                l.y += 6.0;
+                l.y += pad;
+                l.text_in(&text, BODY, inset);
+                l.y += pad + 6.0;
             }
             Block::Image { src, indent } => l.image(&dir.join(src), indent),
         }
@@ -473,7 +526,7 @@ mod tests {
             .save(dir.path().join("images/step-01.webp"))
             .unwrap();
         let md = "# Pay invoices\n\n## Steps\n\n".to_string()
-            + &(1..=6).map(|i| format!("### {i}. Step (1 min)\n\nDo it.\n\n![Step](images/step-01.webp)\n\n")).collect::<String>();
+            + &(1..=6).map(|i| format!("### {i}. Step (1 min)\n\nDo it.\n\n> **Why:** only when the invoice is over 500 pounds, and the supplier is new this month.\n\n![Step](images/step-01.webp)\n\n")).collect::<String>();
         let out = dir.path().join("guide.pdf");
         write(&md, dir.path(), "Pay invoices", &out).unwrap();
         let bytes = std::fs::read(&out).unwrap();

@@ -180,8 +180,8 @@ global coordinates onto the image through the screen area stored with the frame,
 
 `guide.pdf` is laid out from the exported `guide.md` and `images/` (`export::pdf`), so it says
 exactly what the Markdown says and carries the same blurring: A4, Noto Sans embedded and subset
-(`crates/export/fonts`, SIL OFL), screenshots as JPEG at most 1600 px wide and 330 pt tall so a
-step and its picture stay together, a bookmark per heading, the task name and page number in the
+(`crates/export/fonts`, SIL OFL), screenshots as JPEG at most 1600 px wide and 255 pt tall so two
+steps fit on a page and a step heading stays with its screenshot, a bookmark per heading, the task name and page number in the
 footer. The renderer understands only the Markdown the exporters write.
 
 ### Procedures
