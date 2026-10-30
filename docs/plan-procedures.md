@@ -141,6 +141,8 @@ new run never loses them.
 
 # Other features worth planning
 
+Superseded by [plan-next.md](plan-next.md), which orders what is left; kept for the record.
+
 In order of value for the person handing over and for privacy:
 
 1. **Automatic redaction in screenshots** (built). Vision (macOS) and ocrs give the boxes of the text they
