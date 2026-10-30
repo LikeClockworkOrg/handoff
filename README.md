@@ -7,6 +7,10 @@ and for an AI agent that should be able to follow the same steps later.
 Everything stays on your machine. Recording pauses by itself while an app you have excluded is in
 front, and you can remove anything from a recording before it is exported.
 
+<p align="center">
+  <img src="docs/how-it-works.svg" width="880" alt="How Handoff works, in five scenes: record a task as you do it, with a screenshot kept at each click, shortcut and window switch; an excluded payslip window is not recorded; the recording becomes steps and a look at the news is left out as a detour; a local model writes the guide; one folder is exported with guide.html for the person taking over and playbook.json for an AI agent.">
+</p>
+
 ## How it works
 
 1. **Record.** Name the task (for example "Monthly supplier invoices"), press Record, do the work
@@ -87,6 +91,7 @@ scripts/mac-build.sh --install   # macOS: build, sign so permissions survive reb
 scripts/mac-cohort.sh    # macOS: end-to-end cohort on the installed app (about 45 minutes)
 cargo test --workspace   # Rust tests
 npm run check            # Svelte and TypeScript checks
+python3 scripts/how-it-works.py   # rebuild the animation above (docs/how-it-works.svg)
 ```
 
 On macOS, grant Screen Recording, Accessibility and Input Monitoring when prompted; see
