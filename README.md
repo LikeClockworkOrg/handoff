@@ -61,6 +61,13 @@ recognition with Apple Vision on macOS, input from `/dev/input` on Linux Wayland
 that sign and notarise the macOS app once the Apple secrets are set
 ([docs/releasing.md](docs/releasing.md)).
 
+Since M4: keys typed into password fields are never kept, personal details are blurred in
+screenshots automatically, and guides export as PDF, Word (for Confluence, SharePoint and Google
+Docs) and a Notion import. Procedures can be corrected, and several tasks go out together as a
+handover pack. M5 and M6 ([docs/plan-next.md](docs/plan-next.md)) added scrolling, editing the
+guide (move, merge, split, crop, boxes and arrows), questions about what the latest recording did
+differently and about waits, procedure versions, and search.
+
 macOS is tested end to end. Windows and Linux build and pass the unit tests in CI but have not
 been run by hand; on Linux, Wayland limits what Handoff can see (see
 [Platform notes](docs/architecture.md#platform-notes)). See
@@ -77,7 +84,9 @@ for the tools that were considered first.
 | Privacy and menu bar | Window-cropped screenshots, network allowlist and Offline mode, menu bar recording and notes, input only while recording |
 | M4 | Procedures from several runs with questions, Apple Vision OCR, Linux Wayland input and This desktop panel, release signing and notarisation (needs the Apple secrets); still by hand: Linux and Windows testing |
 | After M4 | Keys into password fields never kept, personal details blurred in screenshots automatically, PDF export, procedure corrections, handover pack |
-| Next | M5: scrolling, editing the guide, import-ready exports, notarised release; M6: procedures that keep up with the task. See [docs/plan-next.md](docs/plan-next.md) |
+| M5 | Scrolling in guides ("Scroll down to …"), editing the guide (move, merge, split, choose the screenshot, box, arrow, crop), Word and Notion exports for Confluence, SharePoint, Google Docs and Notion; still to do: the notarised release |
+| M6 | Questions about the latest recording, waits and unclear steps; Compare with the procedure; procedure versions and What changed; search across the library |
+| Next | Follow along, testing a guide by following it, short clips, Windows and Linux made real: see [docs/plan-next.md](docs/plan-next.md#later-larger-bets) |
 
 ## Installing
 
