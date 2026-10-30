@@ -8,7 +8,7 @@
 | `handoff-capture` | store (types), xcap, rdev (Windows, Linux), active-win-pos-rs, image_hasher | Active window poll, global input hub (its own CGEventTap on macOS), click targets, screenshots, dedupe, exclusion gate, the `Session` worker. |
 | `handoff-analyze` | store, ocrs, reqwest, regex | Duration statistics, idle gaps, step segmentation, OCR (ocrs), redaction, Ollama client and prompts. |
 | `handoff-export` | store, analyze, imageproc | `guide.md`, `guide.html`, `playbook.json` and click-annotated screenshots; pixelation for the hide tool. |
-| `handoff` (src-tauri) | all of the above, tauri | Commands, tray, global stop shortcut, app state, the `StoreSink` that wires capture into the store and emits status to the UI. |
+| `handoff` (src-tauri) | all of the above, tauri | Commands, the menu bar (`tray.rs`), global shortcuts, app state, the `StoreSink` that wires capture into the store and emits status to the UI and the menu bar. |
 
 The library crates never touch the UI, so a CLI can drive them later.
 
@@ -177,6 +177,30 @@ one primary action per stage in a sticky action bar. Destructive actions share
 the data folder on window focus. The backend pushes `capture-status`, `analyze-progress`,
 `model-pull-progress` and `recording-finished` events; the Record screen keeps its own clock
 between events so the timer is smooth.
+
+**Menu bar.** `tray.rs` builds the tray menu from the recording's state (idle: recent tasks,
+New task…, Open, Settings; recording: status, Add a note…, Pause/Resume, Stop, Stop and review)
+and rebuilds it only when that state changes (`StoreSink::status` calls `tray::on_status`). The
+icon is a template image when idle or paused and red while recording (`scripts/tray-icons.py`
+draws them); on macOS a one-second ticker puts the active time beside it. Starting from the menu
+goes through the same `start_task` as the Record button and emits `recording-started`, so the
+window follows. The note window is a second webview (`index.html?view=note`, `NoteWindow.svelte`)
+with content protection like the main window; `add_note_now` emits `note-added` so the Record
+screen's count includes it. Global shortcuts: Cmd/Ctrl+Shift+R stops, Control+Option+N
+(Ctrl+Alt+N) opens the note window; Cmd+Shift+N was avoided because Finder and browsers use it.
+The note window is loaded hidden when a recording starts (a new webview takes a second or two)
+and hidden again on save; when it closes, the app that was in front gets the focus back.
+
+macOS has a quirk here: after a menu bar menu has been open (tray-icon runs it inside the
+status item's click), the app's Carbon hot keys stop arriving until the app is next activated;
+registering them again does not help. So when the icon is clicked, `wake_hot_keys` activates
+Handoff once the menu has closed (the click is user input, so macOS allows it) and hands
+activation straight back to the app that was in front. As a further net, `shortcut.rs` watches
+the input tap for the two shortcuts and acts when the hot key has not arrived within 250 ms; a
+note window opened that way says "Click in the box to type", because macOS only gives the
+keyboard to an app on input delivered to it. Clicks on Handoff itself (its icon, menu and
+windows) are found with `AXUIElementGetPid` at the click point and never recorded.
+On Linux the tray needs an AppIndicator host (GNOME needs an extension) and has no title text.
 
 The look follows a native macOS utility: the system font, grouped lists, Mac-sized push buttons
 and a segmented tab control. The accent comes from `NSColor.controlAccentColor` through the

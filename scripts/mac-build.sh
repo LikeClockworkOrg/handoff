@@ -1,8 +1,8 @@
 #!/bin/sh
 # Build the macOS app and DMG, sign the app with a stable identity, and optionally install it.
 #
-#   scripts/mac-build.sh            build and sign
-#   scripts/mac-build.sh --install  also replace /Applications/Handoff.app
+#   scripts/mac-build.sh            build the app and the DMG, and sign the app
+#   scripts/mac-build.sh --install  build the app only, sign it and replace /Applications/Handoff.app
 #
 # macOS ties Screen Recording, Accessibility and Input Monitoring grants to the app's signature.
 # An ad-hoc signature is a hash of this exact build, so every rebuild loses the grants. Signing
@@ -19,7 +19,13 @@ if [ -z "$identity" ]; then
     | head -n 1)
 fi
 
-npm run tauri build
+# Installing needs only the app; the DMG step drives Finder by AppleScript and can time out
+# while tests keep Finder busy.
+if [ "${1:-}" = "--install" ]; then
+  npm run tauri build -- --bundles app
+else
+  npm run tauri build
+fi
 
 app=target/release/bundle/macos/Handoff.app
 if [ -n "$identity" ]; then

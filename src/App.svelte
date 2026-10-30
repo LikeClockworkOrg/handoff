@@ -5,8 +5,8 @@
   import Settings from "./routes/Settings.svelte";
   import Report from "./routes/Report.svelte";
   import { onMount } from "svelte";
-  import { api } from "./lib/api";
-  import { nav, type Tab } from "./lib/nav.svelte";
+  import { api, onOpenTab, onOpenReview } from "./lib/api";
+  import { nav, openReview, type Tab } from "./lib/nav.svelte";
 
   // Follow the system accent colour, so buttons match the native checkboxes and focus rings.
   async function accent() {
@@ -18,6 +18,19 @@
     }
   }
   onMount(accent);
+
+  // The menu bar's New task…, Settings… and Stop and review.
+  onMount(() => {
+    const a = onOpenTab((tab) => {
+      nav.tab = tab;
+      if (tab === "record") setTimeout(() => document.getElementById("task")?.focus(), 60);
+    });
+    const b = onOpenReview((runId) => openReview(runId));
+    return () => {
+      a.then((u) => u());
+      b.then((u) => u());
+    };
+  });
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "record", label: "Record" },

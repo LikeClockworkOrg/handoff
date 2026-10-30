@@ -354,6 +354,29 @@ export function onPullProgress(cb: (p: PullStatus) => void): Promise<UnlistenFn>
   return listen<PullStatus>("model-pull-progress", (e) => cb(e.payload));
 }
 
+/** Fired when the menu bar started a recording. */
+export function onRecordingStarted(cb: (r: RecordingInfo) => void): Promise<UnlistenFn> {
+  return listen<RecordingInfo>("recording-started", (e) => cb(e.payload));
+}
+
+/** A note was saved during the recording, here or in the menu bar's note window. */
+export function onNoteAdded(cb: () => void): Promise<UnlistenFn> {
+  return listen("note-added", () => cb());
+}
+
+/** The menu bar asks the window to show a tab, a run's review, or why it could not start. */
+export function onOpenTab(cb: (tab: "record" | "settings") => void): Promise<UnlistenFn> {
+  return listen<"record" | "settings">("open-tab", (e) => cb(e.payload));
+}
+
+export function onOpenReview(cb: (runId: number) => void): Promise<UnlistenFn> {
+  return listen<number>("open-review", (e) => cb(e.payload));
+}
+
+export function onTrayError(cb: (message: string) => void): Promise<UnlistenFn> {
+  return listen<string>("tray-error", (e) => cb(e.payload));
+}
+
 /** Fired when a recording was stopped from outside the window (shortcut or tray). */
 export function onRecordingFinished(cb: (s: RunSummary) => void): Promise<UnlistenFn> {
   return listen<RunSummary>("recording-finished", (e) => cb(e.payload));

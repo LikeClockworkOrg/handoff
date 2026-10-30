@@ -64,6 +64,8 @@ pub struct SessionConfig {
     pub whole_screen: bool,
     /// Asks the OS which window is in front; a click re-checks it before anything is kept.
     pub window_probe: fn() -> Option<ActiveWindow>,
+    /// Whether a point is on Handoff itself (its menu bar icon, menu or windows).
+    pub on_handoff: fn(f64, f64) -> bool,
 }
 
 /// A click outside the window being worked in (a menu, a popover, another window) widens the
@@ -84,6 +86,7 @@ impl SessionConfig {
             capture_typed_text: false,
             whole_screen: false,
             window_probe: active_window,
+            on_handoff: crate::target::is_handoff_at,
         }
     }
 }
@@ -418,6 +421,12 @@ impl Worker {
         match ev {
             InputEvent::Click { ts, x, y, button } => {
                 self.flush_keys(true);
+                // Handoff's own menu bar icon, menu and windows are not part of the task. The app
+                // in front does not change when its menu bar icon is clicked, so ask what is
+                // under the pointer.
+                if (self.cfg.on_handoff)(x, y) {
+                    return;
+                }
                 // The control under the pointer, while it is still there.
                 let target = crate::target::target_at(x, y);
                 let debounced = self
@@ -694,6 +703,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("handoff-test-{}", std::process::id()));
         let mut cfg = SessionConfig::new(1, dir, exclusions);
         cfg.window_probe = || None;
+        cfg.on_handoff = |_, _| false;
         let shared = Arc::new(Mutex::new(StatusEvent {
             run_id: 1,
             state: CaptureState::Recording,
@@ -924,5 +934,19 @@ mod tests {
         w.on_input(InputEvent::Click { ts: 2, x: 10.0, y: 10.0, button: "left" });
         let events = sink.events.lock().unwrap();
         assert_eq!(events.last().map(|e| (e.kind.as_str(), e.app.as_str())), Some(("click", "Finder")));
+    }
+
+    #[test]
+    fn clicks_on_handoff_itself_are_not_kept() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.cfg.click_delay = Duration::ZERO;
+        w.on_window(win("Finder", "Invoices"));
+        // Finder stays in front while Handoff's menu bar icon is clicked.
+        w.cfg.on_handoff = |_, y| y < 24.0;
+        w.on_input(InputEvent::Click { ts: 1, x: 1900.0, y: 12.0, button: "left" });
+        assert_eq!(sink.events.lock().unwrap().len(), 1, "only the window change");
+        w.on_input(InputEvent::Click { ts: 2, x: 400.0, y: 300.0, button: "left" });
+        assert_eq!(sink.events.lock().unwrap().last().map(|e| e.kind.as_str()), Some("click"));
     }
 }

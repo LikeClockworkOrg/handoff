@@ -130,6 +130,7 @@ pub fn run() {
             commands::analyze::update_step,
             commands::analyze::set_step_keep,
             commands::notes::add_note_now,
+            tray::note_closed,
             commands::notes::add_note,
             commands::notes::list_notes,
             commands::notes::update_note,

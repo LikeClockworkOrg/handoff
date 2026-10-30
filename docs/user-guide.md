@@ -35,8 +35,8 @@ Nothing leaves your computer. There is no account and no upload.
 
 1. On the **Record** tab, type the task name. Use the same name every time you do that task,
    for example "Monthly supplier invoices". The box suggests names you have used before.
-2. Press **Record** and do the task as usual. You can close the window; the tray icon keeps
-   recording. The chip shows "Recording", or "Paused: Mail is excluded" while a private app is in
+2. Press **Record** and do the task as usual. You can close the window; the menu bar icon keeps
+   recording (see [From the menu bar](#from-the-menu-bar)). The chip shows "Recording", or "Paused: Mail is excluded" while a private app is in
    front.
 3. If you take a break, press **Pause**, then **Resume**.
 4. To explain something as you go (why you check a figure, what you do when it is wrong),
@@ -49,6 +49,20 @@ Nothing leaves your computer. There is no account and no upload.
    without reviewing** to count it as it is, or **Discard**.
 
 The timer shows active time only: pauses and excluded apps are not counted.
+
+### From the menu bar
+
+Handoff's icon in the menu bar (the notification area on Windows and Linux) does the same
+without the window in the way:
+
+- **Record "…"** starts the task you recorded last; **Record another task** lists the others
+  with how long each usually takes; **New task…** opens the window to name a new one.
+- While recording, the icon turns red and, on a Mac, shows the time beside it. The menu has
+  **Add a note…**, **Pause** or **Resume**, **Stop**, and **Stop and review**.
+- **Control-Option-N** (Ctrl+Alt+N on Windows and Linux) opens a small note window from
+  anywhere while recording. Type or speak the note and press **Save note** (or Cmd-Return);
+  Escape closes it, and you are back in the app you were using. Like Handoff's main window, it
+  never appears in the screenshots, and clicks on Handoff's icon and menus are not recorded.
 
 ## Reviewing
 

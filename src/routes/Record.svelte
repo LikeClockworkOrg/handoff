@@ -4,6 +4,9 @@
     api,
     onStatus,
     onRecordingFinished,
+    onRecordingStarted,
+    onNoteAdded,
+    onTrayError,
     clock,
     humanize,
     errorText,
@@ -30,9 +33,9 @@
   let noting = $state(false);
   let notesSaved = $state(0);
 
+  // The count follows `note-added`, which also covers notes from the menu bar's note window.
   async function saveNote(text: string, source: "typed" | "voice") {
     await api.addNoteNow(text, source);
-    notesSaved += 1;
     noting = false;
   }
   // What the next recording will keep, shown beside the Record button.
@@ -83,10 +86,26 @@
       status = null;
       refreshTasks();
     });
+    // Started from the menu bar: show the recording as if Record had been pressed here.
+    const unlistenStarted = onRecordingStarted((r) => {
+      info = r;
+      status = r.status;
+      statusAt = Date.now();
+      finished = null;
+      notesSaved = 0;
+      noting = false;
+      taskName = r.task_name;
+    });
+    const unlistenNote = onNoteAdded(() => (notesSaved += 1));
+    const unlistenTray = onTrayError((m) => (error = m));
+
     return () => {
       clearInterval(timer);
       unlisten.then((u) => u());
       unlistenFinished.then((u) => u());
+      unlistenStarted.then((u) => u());
+      unlistenNote.then((u) => u());
+      unlistenTray.then((u) => u());
     };
   });
 

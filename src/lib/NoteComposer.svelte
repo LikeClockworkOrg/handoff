@@ -83,6 +83,7 @@
     bind:value={text}
     placeholder="Why this step, what to check, what to do when it goes wrong…"
     disabled={listening || transcribing}
+    onkeydown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && (e.preventDefault(), save())}
   ></textarea>
   <div class="actions">
     <button class="small" class:listening onclick={toggleVoice} disabled={transcribing || saving} aria-pressed={listening}>
