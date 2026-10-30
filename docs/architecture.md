@@ -7,7 +7,7 @@
 | `handoff-store` | rusqlite | Schema, migrations, models, queries. Owns no files, only paths. |
 | `handoff-capture` | store (types), xcap, rdev (Windows, Linux), active-win-pos-rs, image_hasher | Active window poll, global input hub (its own CGEventTap on macOS), click targets, screenshots, dedupe, exclusion gate, the `Session` worker. |
 | `handoff-analyze` | store, ocrs, objc2-vision (macOS), reqwest, regex | Duration statistics, idle gaps, step segmentation, OCR (Apple Vision on macOS, ocrs elsewhere), redaction, Ollama client and prompts. |
-| `handoff-export` | store, analyze, imageproc | `guide.md`, `guide.html`, `playbook.json` and click-annotated screenshots; pixelation for the hide tool. |
+| `handoff-export` | store, analyze, imageproc, krilla | `guide.md`, `guide.html`, `guide.pdf`, `playbook.json` and click-annotated screenshots; pixelation for the hide tool. |
 | `handoff` (src-tauri) | all of the above, tauri | Commands, the menu bar (`tray.rs`), global shortcuts, app state, the `StoreSink` that wires capture into the store and emits status to the UI and the menu bar. |
 
 The library crates never touch the UI, so a CLI can drive them later.
@@ -177,6 +177,12 @@ the composer for correction before it is saved.
 frame with that step's clicks drawn as red markers. Click positions are mapped from the OS's
 global coordinates onto the image through the screen area stored with the frame, which
 `playbook.json` also gives per step as `image_area`.
+
+`guide.pdf` is laid out from the exported `guide.md` and `images/` (`export::pdf`), so it says
+exactly what the Markdown says and carries the same blurring: A4, Noto Sans embedded and subset
+(`crates/export/fonts`, SIL OFL), screenshots as JPEG at most 1600 px wide and 330 pt tall so a
+step and its picture stay together, a bookmark per heading, the task name and page number in the
+footer. The renderer understands only the Markdown the exporters write.
 
 ### Procedures
 

@@ -5,6 +5,7 @@ pub mod annotate;
 pub mod html;
 pub mod json;
 pub mod markdown;
+mod pdf;
 pub mod procedure;
 
 use handoff_analyze::DurationStats;
@@ -36,6 +37,7 @@ pub struct ExportResult {
     pub dir: String,
     pub guide_path: String,
     pub html_path: String,
+    pub pdf_path: String,
     pub playbook_path: String,
     pub images: usize,
 }
@@ -206,7 +208,10 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
     }
 
     let guide_path = dir.join("guide.md");
-    std::fs::write(&guide_path, markdown::guide(input))?;
+    let md = markdown::guide(input);
+    std::fs::write(&guide_path, &md)?;
+    let pdf_path = dir.join("guide.pdf");
+    pdf::write(&md, &dir, &input.task.name, &pdf_path)?;
     let playbook_path = dir.join("playbook.json");
     std::fs::write(
         &playbook_path,
@@ -219,6 +224,7 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
         dir: dir.display().to_string(),
         guide_path: guide_path.display().to_string(),
         html_path: html_path.display().to_string(),
+        pdf_path: pdf_path.display().to_string(),
         playbook_path: playbook_path.display().to_string(),
         images,
     })

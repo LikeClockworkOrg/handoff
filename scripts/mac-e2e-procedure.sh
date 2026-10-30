@@ -194,6 +194,7 @@ check "export: playbook.json validates against docs/procedure-schema.json" \
 grep -q "When: Only when the invoice is over 500 pounds" "$OUT/guide.md" && ok "export: the answer is the second approval's condition" \
   || bad "export: the answer is the second approval's condition"
 check "export: guide.html embeds its screenshots" sh -c "grep -q 'data:image/webp;base64' '$OUT/guide.html'"
+check_pdf "export:"
 cat "$OUT/guide.md" >>"$LOG"
 
 osascript -e 'tell application "Handoff" to quit' >/dev/null 2>&1

@@ -126,6 +126,7 @@ On **3 Export**, press **Export guide…**, choose a folder, and Handoff writes 
 after the task and the date. Inside:
 
 - `guide.html`: open it in any browser. Screenshots are embedded, so it can be emailed on its own.
+- `guide.pdf`: the same guide as a PDF, A4, to print or send. It has a bookmark for each step.
 - `guide.md`: the same guide as Markdown, with the screenshots in `images/`.
 - `playbook.json`: the same steps in a form an AI assistant can follow.
 

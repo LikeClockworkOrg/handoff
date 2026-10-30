@@ -99,7 +99,7 @@ V_EXP=$(variation "$RUNDIR/export.ppm" "$MX" "$MY" "$MW" "$MH")
 log "email area: variation $V_ORIG in the recording, $V_EXP in the export"
 python3 -c "import sys; sys.exit(0 if float('$V_EXP') < float('$V_ORIG') / 3 else 1)" \
   && ok "the email address is blurred in the exported screenshot" || bad "the email address is blurred in the exported screenshot ($V_ORIG -> $V_EXP)"
-grep -q "jane.doe" "$OUT/playbook.json" "$OUT/guide.md" && bad "the email address is not in the exported text" || ok "the email address is not in the exported text"
+{ grep -q "jane.doe" "$OUT/playbook.json" "$OUT/guide.md" || pdftotext "$OUT/guide.pdf" - | grep -q "jane.doe"; } && bad "the email address is not in the exported text" || ok "the email address is not in the exported text"
 
 # Show it, export again: the area is as recorded.
 ax press Handoff AXRadioButton "1 Check" >/dev/null; sleep 1.5

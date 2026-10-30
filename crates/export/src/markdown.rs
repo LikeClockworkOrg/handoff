@@ -38,9 +38,9 @@ pub fn guide(input: &ExportInput) -> String {
         .map(|d| d.format("%-d %B %Y").to_string())
         .unwrap_or_default();
     md.push_str(&format!(
-        "Recorded {date} with Handoff: {} steps, {} screenshots.\n\n",
-        input.steps.len(),
-        input.frames.len()
+        "Recorded {date} with Handoff: {}, {}.\n\n",
+        plural(input.steps.len(), "step"),
+        plural(input.frames.len(), "screenshot")
     ));
 
     if !input.run.prerequisites.is_empty() {
@@ -109,6 +109,10 @@ pub fn guide(input: &ExportInput) -> String {
         md.push('\n');
     }
     md
+}
+
+pub(crate) fn plural(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
 pub(crate) fn capitalise(s: &str) -> String {

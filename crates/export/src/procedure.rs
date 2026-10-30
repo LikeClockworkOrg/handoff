@@ -204,7 +204,10 @@ pub fn export_procedure(input: &ProcedureInput, dest: &Path) -> anyhow::Result<E
         images += 1;
     }
     let guide_path = dir.join("guide.md");
-    std::fs::write(&guide_path, markdown(input))?;
+    let md = markdown(input);
+    std::fs::write(&guide_path, &md)?;
+    let pdf_path = dir.join("guide.pdf");
+    crate::pdf::write(&md, &dir, &input.task_name, &pdf_path)?;
     let playbook_path = dir.join("playbook.json");
     std::fs::write(&playbook_path, serde_json::to_string_pretty(&playbook(input))?)?;
     let html_path = dir.join("guide.html");
@@ -213,6 +216,7 @@ pub fn export_procedure(input: &ProcedureInput, dest: &Path) -> anyhow::Result<E
         dir: dir.display().to_string(),
         guide_path: guide_path.display().to_string(),
         html_path: html_path.display().to_string(),
+        pdf_path: pdf_path.display().to_string(),
         playbook_path: playbook_path.display().to_string(),
         images,
     })

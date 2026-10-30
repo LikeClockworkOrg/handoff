@@ -215,7 +215,8 @@
   <div class="panel">
     <h2>Export</h2>
     <p class="muted">
-      A folder with the procedure as <code>guide.html</code> and <code>guide.md</code>, a screenshot
+      A folder with the procedure as <code>guide.html</code>, <code>guide.pdf</code> and
+      <code>guide.md</code>, a screenshot
       for each step and <code>playbook.json</code> with how often each step occurs and when.
     </p>
     <button onclick={exportIt}>Export procedure…</button>
