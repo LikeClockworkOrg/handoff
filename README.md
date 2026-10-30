@@ -9,6 +9,10 @@ ask for, and with Offline mode on not even that (see [docs/network.md](docs/netw
 Recording pauses by itself while an app you have excluded is in front, and you can remove
 anything from a recording before it is exported.
 
+<p align="center">
+  <img src="docs/how-it-works.svg" width="880" alt="Screenshots of Handoff in use, in six scenes: recording a task in a supplier portal while Handoff counts screenshots, clicks and keys and names each clicked button; adding a note; a news detour recorded and a payslip window excluded; checking what was captured; the guide written by a local model, with the note as the Why and the detour left out; and the export: screenshots with clicks marked in red and playbook.json for an AI agent.">
+</p>
+
 ## How it works
 
 1. **Record.** Name the task (for example "Monthly supplier invoices"), press Record, do the work
@@ -96,6 +100,8 @@ scripts/mac-build.sh --install   # macOS: build, sign so permissions survive reb
 scripts/mac-cohort.sh    # macOS: end-to-end cohort on the installed app (about 45 minutes)
 cargo test --workspace   # Rust tests
 npm run check            # Svelte and TypeScript checks
+scripts/readme-shots.sh  # macOS: screenshots of the real app for the animation (about 6 minutes)
+python3 scripts/how-it-works.py   # then rebuild the animation above (docs/how-it-works.svg)
 ```
 
 On macOS, grant Screen Recording, Accessibility and Input Monitoring when prompted; see
