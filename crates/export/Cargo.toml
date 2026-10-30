@@ -17,6 +17,8 @@ chrono.workspace = true
 image.workspace = true
 imageproc = { version = "0.27", default-features = false }
 base64 = "0.22"
+krilla = "0.8"
+ttf-parser = "0.25"
 
 [dev-dependencies]
 tempfile = "3"

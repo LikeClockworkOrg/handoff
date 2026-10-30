@@ -131,7 +131,7 @@ echo "$PJSON" | python3 -c '
 import json, sys
 p = json.load(sys.stdin)
 for s in p["steps"]:
-    print(f"{s[\"kind\"]:<12} {len(s[\"runs\"])}/{len(p[\"runs\"])} group={s[\"group\"]} {s[\"app\"]}: {s[\"title\"]}")
+    print("%-12s %d/%d group=%s %s: %s" % (s["kind"], len(s["runs"]), len(p["runs"]), s["group"], s["app"], s["title"]))
 ' | tee -a "$LOG"
 check "procedure: built from 3 runs" python3 -c "import json,sys; p=json.loads(sys.argv[1]); assert len(p['runs'])==3" "$PJSON"
 check "procedure: the steps every run shares are core" python3 -c "import json,sys; p=json.loads(sys.argv[1]); assert sum(s['kind']=='core' for s in p['steps'])>=2" "$PJSON"
@@ -194,6 +194,7 @@ check "export: playbook.json validates against docs/procedure-schema.json" \
 grep -q "When: Only when the invoice is over 500 pounds" "$OUT/guide.md" && ok "export: the answer is the second approval's condition" \
   || bad "export: the answer is the second approval's condition"
 check "export: guide.html embeds its screenshots" sh -c "grep -q 'data:image/webp;base64' '$OUT/guide.html'"
+check_pdf "export:"
 cat "$OUT/guide.md" >>"$LOG"
 
 osascript -e 'tell application "Handoff" to quit' >/dev/null 2>&1

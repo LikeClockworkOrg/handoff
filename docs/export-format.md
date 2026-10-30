@@ -5,6 +5,7 @@ and date, for example `monthly-supplier-invoices-2026-11-03/`:
 
 ```
 guide.html        open in a browser; screenshots embedded, self-contained
+guide.pdf         the same guide as an A4 PDF, to print or send; screenshots embedded
 guide.md          the same guide as Markdown
 playbook.json     the same steps as data, for an AI agent
 images/
@@ -63,7 +64,7 @@ ones when they disagree with `screen_text`.
 ## A procedure
 
 **Export procedure…** on a task's Procedure screen writes `<task>-procedure-<date>/` with the same
-files. `guide.md` and `guide.html` list the steps of all the task's recordings: steps marked
+files. `guide.md`, `guide.html` and `guide.pdf` list the steps of all the task's recordings: steps marked
 *(sometimes)* with "In 1 of 3 runs. When: …" (or "When is not known yet"), and "One of these"
 for places where recordings went different ways. `playbook.json` follows
 [procedure-schema.json](procedure-schema.json): `procedure.steps[]` with `kind` (`core`,

@@ -34,8 +34,8 @@ anything from a recording before it is exported.
    [Ollama](https://ollama.com), writes an instruction for each, naming the control you clicked.
    Steps that look like detours (the news, the weather) are folded away and left out unless you
    include them. Without Ollama the steps get plain names. Everything can be edited.
-7. **Export.** A folder with `guide.html` (one file, screenshots embedded), `guide.md`,
-   screenshots with the clicks marked in red, and `playbook.json` for an AI agent.
+7. **Export.** A folder with `guide.html` (one file, screenshots embedded), `guide.pdf` to
+   print or send, `guide.md`, screenshots with the clicks marked in red, and `playbook.json` for an AI agent.
 
 Read [docs/user-guide.md](docs/user-guide.md) for the walkthrough, and
 [docs/export-format.md](docs/export-format.md) for what the recipient gets.
@@ -125,7 +125,7 @@ crates/capture   screenshots (xcap), active window, input hook (CGEventTap on ma
                  click targets (accessibility), exclusion gate
 crates/store     SQLite schema, migrations and queries (rusqlite)
 crates/analyze   durations, idle gaps, step segmentation, OCR (ocrs), redaction, Ollama prompts
-crates/export    guide.md, guide.html, playbook.json, click-annotated screenshots
+crates/export    guide.md, guide.html, guide.pdf, playbook.json, click-annotated screenshots
 src-tauri        Tauri app: commands, tray, stop shortcut, state
 src              Svelte UI: Record, Library, Review (with the Guide panel), Settings
 docs             user guide, export format, architecture, macOS permissions, prior art, playbook schema

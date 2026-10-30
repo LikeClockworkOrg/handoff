@@ -225,6 +225,7 @@ export interface ExportResult {
   dir: string;
   guide_path: string;
   html_path: string;
+  pdf_path: string;
   playbook_path: string;
   images: number;
 }

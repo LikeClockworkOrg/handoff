@@ -6,7 +6,7 @@
 # Needs: /Applications/Handoff.app with Screen Recording, Accessibility and Input Monitoring
 # granted (sign it with scripts/mac-build.sh so the grants survive rebuilds); the terminal that
 # runs this script allowed under Accessibility (synthetic clicks and UI scripting); cliclick
-# (brew install cliclick); sqlite3; Node (npx); Ollama running with a model; Rust (cargo).
+# (brew install cliclick); pdftotext (brew install poppler); sqlite3; Node (npx); Ollama running with a model; Rust (cargo).
 # Keep hands off the mouse and keyboard while it runs (about five minutes).
 #
 # What it does:

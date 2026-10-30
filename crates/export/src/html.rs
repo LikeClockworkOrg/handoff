@@ -48,9 +48,9 @@ pub fn guide(input: &ExportInput, export_dir: &Path) -> String {
         .map(|d| d.format("%-d %B %Y").to_string())
         .unwrap_or_default();
     h.push_str(&format!(
-        "<p class=\"muted\">Recorded {date} with Handoff: {} steps, {} screenshots.</p>\n",
-        input.steps.len(),
-        input.frames.len()
+        "<p class=\"muted\">Recorded {date} with Handoff: {}, {}.</p>\n",
+        crate::markdown::plural(input.steps.len(), "step"),
+        crate::markdown::plural(input.frames.len(), "screenshot")
     ));
     if !input.run.prerequisites.is_empty() {
         h.push_str("<h2>Before you start</h2>\n<ul class=\"prereq\">\n");

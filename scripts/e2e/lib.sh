@@ -178,7 +178,7 @@ preflight() {
   # Keep the five newest earlier runs; each holds a data folder and an export.
   ls -dt "$(dirname "$RUNDIR")"/*/ 2>/dev/null | sed 's#/$##' | grep -E '/([a-z]+-)?[0-9]{8}-[0-9]{6}$' \
     | grep -vx "$RUNDIR" | tail -n +6 | while read -r old; do rm -rf "$old"; done
-  for tool in cliclick sqlite3 npx cargo osascript clang; do
+  for tool in cliclick sqlite3 npx cargo osascript clang pdftotext; do
     command -v "$tool" >/dev/null || die "missing tool: $tool"
   done
   [ -d "$APP" ] || die "Handoff is not installed at $APP"
@@ -257,6 +257,20 @@ write_guide() {
   fi
 }
 
+# guide.pdf in $OUT says what guide.md says: its title, and every step's heading.
+check_pdf() { # check_pdf <label prefix>
+  local text missing=0 h
+  text=$(pdftotext -layout "$OUT/guide.pdf" - 2>/dev/null) || { bad "$1 guide.pdf opens"; return; }
+  while read -r h; do
+    # Compare the start of each heading: a long one wraps onto a second line in the PDF.
+    # Without Markdown's emphasis marks, which the PDF shows as styles.
+    h=$(printf '%s' "$h" | sed -E 's/^ *#+ //; s/[*`]//g' | cut -c1-28)
+    printf '%s' "$text" | tr -s ' \n' ' ' | grep -qF "$h" || { missing=$((missing + 1)); log "not in guide.pdf: $h"; }
+  done < <(grep -E '^ *#{1,3} ' "$OUT/guide.md")
+  [ "$missing" -eq 0 ] && ok "$1 guide.pdf has the guide's title and every heading ($(pdfinfo "$OUT/guide.pdf" | awk '/^Pages/ {print $2}') pages)" \
+    || bad "$1 guide.pdf has the guide's title and every heading ($missing missing)"
+}
+
 # Export the guide on the Review screen into $EXPORT; sets OUT to the export folder.
 export_guide() {
   ax press Handoff AXRadioButton "3 Export" >/dev/null
@@ -278,6 +292,7 @@ export_guide() {
   OUT=$(dirname "$(ls "$EXPORT"/*/playbook.json | head -n 1)")
   log "exported to $OUT"
   ok "5. guide exported to a folder under /tmp"
+  check_pdf "5."
   check "5. playbook.json validates against docs/playbook-schema.json" \
     npx -y ajv-cli@5 validate --spec=draft2020 -s "$ROOT/docs/playbook-schema.json" -d "$OUT/playbook.json"
 }
