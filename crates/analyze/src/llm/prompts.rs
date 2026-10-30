@@ -361,6 +361,69 @@ pub fn parse_summary(v: &serde_json::Value) -> Option<GuideSummary> {
     Some(s)
 }
 
+
+// ---- procedures (several runs of one task) --------------------------------------------------------
+
+pub const PROCEDURE_STEP_SYSTEM: &str = "You write one instruction of a handover guide from several \
+recordings of the same step of an office task. Each recording shows how the step was done once: \
+the title and description written for it then, the controls clicked, and the person's notes. \
+Write what holds every time: name the parts that change between recordings in general words \
+(\"the invoice\", \"the supplier\", \"this month's file\") instead of the numbers, names and \
+dates of one recording. Keep when the step is done out of the title and detail; it goes in \
+condition. Reply with JSON: {\"title\": an imperative instruction of at most 10 \
+words, \"detail\": one or two sentences, \"condition\": when this step is done, taken only from \
+the notes, or an empty string when the notes do not say}.";
+
+/// One recording of a procedure step, as the model sees it.
+pub struct StepVariant<'a> {
+    pub title: &'a str,
+    pub description: &'a str,
+    pub clicked: &'a [String],
+    pub notes: &'a [String],
+}
+
+pub fn procedure_step_prompt(task: &str, in_runs: usize, of_runs: usize, variants: &[StepVariant]) -> String {
+    let mut p = format!("Task: {task}\nThis step was in {in_runs} of {of_runs} recordings.\n");
+    for (i, v) in variants.iter().take(4).enumerate() {
+        p.push_str(&format!("\nRecording {}{}:\nTitle: {}\nDescription: {}\n", i + 1, if i == 0 { " (most recent)" } else { "" }, v.title, v.description));
+        if !v.clicked.is_empty() {
+            p.push_str(&format!("Clicked: {}\n", v.clicked.join("; ")));
+        }
+        if !v.notes.is_empty() {
+            p.push_str(&format!("Notes: {}\n", v.notes.join(" / ")));
+        }
+    }
+    p
+}
+
+/// Everything the model was told about a procedure step, for [`ungrounded`].
+pub fn procedure_material(task: &str, variants: &[StepVariant]) -> String {
+    let mut m = vec![task.to_string(), "Cmd Ctrl Shift Option Alt Enter Return Tab Esc Escape".to_string()];
+    for v in variants {
+        m.push(format!("{} {} {} {}", v.title, v.description, v.clicked.join(" "), v.notes.join(" ")));
+    }
+    m.join("\n")
+}
+
+/// The model's procedure step: title and detail checked against the material like any step, and
+/// the condition kept only when the notes contain everything specific it says.
+pub fn parse_procedure_step(v: &serde_json::Value, material: &str, notes: &[String]) -> Option<(StepDescription, Option<String>)> {
+    let d = parse_step(v)?;
+    if ungrounded(&d, material).is_some() {
+        return None;
+    }
+    let condition = v
+        .get("condition")
+        .and_then(|c| c.as_str())
+        .map(|c| tidy(c))
+        .filter(|c| !c.is_empty() && !notes.is_empty())
+        .filter(|c| {
+            let as_step = StepDescription { title: c.clone(), detail: String::new(), inputs: Vec::new(), part_of_task: None };
+            ungrounded(&as_step, &notes.join("\n")).is_none()
+        });
+    Some((d, condition))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -512,5 +575,25 @@ mod tests {
         assert_eq!(s.prerequisites, vec!["VPN"]);
         let p = summary_user_prompt("Pay", &[("Open".into(), "".into()), ("Pay".into(), "Click pay".into())]);
         assert!(p.contains("1. Open\n2. Pay (Click pay)"));
+    }
+
+    #[test]
+    fn procedure_steps_keep_conditions_only_from_notes() {
+        let notes = vec!["Only when the invoice is over £500".to_string()];
+        let clicked = vec!["button Send".to_string()];
+        let v = [StepVariant { title: "Ask Finance for a second approval", description: "Email Finance.", clicked: &clicked, notes: &notes }];
+        let material = procedure_material("Monthly supplier invoices", &v);
+        let ok = serde_json::json!({"title": "Ask Finance for a second approval", "detail": "Email Finance for approval.", "condition": "the invoice is over £500"});
+        let (d, c) = parse_procedure_step(&ok, &material, &notes).unwrap();
+        assert_eq!(d.title, "Ask Finance for a second approval");
+        assert_eq!(c.as_deref(), Some("the invoice is over £500"));
+        let invented = serde_json::json!({"title": "Ask Finance for a second approval", "detail": "Email Finance.", "condition": "the supplier is Globex"});
+        assert_eq!(parse_procedure_step(&invented, &material, &notes).unwrap().1, None, "a condition the notes do not state is dropped");
+        let no_notes = parse_procedure_step(&ok, &material, &[]).unwrap();
+        assert_eq!(no_notes.1, None, "no notes, no condition");
+        let made_up = serde_json::json!({"title": "Approve invoice 9999", "detail": "", "condition": ""});
+        assert!(parse_procedure_step(&made_up, &material, &notes).is_none());
+        let prompt = procedure_step_prompt("Monthly supplier invoices", 2, 5, &v);
+        assert!(prompt.contains("This step was in 2 of 5 recordings.") && prompt.contains("Notes: Only when the invoice is over £500"));
     }
 }

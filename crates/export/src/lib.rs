@@ -5,6 +5,7 @@ pub mod annotate;
 pub mod html;
 pub mod json;
 pub mod markdown;
+pub mod procedure;
 
 use handoff_analyze::DurationStats;
 use handoff_store::{Event, Frame, Note, Run, Step, Task};

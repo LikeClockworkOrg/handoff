@@ -157,6 +157,41 @@ one primary action at a time; every app and window title that reaches the guide 
 removal; one confirm pattern for every destructive action; accessible labels, keyboard
 navigation and reduced motion. Impeccable's detector reports no findings on the result.
 
+## After the first test
+
+Work since, each change tested on the installed, signed app on this Mac:
+
+| Suite | Checks | Result |
+|---|---|---|
+| `mac-e2e.sh` (with frames cropped to the window, the network watch, input only while recording) | 38 | 38 passed |
+| `mac-e2e-menubar.sh` (menu bar recording, ⌃⌥N note, pause, Stop and review, menu clicks not recorded) | 21 | 21 passed, three runs in a row |
+| `mac-e2e-procedure.sh` (three variants of a task, procedure, question answered, rebuild, export) | 26 | 26 passed |
+| Rust unit tests | 135 | all passed |
+
+Problems these found and fixed:
+
+1. **Exports carried the desktop.** Frames were whole displays, so screenshots and the OCR text
+   in `playbook.json` included desktop file names. Frames are now cropped to the window in front.
+2. **Handoff's own window was in its frames** (the model described its timer). It is now left
+   out of screen captures while recording, and frames are cropped anyway.
+3. **A click that brought an excluded window forward was recorded** before the window poller
+   noticed. Clicks now re-check the window in front first.
+4. **Stop hung the app** once the menu bar updated from the capture thread (each thread waited
+   for the other). Menu updates now run from a task.
+5. **Shortcuts stopped after the menu bar menu was used**: macOS withholds an app's hot keys until
+   it is activated again. Handoff activates and hands back once the menu closes.
+6. **Clicks on Handoff's own menu were recorded** as part of the task. They are found through the
+   accessibility API and dropped.
+7. **A note about one step also landed on the steps before and after it**: notes over a span
+   matched steps that only touched its ends. Fixed in `Note::covers`.
+8. **The input hook ran from launch to quit.** Input is now read only while recording (and for
+   20 s on the Settings check).
+9. **The test kit**: a race when adding the exclusion, the menu read while it rebuilt, keys sent
+   as characters that Option turns into dead keys; all fixed in the scripts.
+
+Text recognition on macOS now uses Apple Vision: the README demo's portal screen, which ocrs read
+as "Monthlv supplier invoices" and "Safarl Sunplier Porta", reads correctly row by row in 0.2 s.
+
 ## Still open
 
 - **Apple's speech recogniser** is built and wired but not yet exercised live: the Mac's
@@ -167,13 +202,10 @@ navigation and reduced motion. Impeccable's detector reports no findings on the 
   steps and every piece of clear noise each time; it varies on the ambiguous ones (the inbox,
   the expense policy, Calculator, Finder), which a reviewer could keep or drop too. The Guide
   step shows what was left out so a person can correct it.
-- **OCR quality.** ocrs misreads small text on full-screen frames ("upplier invoices,
-  Octobe"). Apple Vision OCR on macOS is the next step.
-- **Notarisation**, Developer ID signing for distribution, and hosting the OCR models ourselves.
-- **Windows and Linux** were not run. A cross-compile from the Mac stops at C dependencies that
-  need each platform's own toolchain, so the CI builds on Windows and Linux are the check; the
-  new audio and Whisper build dependencies were added there.
-- **The DMG** is built before signing, so it holds the linker's ad-hoc signature; for local use,
-  `scripts/mac-build.sh --install` installs the certificate-signed app.
-- Proposed next milestone: ask the recorder "why" after recording, merge several runs into one
-  procedure, lossy frame storage (about 80% smaller).
+- **Notarisation** is wired into the release workflow and needs a Developer ID certificate and
+  six repository secrets (`docs/releasing.md`).
+- **Windows and Linux** were not run by hand. CI builds and tests both; Linux on Wayland now reads
+  input from `/dev/input` and Settings → This desktop shows what works, which needs a run on a
+  Wayland desktop.
+- Next, from `docs/plan-procedures.md`: automatic redaction in screenshots, pausing on password
+  fields, a handover pack, procedure corrections and versions.

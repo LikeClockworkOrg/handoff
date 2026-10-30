@@ -173,6 +173,33 @@ frame with that step's clicks drawn as red markers. Click positions are mapped f
 global coordinates onto the image through the screen area stored with the frame, which
 `playbook.json` also gives per step as `image_area`.
 
+### Procedures
+
+`analyze::procedure` builds one procedure from a task's runs (plan and phases in
+`docs/plan-procedures.md`). Each run step gets a signature of what stays the same between runs:
+the app, the window title's words without numbers or ids, the clicked controls' words and the
+shortcuts, and the words of its title and description. Similarity is a weighted Jaccard over
+those (different apps never match). Runs are aligned one after another, most recent first,
+against the columns built so far, maximising total similarity with gaps free and pairs allowed
+from 0.4 (Needleman–Wunsch). A column in every run is core, otherwise conditional; between two
+core columns, conditional ones with disjoint runs that together cover all runs become a group of
+alternatives, put together where the most common one was. Each step keeps its runs, member steps,
+median duration, notes and the most recent member's screenshot.
+
+`build_procedure` gathers every finished run with a written guide (window titles from the step
+frames, click targets and shortcuts from the events in the step, notes covering the step), builds
+the procedure, and has the local model word each step from up to four of its runs
+(`PROCEDURE_STEP_SYSTEM`); the wording passes the same grounding check as run steps, and a
+condition is kept only when everything specific in it is in the step's notes. The result is
+cached as JSON in `procedure` (migration 0004) and rebuilt on request; the Procedure screen says
+when runs were added since. Questions (`procedure::questions`) are computed from it: alternatives
+first, then conditional steps, each without a note; an answer is stored as a note over the run
+step's span (`answer_question`) and the question key in `question_skip`. A span note covers a step
+only when it overlaps it by more than a shared boundary (`Note::covers`).
+
+`handoff_export::procedure` writes `<task>-procedure-<date>/` with `guide.md`, `guide.html`,
+`playbook.json` (`docs/procedure-schema.json`) and a screenshot per step with its clicks marked.
+
 ## UI
 
 Svelte 5 with runes, no router: Record, Library and Settings tabs plus a Review screen reached

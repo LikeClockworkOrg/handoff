@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/LikeClockworkOrg/handoff/docs/procedure-schema.json",
+  "title": "Handoff procedure playbook",
+  "description": "A task's procedure built from several recordings: what every run does, what some runs do and when, and the alternatives.",
+  "type": "object",
+  "required": ["schema_version", "generator", "task", "procedure"],
+  "properties": {
+    "schema_version": { "type": "integer" },
+    "generator": { "const": "handoff" },
+    "task": { "type": "string" },
+    "usually_takes": { "type": ["string", "null"], "description": "For example \"usually takes 14 min (9 min to 22 min), 5 runs\"" },
+    "procedure": {
+      "type": "object",
+      "required": ["of_runs", "built_at", "steps"],
+      "properties": {
+        "of_runs": { "type": "integer", "description": "How many recordings the procedure was built from" },
+        "built_at": { "type": "integer", "description": "Milliseconds since the Unix epoch" },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["index", "kind", "title", "occurs_in"],
+            "properties": {
+              "index": { "type": "integer" },
+              "kind": { "enum": ["core", "conditional", "alternative"], "description": "core: every recording has it; conditional: some do; alternative: at this point each recording did one of the steps sharing its group" },
+              "group": { "type": ["integer", "null"] },
+              "title": { "type": "string" },
+              "detail": { "type": "string" },
+              "app": { "type": "string" },
+              "occurs_in": { "type": "integer", "description": "Recordings that have this step, out of of_runs" },
+              "condition": { "type": ["string", "null"], "description": "When the step is done, only as the person's notes or answers say; null when not known" },
+              "notes": { "type": "array", "items": { "type": "string" } },
+              "median_ms": { "type": "integer" },
+              "image": { "type": ["string", "null"], "description": "Relative path of the step's screenshot, clicks marked" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

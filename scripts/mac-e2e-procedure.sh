@@ -1,0 +1,201 @@
+#!/bin/bash
+# End-to-end test of procedures (docs/plan-procedures.md) on macOS, on a fresh data folder.
+#
+#   scripts/mac-e2e-procedure.sh
+#
+# Needs what scripts/mac-e2e.sh needs. About 12 minutes; keep hands off the Mac.
+#
+# Records "Monthly supplier invoices" three times in Safari: the usual way; once with a second
+# approval from Finance; once saving the remittance from an email instead of the portal. Writes
+# each run's guide, builds the procedure and checks it finds the steps every run shares, the
+# second approval as a step only some runs have, and portal-or-email as alternatives. Answers the
+# question about the second approval, rebuilds, and checks the answer reached the step. Exports
+# the procedure and checks the guide reads that way.
+
+set -u
+cd "$(dirname "$0")/.."
+ROOT=$(pwd)
+E2E=$ROOT/scripts/e2e
+APP=/Applications/Handoff.app
+TASK="Monthly supplier invoices"
+ANSWER="Only when the invoice is over 500 pounds"
+BASE=${HANDOFF_E2E_DIR:-/tmp/handoff-e2e}
+RUNDIR=$BASE/procedure-$(date +%Y%m%d-%H%M%S)
+DATA=$RUNDIR/data
+WORK=$RUNDIR/work
+EXPORT=$RUNDIR/export
+BIN=$RUNDIR/bin
+CLICKS=$RUNDIR/clicks.jsonl
+DISPLAYS=$RUNDIR/displays.json
+LOG=$RUNDIR/e2e.log
+DB=$DATA/handoff.db
+mkdir -p "$DATA" "$WORK" "$EXPORT" "$BIN"
+: >"$CLICKS"
+source "$E2E/lib.sh"
+preflight
+
+WORK_B=(60 80 1180 860)
+page() { # page <file> <title> <body html>
+  cat >"$WORK/$1" <<EOF
+<!doctype html><html><head><meta charset="utf-8"><title>$2</title><style>
+body{font:19px/1.45 -apple-system,sans-serif;margin:0;color:#1d1d1f}header{background:#0f3d57;color:#fff;padding:16px 36px;font-weight:600}
+main{padding:22px 36px}button{font:inherit;padding:11px 20px;margin:8px 12px 8px 0;border-radius:8px;border:1px solid #c8c8cd}
+input{font:inherit;padding:9px 12px;border:1px solid #c8c8cd;border-radius:8px}.status{font-weight:600;color:#1a6531}</style></head><body>$3</body></html>
+EOF
+}
+page portal.html "Supplier Portal" '<header>Supplier Portal</header><main><h1>Invoices awaiting approval</h1><p>Acme Ltd, invoice 1042, £1,250.00</p>
+<button onclick="s.textContent=&quot;Approved&quot;">Approve invoice</button><button onclick="s.textContent=&quot;Downloaded&quot;">Download remittance</button><span class="status" id="s"></span></main>'
+page approvals.html "Finance approvals" '<header>Finance approvals</header><main><h1>Second approval</h1><p>Invoices over £500 need a second approver.</p>
+<button onclick="s.textContent=&quot;Requested&quot;">Request second approval</button><span class="status" id="s"></span></main>'
+page email.html "Remittance advice - Inbox" '<header>Inbox</header><main><h1>Remittance advice</h1><p>From: accounts@acme.example</p>
+<button onclick="s.textContent=&quot;Saved&quot;">Save attachment</button><span class="status" id="s"></span></main>'
+page ledger.html "Remittance ledger" '<header>Remittance ledger</header><main><h1>Ledger</h1><input id="ref" aria-label="Reference" placeholder="Reference"><span class="status" id="sv"></span>
+<script>addEventListener("keydown",e=>{if(e.metaKey&&e.key==="s"){e.preventDefault();sv.textContent="Saved"}})</script></main>'
+
+has_win() { [ "$(osascript -e "tell application \"System Events\" to tell process \"$1\" to count (windows whose name contains \"$2\")" 2>/dev/null)" -gt 0 ] 2>/dev/null; }
+close_own() { has_win "$1" "$2" && close_win "$1" "$2"; return 0; }
+show_page() { # show_page <file> <title>
+  open -a Safari "$WORK/$1"; sleep 2.5
+  raise_win Safari "$2"
+  set_bounds Safari "${WORK_B[@]}"
+  sleep 0.8
+}
+latest_run() { q "select id from run order by started_at desc limit 1"; }
+
+# A step ends at a window change or after a click more than 8 s after the last: wait 9 s between
+# the actions that are separate steps.
+record_run() { # record_run <variant: usual | second | email>
+  local v=$1
+  front Handoff
+  ax press Handoff AXRadioButton Record >/dev/null; sleep 1
+  click_at $(read -r x y w h <<<"$(rect_of Handoff AXTextField Task)"; echo $((x + w / 2)) $((y + h / 2))) "task field"
+  shortcut a
+  type_text "$TASK"
+  cliclick kp:esc
+  ax press Handoff AXButton Record >/dev/null || die "Record button"
+  wait_for 10 sh -c "osascript -l JavaScript '$E2E/ax.js' text Handoff | grep -q 'active time'" || die "recording did not start"
+  show_page portal.html "Supplier Portal"
+  click_el Safari AXButton "Approve invoice" || die "approve"
+  sleep 9
+  if [ "$v" = second ]; then
+    show_page approvals.html "Finance approvals"
+    click_el Safari AXButton "Request second approval" || die "second approval"
+    sleep 9
+  fi
+  if [ "$v" = email ]; then
+    show_page email.html "Remittance advice"
+    click_el Safari AXButton "Save attachment" || die "save attachment"
+  else
+    show_page portal.html "Supplier Portal"
+    click_el Safari AXButton "Download remittance" || die "download"
+  fi
+  sleep 9
+  show_page ledger.html "Remittance ledger"
+  click_el Safari AXTextField "Reference" || die "reference"
+  type_text "Acme 1042 paid"
+  shortcut s
+  sleep 3
+  front Handoff
+  ax press Handoff AXButton Stop >/dev/null || die "Stop"
+  wait_for 10 rect_of Handoff AXButton "Review" || die "finished screen"
+  for t in "Supplier Portal" "Finance approvals" "Remittance advice" "Remittance ledger"; do close_own Safari "$t"; done
+  log "recorded the $v run ($(latest_run))"
+  # Write its guide straight away, from the finished screen's Review.
+  front Handoff
+  ax press Handoff AXButton Review >/dev/null || die "Review button"
+  sleep 2
+  write_guide "$(latest_run)"
+}
+
+start_handoff
+record_run usual
+record_run second
+record_run email
+RUNS=$(q "select group_concat(id) from run order by started_at")
+[ "$(q "select count(*) from run where ended_at is not null")" = 3 ] && ok "three runs recorded ($RUNS)" || die "three runs recorded"
+
+[ "$(q "select count(distinct run_id) from step")" = 3 ] && ok "each run has a written guide" || die "each run has a written guide"
+
+# ---- the procedure ----------------------------------------------------------------------------
+
+front Handoff
+ax press Handoff AXRadioButton Library >/dev/null; sleep 1.5
+ax press Handoff AXButton Procedure >/dev/null || die "Procedure button"
+sleep 1.5
+ax press Handoff AXButton "Build the procedure" >/dev/null || die "Build the procedure button"
+wait_for 300 sh -c "[ \$(sqlite3 'file:$DB?mode=ro' 'select count(*) from procedure') -gt 0 ]" || die "the procedure was not built"
+sleep 1
+PJSON=$(q "select json from procedure")
+echo "$PJSON" | python3 -c '
+import json, sys
+p = json.load(sys.stdin)
+for s in p["steps"]:
+    print(f"{s[\"kind\"]:<12} {len(s[\"runs\"])}/{len(p[\"runs\"])} group={s[\"group\"]} {s[\"app\"]}: {s[\"title\"]}")
+' | tee -a "$LOG"
+check "procedure: built from 3 runs" python3 -c "import json,sys; p=json.loads(sys.argv[1]); assert len(p['runs'])==3" "$PJSON"
+check "procedure: the steps every run shares are core" python3 -c "import json,sys; p=json.loads(sys.argv[1]); assert sum(s['kind']=='core' for s in p['steps'])>=2" "$PJSON"
+check "procedure: the second approval is a step only some runs have" python3 -c "
+import json,sys; p=json.loads(sys.argv[1])
+assert any(s['kind']=='conditional' and len(s['runs'])==1 and 'approv' in (s['title']+s['description']).lower() for s in p['steps']), 'no conditional approval step'" "$PJSON"
+check "procedure: portal download and email are alternatives" python3 -c "
+import json,sys; p=json.loads(sys.argv[1])
+alts=[s for s in p['steps'] if s['kind']=='alternative']
+groups={s['group'] for s in alts}
+assert alts and len(groups)>=1 and any(len(s['runs'])==1 for s in alts) and any(len(s['runs'])==2 for s in alts), alts" "$PJSON"
+check "procedure: written by the local model" python3 -c "import json,sys; assert json.loads(sys.argv[1])['written']" "$PJSON"
+
+# ---- a question, answered ---------------------------------------------------------------------
+
+TEXT=$(handoff_text)
+echo "$TEXT" | grep -q "When do you do it" && ok "questions: asks when the second approval is done" || bad "questions: asks when the second approval is done"
+# The questions are listed with alternatives first: answer the one about the second approval.
+N=$(echo "$TEXT" | grep -E '^(Usually you|In [0-9]+ of [0-9]+ runs you did)' | grep -n 'When do you do it' | head -n 1 | cut -d: -f1)
+ax press Handoff AXButton "Answer…" $((${N:-1} - 1)) >/dev/null || die "Answer button"
+sleep 0.8
+click_at $(read -r x y w h <<<"$(rect_of Handoff AXTextArea "")"; echo $((x + w / 2)) $((y + h / 2))) "answer field"
+type_text "$ANSWER"
+osascript -e 'tell application "System Events" to keystroke return using command down'
+sleep 1.5
+[ "$(q "select count(*) from note where text='$ANSWER'")" = 1 ] && ok "questions: the answer is saved as a note" || bad "questions: the answer is saved as a note"
+BEFORE=$(q "select built_at from procedure")
+ax press Handoff AXButton Rebuild >/dev/null || die "Rebuild button"
+wait_for 300 sh -c "[ \$(sqlite3 'file:$DB?mode=ro' 'select built_at from procedure') != $BEFORE ]" || die "the procedure was not rebuilt"
+sleep 1
+PJSON=$(q "select json from procedure")
+check "questions: the answer is on the second approval and nowhere else" python3 -c "
+import json,sys; p=json.loads(sys.argv[1]); a=sys.argv[2]
+s=[s for s in p['steps'] if a in s['notes']]
+assert len(s)==1 and s[0]['kind']=='conditional' and 'approv' in (s[0]['title']+s[0]['description']).lower(), [(x['kind'],x['title']) for x in s]
+print('condition:', s[0]['condition'])" "$PJSON" "$ANSWER"
+
+# ---- export -----------------------------------------------------------------------------------
+
+ax press Handoff AXButton "Export procedure…" >/dev/null || die "Export procedure button"
+sleep 2
+front Handoff
+osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}' >/dev/null
+sleep 1
+osascript -e 'tell application "System Events" to keystroke "a" using command down' >/dev/null
+osascript -e "tell application \"System Events\" to keystroke \"$EXPORT\"" >/dev/null
+sleep 0.5
+osascript -e 'tell application "System Events" to key code 36' >/dev/null
+sleep 1.5
+osascript -e 'tell application "System Events" to key code 36' >/dev/null
+wait_for 30 sh -c "ls '$EXPORT'/*procedure*/guide.md" || die "export folder"
+OUT=$(dirname "$(ls "$EXPORT"/*procedure*/guide.md | head -n 1)")
+log "exported to $OUT"
+grep -q "One of these" "$OUT/guide.md" && ok "export: alternatives read as one of these" || bad "export: alternatives read as one of these"
+grep -q "(sometimes)" "$OUT/guide.md" && ok "export: the conditional step is marked sometimes" || bad "export: the conditional step is marked sometimes"
+grep -q "$ANSWER" "$OUT/guide.md" && ok "export: the answer is in the guide as Why" || bad "export: the answer is in the guide as Why"
+check "export: playbook.json has the procedure" python3 -c "import json; p=json.load(open('$OUT/playbook.json')); assert p['procedure']['of_runs']==3 and p['procedure']['steps']"
+check "export: playbook.json validates against docs/procedure-schema.json" \
+  npx -y ajv-cli@5 validate --spec=draft2020 -s "$ROOT/docs/procedure-schema.json" -d "$OUT/playbook.json"
+grep -q "When: Only when the invoice is over 500 pounds" "$OUT/guide.md" && ok "export: the answer is the second approval's condition" \
+  || bad "export: the answer is the second approval's condition"
+check "export: guide.html embeds its screenshots" sh -c "grep -q 'data:image/webp;base64' '$OUT/guide.html'"
+cat "$OUT/guide.md" >>"$LOG"
+
+osascript -e 'tell application "Handoff" to quit' >/dev/null 2>&1
+log "Handoff quit; reopen it normally to return to your own library"
+summary
+[ "$FAIL" -eq 0 ]
