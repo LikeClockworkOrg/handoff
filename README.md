@@ -4,8 +4,10 @@ Records how you do a task on your computer and writes the handover guide: how lo
 usually takes, and the steps to do it, with screenshots. For the person taking over your work,
 and for an AI agent that should be able to follow the same steps later.
 
-Everything stays on your machine. Recording pauses by itself while an app you have excluded is in
-front, and you can remove anything from a recording before it is exported.
+Everything stays on your machine: Handoff connects to the internet only to download a model you
+ask for, and with Offline mode on not even that (see [docs/network.md](docs/network.md)).
+Recording pauses by itself while an app you have excluded is in front, and you can remove
+anything from a recording before it is exported.
 
 ## How it works
 
@@ -113,6 +115,7 @@ docs             user guide, export format, architecture, macOS permissions, pri
 | [docs/user-guide.md](docs/user-guide.md) | The person recording: first run, recording, review, guide, export |
 | [docs/export-format.md](docs/export-format.md) | Whoever receives the handover folder, human or agent |
 | [docs/permissions-macos.md](docs/permissions-macos.md) | macOS grants and how to verify them |
+| [docs/network.md](docs/network.md) | Anyone asking what leaves the computer: every connection, how it is enforced and tested, how to check |
 | [docs/architecture.md](docs/architecture.md) | Developers: crates, data model, capture and analysis pipelines |
 | [docs/playbook-schema.json](docs/playbook-schema.json) | JSON Schema of `playbook.json` |
 | [docs/prior-art.md](docs/prior-art.md) | Tools considered before building this one |

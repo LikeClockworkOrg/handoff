@@ -36,6 +36,8 @@ pub struct Settings {
     pub capture_typed_text: bool,
     /// "window" (the default: frames show the window being worked in) or "screen".
     pub screenshot_area: String,
+    /// No downloads at all; Handoff then talks only to Ollama on this computer.
+    pub offline: bool,
     pub data_dir: String,
     pub platform: &'static str,
     pub input: InputStatus,
@@ -93,6 +95,7 @@ pub fn get_settings(state: State<AppState>) -> Result<Settings, String> {
             .map_err(err)?
             .filter(|v| v == "screen")
             .unwrap_or_else(|| "window".into()),
+        offline: handoff_analyze::net::offline(),
         data_dir: store.data_dir().display().to_string(),
         platform: std::env::consts::OS,
         input: input::status(),
@@ -101,9 +104,12 @@ pub fn get_settings(state: State<AppState>) -> Result<Settings, String> {
 
 #[tauri::command]
 pub fn set_setting(state: State<AppState>, key: String, value: String) -> Result<(), String> {
-    const ALLOWED: &[&str] = &["capture_typed_text", "screenshot_area", "model", "transcriber"];
+    const ALLOWED: &[&str] = &["capture_typed_text", "screenshot_area", "offline", "model", "transcriber"];
     if !ALLOWED.contains(&key.as_str()) {
         return Err(format!("Unknown setting {key}."));
+    }
+    if key == "offline" {
+        handoff_analyze::net::set_offline(value == "true");
     }
     state
         .store

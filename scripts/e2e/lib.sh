@@ -95,10 +95,71 @@ window_rect() { # global points "x y w h" of a process's front window
 }
 
 
+# ---- network watch ----------------------------------------------------------------------------
+# Samples the connections Handoff (and, for information, Ollama) has open, four times a second,
+# into $RUNDIR/net.log as "<ms> <process> <remote>". Very short connections between samples can
+# be missed; the allowlist in crates/analyze/src/net.rs is the guarantee, this checks it holds.
+netwatch_start() {
+  : >"$RUNDIR/net.log"
+  : >"$RUNDIR/net-phases.log"
+  (
+    while :; do
+      for proc in handoff ollama; do
+        if [ "$proc" = handoff ]; then pid=$(pgrep -f "$APP/Contents/MacOS/handoff" | head -n 1); else pid=$(pgrep -x ollama | head -n 1); fi
+        [ -n "$pid" ] || continue
+        lsof -nP -i -a -p "$pid" 2>/dev/null | awk -v p="$proc" -v t="$(python3 -c 'import time; print(int(time.time()*1000))')" \
+          'NR > 1 && $9 ~ /->/ { split($9, a, "->"); print t, p, a[2] }'
+      done >>"$RUNDIR/net.log"
+      sleep 0.25
+    done
+  ) &
+  NETWATCH_PID=$!
+}
+# Mark a span in which Handoff may download (installing a model the test asked for).
+net_phase() { printf '%s %s\n' "$(python3 -c 'import time; print(int(time.time()*1000))')" "$1" >>"$RUNDIR/net-phases.log"; }
+netwatch_check() {
+  kill "$NETWATCH_PID" 2>/dev/null; wait "$NETWATCH_PID" 2>/dev/null
+  local out
+  out=$(python3 - "$RUNDIR/net.log" "$RUNDIR/net-phases.log" <<'PY'
+import sys
+local = ("127.0.0.1:", "[::1]:", "localhost:")
+spans, start = [], None
+for line in open(sys.argv[2]):
+    t, what = line.split()
+    if what == "download-begin": start = int(t)
+    elif what == "download-end" and start is not None: spans.append((start - 500, int(t) + 2000)); start = None
+seen = {"handoff": set(), "ollama": set()}
+off = {"handoff": set(), "ollama": set()}
+bad = set()
+for line in open(sys.argv[1]):
+    parts = line.split()
+    if len(parts) != 3: continue
+    t, proc, remote = int(parts[0]), parts[1], parts[2]
+    seen[proc].add(remote)
+    if remote.startswith(local): continue
+    off[proc].add(remote)
+    if proc == "handoff" and not any(a <= t <= b for a, b in spans):
+        bad.add(remote)
+print(len(seen["handoff"]), len(off["handoff"]), ",".join(sorted(bad)) or "-", ",".join(sorted(off["ollama"])) or "-")
+PY
+)
+  local n_all n_off bad ollama_off
+  read -r n_all n_off bad ollama_off <<<"$out"
+  log "network: Handoff opened $n_all distinct connections, $n_off off this computer (downloads); Ollama off this computer: $ollama_off"
+  if [ "$bad" = "-" ] && [ "$n_all" -gt 0 ]; then
+    ok "network: Handoff connected only to this computer, apart from the model download it was asked for"
+  else
+    bad "network: Handoff connected only to this computer (unexpected: $bad; connections seen: $n_all)"
+  fi
+}
+
 # Tools, helpers, accessibility, Ollama, and the display layout (sets SX SY SW SH: the display
 # Safari goes on, the second one when there is one).
 preflight() {
   log "run folder: $RUNDIR"
+  # Keep the five newest earlier runs; each holds a data folder and an export.
+  ls -dt "$(dirname "$RUNDIR")"/*/ 2>/dev/null | sed 's#/$##' | grep -E '/([a-z]+-)?[0-9]{8}-[0-9]{6}$' \
+    | grep -vx "$RUNDIR" | tail -n +6 | while read -r old; do rm -rf "$old"; done
   for tool in cliclick sqlite3 npx cargo osascript clang; do
     command -v "$tool" >/dev/null || die "missing tool: $tool"
   done
@@ -149,9 +210,11 @@ write_guide() {
   ax press Handoff AXRadioButton "2 Guide" >/dev/null
   sleep 1.5
   if handoff_text | grep -q "Text recognition is not installed"; then
+    net_phase download-begin
     ax press Handoff AXButton "Install" >/dev/null
     wait_for 300 sh -c "osascript -l JavaScript '$E2E/ax.js' text Handoff | grep -q 'reads the words on each screenshot'" \
       && ok "5. text recognition models downloaded" || bad "5. text recognition models downloaded"
+    net_phase download-end
   else
     ok "5. text recognition already installed"
   fi

@@ -22,7 +22,9 @@
 #     /tmp, then validates playbook.json against docs/playbook-schema.json;
 #  6. checks that each exported click marker is drawn where the click was and on the control
 #     that was clicked (scripts/e2e, crates/export/examples/check_markers.rs);
-#  7. checks guide.html embeds its images, and that the Library says "usually takes … 2 runs".
+#  7. checks guide.html embeds its images, and that the Library says "usually takes … 2 runs";
+#  8. checks that Handoff connected to nothing off this computer, apart from the text recognition
+#     download it was asked for (connections sampled throughout; see docs/network.md).
 #
 # Exits non-zero when any check fails and prints a summary either way.
 
@@ -78,6 +80,7 @@ EOF
 # ---- 1. start Handoff on a fresh data folder --------------------------------------------------
 
 start_handoff
+netwatch_start
 
 # ---- 2. exclusion rule ------------------------------------------------------------------------
 
@@ -264,6 +267,10 @@ sleep 1.5
 LIB=$(handoff_text | grep -i "usually takes" | head -n 1)
 echo "$LIB" | grep -q "2 runs" && ok "7. Library shows: $LIB" || bad "7. Library shows 'usually takes … 2 runs' (got: $LIB)"
 "$BIN/shot" "$RUNDIR/library.png" 0 >/dev/null 2>&1
+
+# ---- network ----------------------------------------------------------------------------------
+
+netwatch_check
 
 # ---- clean up ---------------------------------------------------------------------------------
 

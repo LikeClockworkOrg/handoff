@@ -265,6 +265,7 @@ export interface StorageUsage {
 export interface Settings {
   capture_typed_text: boolean;
   screenshot_area: "window" | "screen";
+  offline: boolean;
   data_dir: string;
   platform: string;
   input: { started: boolean; events_seen: number; error: string | null };

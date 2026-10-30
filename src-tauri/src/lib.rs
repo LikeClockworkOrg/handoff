@@ -85,6 +85,10 @@ pub fn run() {
                 store.end_run(run.id, handoff_capture::now_ms())?;
             }
 
+            let offline = store.setting("offline")?.as_deref() == Some("true");
+            handoff_analyze::net::set_offline(offline);
+            tracing::info!(offline, "network: Ollama on this computer only; downloads {}", if offline { "off" } else { "on request" });
+
             app.manage(AppState::new(store, default_dir, resolved));
             tray::build(app)?;
             shortcut::register(app.handle());
