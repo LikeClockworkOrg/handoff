@@ -46,6 +46,11 @@
           "offset_ms": { "type": "integer" },
           "duration_ms": { "type": "integer" },
           "image": { "type": ["string", "null"], "description": "Relative path of the annotated screenshot" },
+          "image_area": {
+            "type": ["object", "null"],
+            "description": "The part of the screen the screenshot shows, in the same coordinates as a click's screen point: usually the window being worked in, or a whole display",
+            "properties": { "x": { "type": "integer" }, "y": { "type": "integer" }, "w": { "type": "integer" }, "h": { "type": "integer" } }
+          },
           "clicks": {
             "type": "array",
             "items": {

@@ -81,12 +81,19 @@ start_handoff
 
 # ---- 2. exclusion rule ------------------------------------------------------------------------
 
-ax press Handoff AXRadioButton "Window title" >/dev/null
-sleep 0.5
-click_at $(read -r x y w h <<<"$(rect_of Handoff AXTextField "")"; echo $((x + w / 2)) $((y + h / 2))) "exclusion field"
-type_text payslip
-ax press Handoff AXButton Add >/dev/null
-sleep 1
+# Settings can still be settling (the permissions panel folds away once its check is done, which
+# moves the field), so measure the field afresh on each try.
+for _ in 1 2 3; do
+  ax press Handoff AXRadioButton "Window title" >/dev/null
+  sleep 1
+  click_at $(read -r x y w h <<<"$(rect_of Handoff AXTextField "Window title contains")"; echo $((x + w / 2)) $((y + h / 2))) "exclusion field"
+  shortcut a
+  type_text payslip
+  ax press Handoff AXButton Add >/dev/null
+  sleep 1
+  [ "$(q "select count(*) from exclusion where kind='title_regex' and pattern='payslip'")" = 1 ] && break
+  log "exclusion not added yet, trying again"
+done
 [ "$(q "select count(*) from exclusion where kind='title_regex' and pattern='payslip'")" = 1 ] \
   && ok "2. exclusion 'payslip' added through Settings" || die "2. exclusion was not added"
 

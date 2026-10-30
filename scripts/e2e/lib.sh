@@ -127,7 +127,8 @@ start_handoff() {
   osascript -e 'tell application "Handoff" to quit' >/dev/null 2>&1
   sleep 2
   pkill -f "$APP/Contents/MacOS/handoff" 2>/dev/null
-  open -a "$APP" --env HANDOFF_DATA_DIR="$DATA"
+  # HANDOFF_EXTRA_ENV: one more NAME=value for the app, e.g. HANDOFF_SHOW_IN_CAPTURE=1.
+  open -a "$APP" --env HANDOFF_DATA_DIR="$DATA" ${HANDOFF_EXTRA_ENV:+--env "$HANDOFF_EXTRA_ENV"}
   wait_for 30 test -f "$DB" || die "Handoff did not create $DB"
   wait_for 20 rect_of Handoff AXRadioButton Settings || die "Handoff window did not appear"
   osascript -e 'tell application "System Events" to tell process "Handoff" to set position of window 1 to {60, 80}' \

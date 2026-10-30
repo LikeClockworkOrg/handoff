@@ -1,4 +1,5 @@
-//! Screenshots via `xcap`, scaled down to logical pixels on HiDPI displays.
+//! Screenshots via `xcap`, scaled down to logical pixels on HiDPI displays and cropped to the
+//! window being worked in, so the desktop, other apps and their file names stay out of frames.
 
 use anyhow::{anyhow, Context};
 use image::{imageops::FilterType, RgbaImage};
@@ -8,11 +9,92 @@ pub struct Shot {
     pub image: RgbaImage,
     /// Scale factor of the monitor the shot came from (2.0 on a Retina display).
     pub scale: f32,
-    /// Monitor rectangle as the OS reports it, used to map click coordinates onto the image.
+    /// The part of the screen the image shows, in the OS's global coordinates: the whole monitor,
+    /// or the area it was cropped to. Maps click coordinates onto the image.
     pub mon_x: i32,
     pub mon_y: i32,
     pub mon_w: u32,
     pub mon_h: u32,
+}
+
+/// A rectangle in global screen coordinates (points on macOS).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+}
+
+impl Rect {
+    pub fn new(x: i32, y: i32, w: u32, h: u32) -> Self {
+        Rect { x, y, w, h }
+    }
+
+    /// A box of `w` by `h` centred on a point.
+    pub fn around(x: i32, y: i32, w: u32, h: u32) -> Self {
+        Rect::new(x - (w / 2) as i32, y - (h / 2) as i32, w, h)
+    }
+
+    fn right(&self) -> i32 {
+        self.x + self.w as i32
+    }
+
+    fn bottom(&self) -> i32 {
+        self.y + self.h as i32
+    }
+
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
+    }
+
+    pub fn pad(&self, by: u32) -> Rect {
+        Rect::new(self.x - by as i32, self.y - by as i32, self.w + 2 * by, self.h + 2 * by)
+    }
+
+    pub fn union(&self, o: &Rect) -> Rect {
+        let (x, y) = (self.x.min(o.x), self.y.min(o.y));
+        let (r, b) = (self.right().max(o.right()), self.bottom().max(o.bottom()));
+        Rect::new(x, y, (r - x) as u32, (b - y) as u32)
+    }
+
+    pub fn intersect(&self, o: &Rect) -> Option<Rect> {
+        let (x, y) = (self.x.max(o.x), self.y.max(o.y));
+        let (r, b) = (self.right().min(o.right()), self.bottom().min(o.bottom()));
+        (r > x && b > y).then(|| Rect::new(x, y, (r - x) as u32, (b - y) as u32))
+    }
+}
+
+/// Capture the monitor that contains `at` and crop it to `area`, the window being worked in.
+/// Without an area, or when the area is off that monitor, the whole monitor is kept.
+pub fn capture_area(at: (i32, i32), area: Option<Rect>) -> anyhow::Result<Shot> {
+    let shot = capture_monitor_at(at.0, at.1)?;
+    let mon = Rect::new(shot.mon_x, shot.mon_y, shot.mon_w, shot.mon_h);
+    Ok(match area.and_then(|a| a.intersect(&mon)) {
+        Some(r) if r != mon => crop(shot, r),
+        _ => shot,
+    })
+}
+
+/// Cut `r` (global coordinates, inside the shot) out of a monitor shot.
+fn crop(shot: Shot, r: Rect) -> Shot {
+    let (iw, ih) = shot.image.dimensions();
+    // The image is in logical pixels; map through the monitor size in case they differ.
+    let sx = iw as f64 / shot.mon_w.max(1) as f64;
+    let sy = ih as f64 / shot.mon_h.max(1) as f64;
+    let px = (((r.x - shot.mon_x) as f64 * sx).round().max(0.0) as u32).min(iw - 1);
+    let py = (((r.y - shot.mon_y) as f64 * sy).round().max(0.0) as u32).min(ih - 1);
+    let pw = ((r.w as f64 * sx).round() as u32).clamp(1, iw - px);
+    let ph = ((r.h as f64 * sy).round() as u32).clamp(1, ih - py);
+    let image = image::imageops::crop_imm(&shot.image, px, py, pw, ph).to_image();
+    Shot {
+        image,
+        scale: shot.scale,
+        mon_x: r.x,
+        mon_y: r.y,
+        mon_w: r.w,
+        mon_h: r.h,
+    }
 }
 
 /// Capture the monitor that contains the point, falling back to the primary monitor and then to
@@ -77,6 +159,30 @@ mod tests {
         assert_eq!(out.dimensions(), (100, 50));
         let img = RgbaImage::new(200, 100);
         assert_eq!(to_logical(img, 1.0).dimensions(), (200, 100));
+    }
+
+    #[test]
+    fn rect_union_intersect_contains() {
+        let a = Rect::new(10, 10, 100, 50);
+        assert!(a.contains(10, 10) && a.contains(109, 59) && !a.contains(110, 30));
+        assert_eq!(a.union(&Rect::new(200, 0, 10, 10)), Rect::new(10, 0, 200, 60));
+        assert_eq!(a.intersect(&Rect::new(50, 40, 100, 100)), Some(Rect::new(50, 40, 60, 20)));
+        assert_eq!(a.intersect(&Rect::new(500, 500, 5, 5)), None);
+        assert_eq!(Rect::around(100, 100, 40, 20), Rect::new(80, 90, 40, 20));
+        assert_eq!(a.pad(5), Rect::new(5, 5, 110, 60));
+    }
+
+    #[test]
+    fn crop_keeps_the_area_and_maps_clicks() {
+        // A 2x shot already at logical size: 200x100 points on a monitor at (-200, 0).
+        let mut img = RgbaImage::new(200, 100);
+        img.put_pixel(60, 30, image::Rgba([255, 0, 0, 255]));
+        let shot = Shot { image: img, scale: 2.0, mon_x: -200, mon_y: 0, mon_w: 200, mon_h: 100 };
+        let out = crop(shot, Rect::new(-150, 20, 50, 40));
+        assert_eq!(out.image.dimensions(), (50, 40));
+        assert_eq!((out.mon_x, out.mon_y, out.mon_w, out.mon_h), (-150, 20, 50, 40));
+        // Global (-140, 30) was image (60, 30); in the crop it is (10, 10).
+        assert_eq!(out.image.get_pixel(10, 10), &image::Rgba([255, 0, 0, 255]));
     }
 
     #[test]

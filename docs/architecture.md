@@ -20,7 +20,7 @@ run       id, task_id, started_at, ended_at, paused_ms, status (recording | revi
           summary, prerequisites (JSON array)        <- written by analysis
 pause     id, run_id, started_at, ended_at, reason ("user" | "exclusion:<label>")
 frame     id, run_id, ts, path, phash, app, window_title, w, h, trigger (click | window | heartbeat),
-          ocr_text, redacted, deleted, mon_x, mon_y, mon_w, mon_h   <- monitor rect for click mapping
+          ocr_text, redacted, deleted, mon_x, mon_y, mon_w, mon_h   <- screen area shown, for click mapping
 event     id, run_id, ts, kind (click | shortcut | keycount | typed | window_change | idle),
           x, y, button, keys, app, window_title, payload (JSON)
 exclusion id, scope ("global" | "task:<id>"), kind (app | title_regex), pattern, mode (pause | blur)
@@ -73,6 +73,21 @@ heartbeat tick (2 s) ───────────────┘
   16x16 gradient hash is within 10 bits of the last kept frame. Click and window frames are always
   kept so click markers land on a real frame. Images are downscaled to logical pixels and stored
   as lossless WebP.
+- **Frames show the window being worked in**, not the whole display: the clicked monitor is
+  captured and cropped to the front window's rectangle (`Session::frame_area`), so
+  the desktop, other apps and their file names stay out of frames, OCR and exports. A click
+  outside that window (a menu, a popover) widens the crop by 320x160 points around the click so
+  its marker lands on the image. The frame stores the area it shows in `mon_*`, so click mapping
+  is unchanged. Settings → Screenshots → **Keep the whole screen** turns cropping off, and it is
+  off by itself where window sizes are unknown (Wayland).
+- **A click re-checks the front window** (`SessionConfig::window_probe`) after its 120 ms delay:
+  the window poller may not have seen the click bring another window forward yet. A click that
+  lands in an excluded window or in Handoff is dropped, and an allowed click is credited to the
+  window it landed in.
+- **Handoff's own window is left out of captures while recording** (`set_content_protected`:
+  `NSWindow.sharingType = none` on macOS, `WDA_EXCLUDEFROMCAPTURE` on Windows, nothing on Linux),
+  so it never shows behind the work. `HANDOFF_SHOW_IN_CAPTURE=1` keeps it visible, for
+  `scripts/readme-shots.sh`.
 - **Exclusion picker.** Settings offers app names for new exclusions from
   `capture::window::running_apps` (on macOS the regular apps from `NSWorkspace`, whose names
   equal the window owner names the gate compares against; elsewhere the owners of xcap's window
@@ -148,7 +163,8 @@ the composer for correction before it is saved.
 `handoff_export::export` writes `<dest>/<task-slug>-<date>/` with `guide.md`, `playbook.json`
 (schema in `docs/playbook-schema.json`) and `images/step-NN.webp`, each step's representative
 frame with that step's clicks drawn as red markers. Click positions are mapped from the OS's
-global coordinates onto the image through the monitor rectangle stored with the frame.
+global coordinates onto the image through the screen area stored with the frame, which
+`playbook.json` also gives per step as `image_area`.
 
 ## UI
 

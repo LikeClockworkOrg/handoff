@@ -4,7 +4,7 @@
 use crate::dedupe::{hash_string, Deduper};
 use crate::exclusions::ExclusionSet;
 use crate::input::{self, InputEvent};
-use crate::screen;
+use crate::screen::{self, Rect};
 use crate::window::{active_window, ActiveWindow};
 use crossbeam_channel::{bounded, select, tick, unbounded, Receiver, Sender};
 use handoff_store::{FrameTrigger, NewEvent, NewFrame};
@@ -60,7 +60,15 @@ pub struct SessionConfig {
     pub window_poll: Duration,
     pub dedupe_threshold: u32,
     pub capture_typed_text: bool,
+    /// Keep whole screens instead of cropping each frame to the window being worked in.
+    pub whole_screen: bool,
+    /// Asks the OS which window is in front; a click re-checks it before anything is kept.
+    pub window_probe: fn() -> Option<ActiveWindow>,
 }
+
+/// A click outside the window being worked in (a menu, a popover, another window) widens the
+/// frame by this much around the click, so its marker lands on the image.
+const CLICK_BOX: (u32, u32) = (320, 160);
 
 impl SessionConfig {
     pub fn new(run_id: i64, run_dir: PathBuf, exclusions: ExclusionSet) -> Self {
@@ -74,6 +82,8 @@ impl SessionConfig {
             window_poll: Duration::from_millis(250),
             dedupe_threshold: 10,
             capture_typed_text: false,
+            whole_screen: false,
+            window_probe: active_window,
         }
     }
 }
@@ -410,6 +420,26 @@ impl Worker {
                 self.flush_keys(true);
                 // The control under the pointer, while it is still there.
                 let target = crate::target::target_at(x, y);
+                let debounced = self
+                    .last_click_grab
+                    .map(|t| t.elapsed() < self.cfg.click_debounce)
+                    .unwrap_or(false);
+                if !debounced {
+                    std::thread::sleep(self.cfg.click_delay);
+                }
+                // The click may have brought another window to the front before the window poller
+                // noticed: ask again, so a click into an excluded window is never kept and the
+                // frame shows the window that was clicked.
+                let win = self
+                    .window_tracking
+                    .then(self.cfg.window_probe)
+                    .flatten()
+                    .unwrap_or_else(|| self.window.clone());
+                if crate::exclusions::is_ignored_app(&win.app)
+                    || self.cfg.exclusions.matches(&win.app, &win.title).is_some()
+                {
+                    return;
+                }
                 self.record_event(NewEvent {
                     run_id: self.cfg.run_id,
                     ts,
@@ -418,21 +448,17 @@ impl Worker {
                     y: Some(y.round() as i32),
                     button: Some(button.to_string()),
                     keys: None,
-                    app: self.window.app.clone(),
-                    window_title: self.window.title.clone(),
+                    app: win.app.clone(),
+                    window_title: win.title.clone(),
                     payload: target.map(|t| serde_json::json!({ "target": t }).to_string()),
                 });
-                let debounced = self
-                    .last_click_grab
-                    .map(|t| t.elapsed() < self.cfg.click_debounce)
-                    .unwrap_or(false);
                 if !debounced {
-                    std::thread::sleep(self.cfg.click_delay);
                     self.last_click_grab = Some(Instant::now());
-                    // Capture the monitor that was clicked: the window poller may not have caught
-                    // up yet, and the click has to land on the frame for its marker to be drawn.
+                    // Capture the monitor that was clicked, so the click lands on the frame and
+                    // its marker can be drawn.
                     let at = (x.round() as i32, y.round() as i32);
-                    self.grab_at(FrameTrigger::Click, crate::now_ms(), at);
+                    let area = self.frame_area(&win, Some(at));
+                    self.grab_at(FrameTrigger::Click, crate::now_ms(), at, area);
                 }
             }
             InputEvent::Key {
@@ -543,12 +569,29 @@ impl Worker {
 
     fn grab(&mut self, trigger: FrameTrigger, ts: i64) {
         let centre = self.window.centre();
-        self.grab_at(trigger, ts, centre);
+        let area = self.frame_area(&self.window.clone(), None);
+        self.grab_at(trigger, ts, centre, area);
     }
 
-    /// Screenshot the monitor containing `(x, y)` in global coordinates.
-    fn grab_at(&mut self, trigger: FrameTrigger, ts: i64, (x, y): (i32, i32)) {
-        let shot = match screen::capture_monitor_at(x, y) {
+    /// What a frame shows: the window being worked in, widened to take in a click outside it.
+    /// `None` (the whole monitor) when whole screens are wanted or the window's size is unknown,
+    /// as on desktops that do not report windows.
+    fn frame_area(&self, win: &ActiveWindow, click: Option<(i32, i32)>) -> Option<Rect> {
+        if self.cfg.whole_screen || win.w == 0 || win.h == 0 {
+            return None;
+        }
+        let area = Rect::new(win.x, win.y, win.w, win.h);
+        Some(match click {
+            Some((x, y)) if !area.contains(x, y) => {
+                area.union(&Rect::around(x, y, CLICK_BOX.0, CLICK_BOX.1))
+            }
+            _ => area,
+        })
+    }
+
+    /// Screenshot the monitor containing `(x, y)` in global coordinates, cropped to `area`.
+    fn grab_at(&mut self, trigger: FrameTrigger, ts: i64, (x, y): (i32, i32), area: Option<Rect>) {
+        let shot = match screen::capture_area((x, y), area) {
             Ok(s) => s,
             Err(e) => {
                 tracing::warn!(error = %e, "screenshot failed");
@@ -649,7 +692,8 @@ mod tests {
 
     fn worker(sink: Arc<MemSink>, exclusions: ExclusionSet) -> Worker {
         let dir = std::env::temp_dir().join(format!("handoff-test-{}", std::process::id()));
-        let cfg = SessionConfig::new(1, dir, exclusions);
+        let mut cfg = SessionConfig::new(1, dir, exclusions);
+        cfg.window_probe = || None;
         let shared = Arc::new(Mutex::new(StatusEvent {
             run_id: 1,
             state: CaptureState::Recording,
@@ -837,5 +881,48 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(events[0].payload.as_ref().unwrap()).unwrap();
         assert_eq!(v["text"], "H\n");
         assert_eq!(v["count"], 4);
+    }
+
+    fn at(app: &str, title: &str, x: i32, y: i32, w: u32, h: u32) -> ActiveWindow {
+        ActiveWindow { app: app.into(), title: title.into(), x, y, w, h }
+    }
+
+    #[test]
+    fn frames_show_the_window_and_a_click_outside_it() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink, ExclusionSet::default());
+        let safari = at("Safari", "Portal", 100, 50, 800, 600);
+        assert_eq!(w.frame_area(&safari, None), Some(Rect::new(100, 50, 800, 600)));
+        assert_eq!(w.frame_area(&safari, Some((500, 300))), Some(Rect::new(100, 50, 800, 600)));
+        // A click in the menu bar, above the window: the frame grows to take it in.
+        assert_eq!(w.frame_area(&safari, Some((40, 5))), Some(Rect::new(-120, -75, 1020, 725)));
+        // Window size unknown: the whole monitor.
+        assert_eq!(w.frame_area(&at("Safari", "Portal", 0, 0, 0, 0), None), None);
+        w.cfg.whole_screen = true;
+        assert_eq!(w.frame_area(&safari, None), None);
+    }
+
+    #[test]
+    fn a_click_that_brings_an_excluded_window_forward_is_dropped() {
+        let sink = Arc::new(MemSink::default());
+        let set = ExclusionSet::new(vec![crate::exclusions::Rule::new(
+            handoff_store::ExclusionKind::TitleRegex,
+            "payslip",
+            handoff_store::ExclusionMode::Pause,
+        )]);
+        let mut w = worker(sink.clone(), set);
+        w.cfg.click_delay = Duration::ZERO;
+        w.on_window(win("Safari", "Portal"));
+        // The poller still says Safari, but the click has already brought the payslip forward.
+        w.cfg.window_probe = || Some(at("Preview", "payslip-october.pdf", 0, 0, 400, 300));
+        w.on_input(InputEvent::Click { ts: 1, x: 10.0, y: 10.0, button: "left" });
+        let events = sink.events.lock().unwrap();
+        assert_eq!(events.len(), 1, "only the window change, not the click: {events:?}");
+        drop(events);
+        // A click that lands in another, allowed window is credited to that window.
+        w.cfg.window_probe = || Some(at("Finder", "Invoices", 0, 0, 400, 300));
+        w.on_input(InputEvent::Click { ts: 2, x: 10.0, y: 10.0, button: "left" });
+        let events = sink.events.lock().unwrap();
+        assert_eq!(events.last().map(|e| (e.kind.as_str(), e.app.as_str())), Some(("click", "Finder")));
     }
 }

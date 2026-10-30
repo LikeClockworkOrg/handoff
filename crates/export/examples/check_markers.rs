@@ -14,7 +14,7 @@
 //! 1. a marker pixel (RGB 220,38,38) is drawn at the image point,
 //! 2. the recorded screen point is one the harness clicked, and
 //! 3. the image point falls inside the clicked control, mapped onto the image through the
-//!    display it was on.
+//!    part of the screen the image shows (`image_area`: the window, or the whole display).
 //!
 //! Prints one line per click and exits non-zero when any check fails.
 
@@ -126,17 +126,22 @@ fn run(export: &Path, clicks_path: &Path, displays_path: &Path) -> anyhow::Resul
                 (None, _) => problems.push(format!("screen ({sx},{sy}) matches no harness click")),
                 (_, None) => problems.push(format!("screen ({sx},{sy}) is on no display")),
                 (Some(h), Some(d)) => {
-                    // The step image covers display `d`; its pixels per point.
-                    let k = img.width() as f64 / d.w;
-                    let ex = (sx - d.x) * k;
-                    let ey = (sy - d.y) * k;
+                    // The step image covers `image_area` (the window, or display `d` in older
+                    // exports); its pixels per point.
+                    let (ax, ay, aw) = step["image_area"]
+                        .as_object()
+                        .and_then(|a| Some((a["x"].as_f64()?, a["y"].as_f64()?, a["w"].as_f64()?)))
+                        .unwrap_or((d.x, d.y, d.w));
+                    let k = img.width() as f64 / aw;
+                    let ex = (sx - ax) * k;
+                    let ey = (sy - ay) * k;
                     if (ex - ix as f64).abs() > 2.0 || (ey - iy as f64).abs() > 2.0 {
                         problems.push(format!(
                             "image point ({ix},{iy}) but display mapping gives ({ex:.0},{ey:.0})"
                         ));
                     }
                     if let Some([rx, ry, rw, rh]) = h.rect {
-                        let (x0, y0) = ((rx - d.x) * k, (ry - d.y) * k);
+                        let (x0, y0) = ((rx - ax) * k, (ry - ay) * k);
                         let (x1, y1) = (x0 + rw * k, y0 + rh * k);
                         let t = RECT_TOLERANCE;
                         let inside = (ix as f64) >= x0 - t

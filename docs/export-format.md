@@ -44,7 +44,7 @@ important fields:
 |---|---|
 | `task`, `summary`, `prerequisites` | Same as the guide header |
 | `usually_takes` | `runs`, `median_ms`, `min_ms`, `max_ms`, optional quartiles |
-| `steps[]` | `index`, `title`, `detail`, `app`, `window_title`, `offset_ms`, `duration_ms`, `image`, `clicks[]`, `shortcuts[]`, `typed[]`, `screen_text`, `notes[]`, `user_edited` |
+| `steps[]` | `index`, `title`, `detail`, `app`, `window_title`, `offset_ms`, `duration_ms`, `image`, `image_area` (the part of the screen the screenshot shows, in the same coordinates as `screen` below: usually the window being worked in), `clicks[]`, `shortcuts[]`, `typed[]`, `screen_text`, `notes[]`, `user_edited` |
 | `steps[].clicks[]` | `offset_ms`, `button`, `target` (the control clicked, e.g. `{"role": "button", "label": "Download remittance"}`, when the system could name it), `screen` (OS coordinates at recording time) and `image` (pixel position in that step's screenshot) |
 | `steps[].notes[]` | What the recorder said or wrote about the step: treat as instructions |
 | `notes[]` | Every note with its `offset_ms`, `duration_ms`, `text` and `source` (`typed` or `voice`) |

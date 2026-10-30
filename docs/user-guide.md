@@ -4,8 +4,8 @@ For the person whose work is being handed over. No technical knowledge needed.
 
 ## What Handoff does
 
-You do a task the way you always do it. Handoff watches, takes screenshots when you click or
-switch windows, and notes which app was in front. Afterwards it turns that into a guide: the
+You do a task the way you always do it. Handoff watches, takes screenshots of the window you are
+working in when you click or switch windows, and notes which app was in front. Afterwards it turns that into a guide: the
 steps, with screenshots, and how long the task usually takes. You check the guide, fix any
 wording, remove anything private, and export a folder to give to whoever takes over.
 
@@ -104,6 +104,10 @@ after the task and the date. Inside:
 
 Leave **Count this run** ticked so the recording counts toward how long the task usually takes;
 **Count without exporting** does that without writing a guide.
+
+Screenshots show only the window you were working in (and the area around a click outside
+it), so your desktop and other apps are not in the guide. To keep whole screens, for a task that
+uses several windows side by side, turn on **Keep the whole screen** in Settings before recording.
 
 Typed text is only included when **Record what I type** was on. Even then, card numbers, ID
 numbers, email addresses, phone numbers and anything typed after a password prompt are replaced

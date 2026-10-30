@@ -204,6 +204,15 @@
     }
   }
 
+  async function setArea(whole: boolean) {
+    try {
+      await api.setSetting("screenshot_area", whole ? "screen" : "window");
+      settings = await api.getSettings();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
   async function setTyped(on: boolean) {
     try {
       await api.setSetting("capture_typed_text", on ? "true" : "false");
@@ -316,6 +325,23 @@
 </div>
 
 {#if settings}
+  <div class="panel">
+    <h2>Screenshots</h2>
+    <label class="switch">
+      <input
+        type="checkbox"
+        checked={settings.screenshot_area === "screen"}
+        onchange={(e) => setArea((e.target as HTMLInputElement).checked)}
+      />
+      Keep the whole screen
+    </label>
+    <p class="muted">
+      When off, each screenshot shows only the window you are working in, so your desktop, other
+      apps and their file names stay out of the guide. Turn it on for tasks that use several
+      windows side by side. Applies to the next recording.
+    </p>
+  </div>
+
   <div class="panel">
     <h2>Typing</h2>
     <label class="switch">
