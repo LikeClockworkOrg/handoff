@@ -132,6 +132,7 @@ pub fn run() {
             commands::analyze::set_step_keep,
             commands::notes::add_note_now,
             commands::settings::check_input,
+            commands::settings::test_screenshot,
             tray::note_closed,
             commands::notes::add_note,
             commands::notes::list_notes,

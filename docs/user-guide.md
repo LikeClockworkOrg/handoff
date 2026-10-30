@@ -17,6 +17,13 @@ Nothing leaves your computer. There is no account and no upload.
    Screen Recording, Accessibility and Input Monitoring. Press Grant for each, then quit and
    reopen Handoff (macOS only applies Screen Recording after a restart). Move the mouse and check
    Settings again: "Input hook verified" means everything works.
+
+   On Linux, open Settings → **This desktop** to see what works on your desktop. On Wayland,
+   Handoff reads the keyboard and mouse from the input devices, which needs your user in the
+   `input` group: run `sudo usermod -aG input $USER` once, then log out and back in. Wayland
+   limits a few things: typed text is not recorded (keys and shortcuts are), clicks have no
+   position except on Hyprland, and on desktops that do not say which window is in front
+   (GNOME) exclusions cannot pause a recording. X11, KDE Plasma and Hyprland do.
 2. In Settings, under **Never record these**, add the apps that must stay private, for example
    Mail, Slack, WhatsApp, 1Password, or your banking site's window title. For an app, choose it
    from **Pick an app…**, which lists the apps open now and the ones seen in your recordings,

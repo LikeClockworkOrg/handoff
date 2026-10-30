@@ -34,6 +34,9 @@ pub enum InputEvent {
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct InputStatus {
     pub started: bool,
+    /// How input is read: "event tap" (macOS), "X11 hook" or "input devices" (Linux, Wayland),
+    /// "Windows hook".
+    pub method: &'static str,
     /// Total events observed since start; stays at zero on macOS until Accessibility and Input
     /// Monitoring are granted, which is how the permissions checklist verifies them.
     pub events_seen: u64,
@@ -136,6 +139,32 @@ fn active() -> bool {
 fn update_listening() {
     #[cfg(target_os = "macos")]
     mac_tap::set_enabled(active());
+    #[cfg(target_os = "linux")]
+    if wayland() && active() {
+        evdev_hook::start_if_needed();
+    }
+}
+
+/// A Linux Wayland session, where the X11 hook sees only XWayland apps and input is read from
+/// the input devices instead.
+#[cfg(target_os = "linux")]
+fn wayland() -> bool {
+    std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v.eq_ignore_ascii_case("wayland"))
+        || std::env::var("WAYLAND_DISPLAY").is_ok_and(|v| !v.is_empty())
+}
+
+fn method() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "event tap"
+    } else if cfg!(target_os = "windows") {
+        "Windows hook"
+    } else {
+        #[cfg(target_os = "linux")]
+        if wayland() {
+            return "input devices";
+        }
+        "X11 hook"
+    }
 }
 
 /// Start the global listener if it is not running yet. Safe to call repeatedly.
@@ -146,6 +175,11 @@ fn ensure_started() {
         return;
     }
     *started = true;
+    // On Wayland the input devices are read instead (evdev_hook), opened only while wanted.
+    #[cfg(target_os = "linux")]
+    if wayland() {
+        return;
+    }
     std::thread::Builder::new()
         .name("handoff-input".into())
         .spawn(listen)
@@ -193,6 +227,7 @@ pub fn status() -> InputStatus {
     let h = hub();
     InputStatus {
         started: *h.started.lock().unwrap(),
+        method: method(),
         events_seen: h.events_seen.load(Ordering::Relaxed),
         error: h.error.lock().unwrap().clone(),
     }
@@ -481,6 +516,140 @@ fn on_event(event: rdev::Event) {
 }
 
 /// Readable key name: single letters uppercase, others as rdev spells them.
+/// evdev key codes of the modifier keys, and which modifier each is.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn evdev_modifier(code: u16) -> Option<fn(&mut Modifiers, bool)> {
+    Some(match code {
+        42 | 54 => |m, on| m.shift = on,         // KEY_LEFTSHIFT, KEY_RIGHTSHIFT
+        29 | 97 => |m, on| m.ctrl = on,          // KEY_LEFTCTRL, KEY_RIGHTCTRL
+        56 | 100 => |m, on| m.alt = on,          // KEY_LEFTALT, KEY_RIGHTALT
+        125 | 126 => |m, on| m.meta = on,        // KEY_LEFTMETA, KEY_RIGHTMETA
+        _ => return None,
+    })
+}
+
+/// evdev mouse button codes by name (BTN_LEFT, BTN_RIGHT, BTN_MIDDLE).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn evdev_button(code: u16) -> Option<&'static str> {
+    match code {
+        0x110 => Some("left"),
+        0x111 => Some("right"),
+        0x112 => Some("middle"),
+        _ => None,
+    }
+}
+
+/// An evdev key code as rdev names it: X11 key codes are evdev codes plus 8.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn evdev_key(code: u16) -> rdev::Key {
+    rdev::linux_key_from_code(code as u32 + 8)
+}
+
+/// `hyprctl cursorpos` prints "x, y" in global layout coordinates.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_cursorpos(out: &str) -> Option<(f64, f64)> {
+    let (x, y) = out.trim().split_once(',')?;
+    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+}
+
+/// Linux on Wayland: read keyboards and pointers from /dev/input, which needs the user in the
+/// `input` group. Devices are opened only while input is wanted (a recording or the Settings
+/// check) and closed when it is not. Wayland does not give apps the pointer position: it comes
+/// from the compositor where one tells (Hyprland), and is otherwise unknown, so a click is kept
+/// without a marker. Characters are not available here, only keys, so typed text is not.
+#[cfg(target_os = "linux")]
+mod evdev_hook {
+    use super::{active, emit_click, emit_key, evdev_button, evdev_key, evdev_modifier, hub, parse_cursorpos, seen, Modifiers};
+    use std::os::fd::AsRawFd;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+
+    pub const NO_ACCESS: &str = "Handoff cannot read the keyboard and mouse: on Wayland it reads them from /dev/input, \
+        which needs your user in the input group. Run: sudo usermod -aG input $USER, then log out and back in.";
+
+    fn open() -> Vec<evdev::Device> {
+        evdev::enumerate()
+            .map(|(_, d)| d)
+            .filter(|d| {
+                d.supported_keys()
+                    .is_some_and(|k| k.contains(evdev::Key::KEY_A) || k.contains(evdev::Key::BTN_LEFT))
+            })
+            .collect()
+    }
+
+    fn cursor() -> (f64, f64) {
+        if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+            if let Ok(out) = std::process::Command::new("hyprctl").arg("cursorpos").output() {
+                if let Some(p) = parse_cursorpos(&String::from_utf8_lossy(&out.stdout)) {
+                    return p;
+                }
+            }
+        }
+        (f64::NAN, f64::NAN)
+    }
+
+    pub fn start_if_needed() {
+        if RUNNING.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        std::thread::Builder::new()
+            .name("handoff-evdev".into())
+            .spawn(run)
+            .expect("spawn input thread");
+    }
+
+    fn run() {
+        let mut devices = open();
+        if devices.is_empty() {
+            *hub().error.lock().unwrap() = Some(NO_ACCESS.into());
+            RUNNING.store(false, Ordering::SeqCst);
+            return;
+        }
+        *hub().error.lock().unwrap() = None;
+        tracing::info!(devices = devices.len(), "reading input devices");
+        let mut mods = Modifiers::default();
+        while active() {
+            let mut fds: Vec<libc::pollfd> = devices
+                .iter()
+                .map(|d| libc::pollfd { fd: d.as_raw_fd(), events: libc::POLLIN, revents: 0 })
+                .collect();
+            let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, 250) };
+            if n <= 0 {
+                continue;
+            }
+            for (dev, fd) in devices.iter_mut().zip(&fds) {
+                if fd.revents & libc::POLLIN == 0 {
+                    continue;
+                }
+                let Ok(events) = dev.fetch_events() else { continue };
+                for ev in events {
+                    if ev.event_type() != evdev::EventType::KEY || !seen() {
+                        continue;
+                    }
+                    let (code, value) = (ev.code(), ev.value());
+                    if let Some(set) = evdev_modifier(code) {
+                        set(&mut mods, value != 0);
+                    } else if value == 1 {
+                        if let Some(button) = evdev_button(code) {
+                            let (x, y) = cursor();
+                            emit_click(button, x, y);
+                        } else {
+                            emit_key(evdev_key(code), &mods, None);
+                        }
+                    }
+                }
+            }
+        }
+        drop(devices); // closed until input is wanted again
+        RUNNING.store(false, Ordering::SeqCst);
+        // Wanted again just as this stopped: start over.
+        if active() {
+            start_if_needed();
+        }
+    }
+}
+
 pub fn key_name(key: rdev::Key) -> String {
     let s = format!("{key:?}");
     match s.strip_prefix("Key") {
@@ -519,6 +688,25 @@ mod tests {
         assert!(active(), "the Settings check reads for a while");
         hub().checking_until.store(0, Ordering::SeqCst);
         assert!(!active());
+    }
+
+    #[test]
+    fn evdev_codes_read_like_the_other_hooks() {
+        assert_eq!(key_name(evdev_key(30)), "A"); // KEY_A
+        assert_eq!(key_name(evdev_key(31)), "S"); // KEY_S
+        assert_eq!(key_name(evdev_key(28)), "Return"); // KEY_ENTER
+        assert_eq!(key_name(evdev_key(2)), "1"); // KEY_1
+        assert_eq!(evdev_button(0x110), Some("left"));
+        assert_eq!(evdev_button(30), None);
+        let mut m = Modifiers::default();
+        evdev_modifier(29).unwrap()(&mut m, true); // left Ctrl down
+        evdev_modifier(42).unwrap()(&mut m, true); // left Shift down
+        assert_eq!(m.held(), ["Ctrl", "Shift"]);
+        evdev_modifier(29).unwrap()(&mut m, false);
+        assert_eq!(m.held(), ["Shift"]);
+        assert!(evdev_modifier(30).is_none());
+        assert_eq!(parse_cursorpos("1280, 720\n"), Some((1280.0, 720.0)));
+        assert_eq!(parse_cursorpos("nonsense"), None);
     }
 
     #[test]
