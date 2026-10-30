@@ -83,6 +83,7 @@ fn step_from_row(r: &Row) -> rusqlite::Result<Step> {
         user_edited: r.get::<_, i64>(10)? != 0,
         detour: r.get::<_, i64>(11)? != 0,
         keep: r.get::<_, Option<i64>>(12)?.map(|k| k != 0),
+        markup: r.get::<_, Option<String>>(13)?.and_then(|j| serde_json::from_str(&j).ok()),
     })
 }
 
@@ -105,7 +106,7 @@ const FRAME_COLS: &str = "id, run_id, ts, path, phash, app, window_title, w, h, 
                           redacted, deleted, mon_x, mon_y, mon_w, mon_h";
 const EVENT_COLS: &str = "id, run_id, ts, kind, x, y, button, keys, app, window_title, payload";
 const STEP_COLS: &str = "id, run_id, idx, started_at, ended_at, app, title, description, frame_id, \
-                         confidence, user_edited, detour, keep";
+                         confidence, user_edited, detour, keep, markup";
 
 /// Sum of a set of possibly overlapping closed intervals, with overlaps counted once.
 pub fn merged_interval_ms(intervals: &mut Vec<(i64, i64)>) -> i64 {
@@ -620,31 +621,139 @@ impl Store {
 
     // ---- steps ----
 
+    /// Write a run's steps afresh, keeping the ones the person edited: a new step that mostly
+    /// covers the time of an edited one is dropped (the edited one stands for it), and the rest
+    /// go in time order around the edited steps, which keep their order.
     pub fn replace_steps(&mut self, run_id: i64, steps: &[NewStep]) -> Result<()> {
+        let edited: Vec<Step> = self.steps(run_id)?.into_iter().filter(|s| s.user_edited).collect();
         let tx = self.conn.transaction()?;
-        tx.execute(
-            "DELETE FROM step WHERE run_id = ?1 AND user_edited = 0",
-            [run_id],
-        )?;
-        for s in steps {
-            tx.execute(
-                "INSERT INTO step (run_id, idx, started_at, ended_at, app, title, description, frame_id, confidence, detour) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                params![
-                    run_id,
-                    s.idx,
-                    s.started_at,
-                    s.ended_at,
-                    s.app,
-                    s.title,
-                    s.description,
-                    s.frame_id,
-                    s.confidence,
-                    s.detour as i64
-                ],
-            )?;
+        tx.execute("DELETE FROM step WHERE run_id = ?1 AND user_edited = 0", [run_id])?;
+        let fresh: Vec<&NewStep> = steps
+            .iter()
+            .filter(|n| {
+                let len = (n.ended_at - n.started_at).max(1);
+                !edited.iter().any(|e| (n.ended_at.min(e.ended_at) - n.started_at.max(e.started_at)) * 2 > len)
+            })
+            .collect();
+        // Each new step goes after the last edited step that started before it.
+        enum Slot<'a> {
+            Edited(&'a Step),
+            New(&'a NewStep),
+        }
+        let started = |o: &Slot| match o {
+            Slot::Edited(e) => e.started_at,
+            Slot::New(n) => n.started_at,
+        };
+        let mut order: Vec<Slot> = edited.iter().map(Slot::Edited).collect();
+        for n in fresh {
+            let at = order.iter().rposition(|o| started(o) <= n.started_at).map(|p| p + 1).unwrap_or(0);
+            order.insert(at, Slot::New(n));
+        }
+        for (idx, o) in order.iter().enumerate() {
+            match o {
+                Slot::Edited(e) => {
+                    tx.execute("UPDATE step SET idx = ?2 WHERE id = ?1", params![e.id, idx as i64])?;
+                }
+                Slot::New(s) => {
+                    tx.execute(
+                        "INSERT INTO step (run_id, idx, started_at, ended_at, app, title, description, frame_id, confidence, detour) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                        params![
+                            run_id,
+                            idx as i64,
+                            s.started_at,
+                            s.ended_at,
+                            s.app,
+                            s.title,
+                            s.description,
+                            s.frame_id,
+                            s.confidence,
+                            s.detour as i64
+                        ],
+                    )?;
+                }
+            }
         }
         tx.commit()?;
+        Ok(())
+    }
+
+    /// Swap two steps' places in the guide. Both count as edited, so writing again keeps the order.
+    pub fn swap_steps(&mut self, a: i64, b: i64) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        let idx = |id: i64| tx.query_row("SELECT idx FROM step WHERE id = ?1", [id], |r| r.get::<_, i64>(0));
+        let (ia, ib) = (idx(a)?, idx(b)?);
+        tx.execute("UPDATE step SET idx = ?2, user_edited = 1 WHERE id = ?1", params![a, ib])?;
+        tx.execute("UPDATE step SET idx = ?2, user_edited = 1 WHERE id = ?1", params![b, ia])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Fold step `gone` into step `keep`: one step over both times, `keep`'s title and
+    /// screenshot, both descriptions.
+    pub fn merge_steps(&mut self, keep: i64, gone: i64) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        let get = |id: i64| tx.query_row(&format!("SELECT {STEP_COLS} FROM step WHERE id = ?1"), [id], step_from_row);
+        let (k, g) = (get(keep)?, get(gone)?);
+        let description = [k.description.trim(), g.description.trim()]
+            .into_iter()
+            .filter(|d| !d.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        tx.execute(
+            "UPDATE step SET started_at = ?2, ended_at = ?3, description = ?4, user_edited = 1 WHERE id = ?1",
+            params![keep, k.started_at.min(g.started_at), k.ended_at.max(g.ended_at), description],
+        )?;
+        tx.execute("DELETE FROM step WHERE id = ?1", [gone])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Split a step at `at` (a time inside it): the second part starts there, shows `frame_id`
+    /// and comes right after the first. Returns the new step's id.
+    pub fn split_step(&mut self, step_id: i64, at: i64, frame_id: Option<i64>) -> Result<i64> {
+        let tx = self.conn.transaction()?;
+        let s = tx.query_row(&format!("SELECT {STEP_COLS} FROM step WHERE id = ?1"), [step_id], step_from_row)?;
+        if at <= s.started_at || at >= s.ended_at {
+            return Err(StoreError::Invalid("A step can only be split at a screenshot inside it.".into()));
+        }
+        tx.execute("UPDATE step SET idx = idx + 1 WHERE run_id = ?1 AND idx > ?2", params![s.run_id, s.idx])?;
+        tx.execute("UPDATE step SET ended_at = ?2, user_edited = 1 WHERE id = ?1", params![step_id, at])?;
+        tx.execute(
+            "INSERT INTO step (run_id, idx, started_at, ended_at, app, title, description, frame_id, confidence, detour, keep, user_edited) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, '', ?7, NULL, ?8, ?9, 1)",
+            params![
+                s.run_id,
+                s.idx + 1,
+                at,
+                s.ended_at,
+                s.app,
+                format!("{} (continued)", s.title),
+                frame_id,
+                s.detour as i64,
+                s.keep.map(|k| k as i64)
+            ],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.commit()?;
+        Ok(id)
+    }
+
+    /// Show another screenshot for the step; what was drawn on the old one goes with it.
+    pub fn set_step_frame(&self, step_id: i64, frame_id: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE step SET frame_id = ?2, markup = NULL, user_edited = 1 WHERE id = ?1",
+            params![step_id, frame_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_step_markup(&self, step_id: i64, markup: Option<&Markup>) -> Result<()> {
+        let json = markup.filter(|m| m.crop.is_some() || !m.shapes.is_empty()).map(serde_json::to_string).transpose()?;
+        self.conn.execute(
+            "UPDATE step SET markup = ?2, user_edited = 1 WHERE id = ?1",
+            params![step_id, json],
+        )?;
         Ok(())
     }
 
@@ -849,10 +958,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         {
             let s = Store::open(dir.path()).unwrap();
-            assert_eq!(s.schema_version().unwrap(), 6);
+            assert_eq!(s.schema_version().unwrap(), 7);
         }
         let s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 6);
+        assert_eq!(s.schema_version().unwrap(), 7);
     }
 
     #[test]
@@ -1165,5 +1274,77 @@ mod tests {
         assert_eq!(s.procedure_fixes(t.id).unwrap().iter().map(|f| f.0).collect::<Vec<_>>(), [a, b]);
         s.delete_procedure_fix(t.id, a).unwrap();
         assert_eq!(s.procedure_fixes(t.id).unwrap(), [(b, r#"{"kind":"merge","a":1,"b":2}"#.to_string())]);
+    }
+
+    fn three_steps(s: &mut Store) -> (i64, Vec<Step>) {
+        let t = s.get_or_create_task("x", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        let step = |idx: i64, title: &str| NewStep {
+            idx,
+            started_at: idx * 10_000,
+            ended_at: idx * 10_000 + 9_000,
+            app: "Safari".into(),
+            title: title.into(),
+            description: format!("{title}."),
+            frame_id: None,
+            confidence: None,
+            detour: false,
+        };
+        s.replace_steps(run.id, &[step(0, "Open"), step(1, "Approve"), step(2, "Save")]).unwrap();
+        (run.id, s.steps(run.id).unwrap())
+    }
+
+    #[test]
+    fn writing_again_does_not_repeat_an_edited_step() {
+        let (_d, mut s) = store();
+        let (run, steps) = three_steps(&mut s);
+        s.update_step_text(steps[1].id, "Approve the invoice", "Check the PO first.").unwrap();
+        s.swap_steps(steps[1].id, steps[2].id).unwrap(); // the person wants Save before Approve
+        // The model writes the same three again.
+        let again: Vec<NewStep> = steps
+            .iter()
+            .map(|st| NewStep {
+                idx: st.idx,
+                started_at: st.started_at,
+                ended_at: st.ended_at,
+                app: st.app.clone(),
+                title: format!("{} (new)", st.title),
+                description: String::new(),
+                frame_id: None,
+                confidence: None,
+                detour: false,
+            })
+            .collect();
+        s.replace_steps(run, &again).unwrap();
+        let titles: Vec<String> = s.steps(run).unwrap().into_iter().map(|st| st.title).collect();
+        assert_eq!(titles, ["Open (new)", "Save", "Approve the invoice"], "edited steps stand, in their order");
+    }
+
+    #[test]
+    fn steps_merge_split_and_take_another_screenshot() {
+        let (_d, mut s) = store();
+        let (run, steps) = three_steps(&mut s);
+        s.merge_steps(steps[0].id, steps[1].id).unwrap();
+        let after = s.steps(run).unwrap();
+        assert_eq!(after.len(), 2);
+        assert_eq!((after[0].started_at, after[0].ended_at), (0, 19_000));
+        assert_eq!(after[0].description, "Open. Approve.");
+        let f7 = s.insert_frame(&frame(run, 12_000, "Safari", "0007.webp")).unwrap();
+        let f9 = s.insert_frame(&frame(run, 25_000, "Safari", "0009.webp")).unwrap();
+        let new = s.split_step(after[0].id, 12_000, Some(f7)).unwrap();
+        let after = s.steps(run).unwrap();
+        assert_eq!(after.iter().map(|st| st.title.as_str()).collect::<Vec<_>>(), ["Open", "Open (continued)", "Save"]);
+        assert_eq!((after[1].id, after[1].started_at, after[1].frame_id), (new, 12_000, Some(f7)));
+        assert_eq!(after[0].ended_at, 12_000);
+        assert!(s.split_step(after[2].id, 5, None).is_err(), "outside the step");
+        let markup = Markup {
+            crop: Some(Area { x: 10, y: 20, w: 300, h: 200 }),
+            shapes: vec![Shape { kind: ShapeKind::Arrow, x1: 0, y1: 0, x2: 50, y2: 60 }],
+        };
+        s.set_step_markup(after[2].id, Some(&markup)).unwrap();
+        assert_eq!(s.steps(run).unwrap()[2].markup.as_ref(), Some(&markup));
+        s.set_step_frame(after[2].id, f9).unwrap();
+        let st = &s.steps(run).unwrap()[2];
+        assert_eq!((st.frame_id, st.markup.is_none(), st.user_edited), (Some(f9), true, true), "drawing went with the old screenshot");
     }
 }

@@ -268,6 +268,41 @@ pub struct Step {
     /// The person's choice: `Some(true)` in the guide, `Some(false)` left out, `None` follows
     /// `detour`.
     pub keep: Option<bool>,
+    /// What the person drew on the step's screenshot, if anything.
+    pub markup: Option<Markup>,
+}
+
+/// A crop and drawn shapes on a step's screenshot, in the frame's pixel coordinates.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Markup {
+    pub crop: Option<Area>,
+    #[serde(default)]
+    pub shapes: Vec<Shape>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Area {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// A box (corners `x1,y1` and `x2,y2`) or an arrow (from `x1,y1`, pointing at `x2,y2`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shape {
+    pub kind: ShapeKind,
+    pub x1: i32,
+    pub y1: i32,
+    pub x2: i32,
+    pub y2: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShapeKind {
+    Box,
+    Arrow,
 }
 
 impl Step {

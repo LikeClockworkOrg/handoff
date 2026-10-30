@@ -88,6 +88,9 @@ pub fn guide(input: &ExportInput, export_dir: &Path) -> String {
         if !step.app.is_empty() {
             facts.push(format!("Where: {}", esc(&step.app)));
         }
+        for s in crate::scrolls_in(&input.events, step.started_at, step.ended_at) {
+            facts.push(esc(&s.line()));
+        }
         let clicks = clicks_in(&input.events, step.started_at, step.ended_at).len();
         if clicks > 0 {
             facts.push(format!("{clicks} click{} (marked in red)", if clicks == 1 { "" } else { "s" }));

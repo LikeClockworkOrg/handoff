@@ -68,6 +68,19 @@
               }
             }
           },
+          "scrolls": {
+            "type": "array",
+            "description": "Scrolls in the step, in order, each with the label of the control clicked after it: scroll before looking for that control",
+            "items": {
+              "type": "object",
+              "required": ["direction", "distance"],
+              "properties": {
+                "direction": { "enum": ["up", "down", "left", "right"] },
+                "distance": { "type": "integer", "minimum": 0, "description": "Points" },
+                "to": { "type": ["string", "null"] }
+              }
+            }
+          },
           "shortcuts": { "type": "array", "items": { "type": "string" } },
           "typed": { "type": "array", "items": { "type": "string" }, "description": "Only present when typed-text capture was on and included in the export" },
           "screen_text": { "type": ["string", "null"], "description": "OCR of the step's screenshot" },

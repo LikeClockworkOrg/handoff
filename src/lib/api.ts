@@ -157,6 +157,21 @@ export interface Step {
   detour: boolean;
   /** The person's choice: true in the guide, false left out, null follows `detour`. */
   keep: boolean | null;
+  /** A crop and boxes or arrows drawn on the step's screenshot, in its pixels. */
+  markup: Markup | null;
+}
+
+export interface Shape {
+  kind: "box" | "arrow";
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface Markup {
+  crop: { x: number; y: number; w: number; h: number } | null;
+  shapes: Shape[];
 }
 
 /** Whether a step goes into the guide. */
@@ -226,6 +241,7 @@ export interface ExportResult {
   guide_path: string;
   html_path: string;
   pdf_path: string;
+  docx_path: string;
   playbook_path: string;
   images: number;
 }
@@ -386,6 +402,14 @@ export const api = {
     invoke<Step[]>("update_step", { runId, stepId, title, description }),
   setStepKeep: (runId: number, stepId: number, keep: boolean | null) =>
     invoke<Step[]>("set_step_keep", { runId, stepId, keep }),
+  swapSteps: (runId: number, a: number, b: number) => invoke<Step[]>("swap_steps", { runId, a, b }),
+  mergeSteps: (runId: number, keep: number, gone: number) => invoke<Step[]>("merge_steps", { runId, keep, gone }),
+  splitStep: (runId: number, stepId: number, frameId: number) =>
+    invoke<Step[]>("split_step", { runId, stepId, frameId }),
+  setStepFrame: (runId: number, stepId: number, frameId: number) =>
+    invoke<Step[]>("set_step_frame", { runId, stepId, frameId }),
+  setStepMarkup: (runId: number, stepId: number, markup: Markup | null) =>
+    invoke<Step[]>("set_step_markup", { runId, stepId, markup }),
   addNoteNow: (text: string, source: "typed" | "voice") => invoke<Note>("add_note_now", { text, source }),
   addNote: (runId: number, startTs: number, endTs: number, text: string, source: "typed" | "voice") =>
     invoke<Note[]>("add_note", { runId, startTs, endTs, text, source }),

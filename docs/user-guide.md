@@ -57,6 +57,9 @@ Nothing leaves your computer. There is no account and no upload.
 
 The timer shows active time only: pauses and excluded apps are not counted.
 
+Scrolling is recorded too: when you scroll down a long page to reach a button, the step says
+"Scroll down to “Confirm payment”" and its screenshot shows where you scrolled to.
+
 ### From the menu bar
 
 Handoff's icon in the menu bar (the notification area on Windows and Linux) does the same
@@ -110,6 +113,16 @@ that is not there, Handoff uses a plain title instead.
 Click any title or description to change it. Your edits are kept even if you press **Write
 again** later.
 
+**Edit** under a step opens more:
+
+- **Move up** and **Move down** change its place in the guide; **Merge with the next step** makes
+  one step of two.
+- **Screenshots in this step** lists every screenshot taken during it. **Show this** puts another
+  one in the guide; **Split here** starts a new step at that screenshot.
+- **Box**, **Arrow** and **Crop**: drag on the picture to draw a red box around something, point
+  at it with an arrow, or keep only part of the picture. **Remove last** and **Clear** undo
+  them. The recording is not changed: the drawing is added when the guide is exported.
+
 **Add the why.** A screenshot shows what you did, not why. Under any step press **Add context**
 and type or speak the reason, the rule ("only approve if the PO number matches") or what to do
 when something is wrong. To explain several steps at once, tick their boxes and press **Add
@@ -127,6 +140,11 @@ after the task and the date. Inside:
 
 - `guide.html`: open it in any browser. Screenshots are embedded, so it can be emailed on its own.
 - `guide.pdf`: the same guide as a PDF, A4, to print or send. It has a bookmark for each step.
+- `guide.docx`: the same guide as a Word document. To put it in **Confluence**, use Import from
+  Word (or create a page and import the file); in **SharePoint**, upload it to a site's pages or
+  documents; in **Google Docs**, open it from Drive. Headings, notes and screenshots come across.
+- `guide-for-notion.zip`: in **Notion**, choose Import, then Text & Markdown, and pick this zip:
+  the page comes in with its screenshots.
 - `guide.md`: the same guide as Markdown, with the screenshots in `images/`.
 - `playbook.json`: the same steps in a form an AI assistant can follow.
 

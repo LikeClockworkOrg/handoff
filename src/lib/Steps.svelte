@@ -18,6 +18,7 @@
   import { nav } from "./nav.svelte";
   import NoteComposer from "./NoteComposer.svelte";
   import ConfirmButton from "./ConfirmButton.svelte";
+  import StepEditor from "./StepEditor.svelte";
 
   // The Guide stage of Review: what the guide will be written with, the writing itself, and the
   // steps to correct. The parent's action bar starts the writing through `write()`.
@@ -38,6 +39,8 @@
   // Adding context: to one step (its id), or to the selected steps ("selected").
   let composing = $state<number | "selected" | null>(null);
   let selected = $state(new Set<number>());
+  // The step whose order and screenshot are being edited.
+  let editing = $state<number | null>(null);
 
   const kept = $derived(steps.filter(included));
   const detours = $derived(steps.filter((s) => !included(s)));
@@ -277,8 +280,21 @@
               {#if composing !== s.id}
                 <button class="link" onclick={() => (composing = s.id)}>Add context</button>
               {/if}
+              <button class="link" aria-expanded={editing === s.id} onclick={() => (editing = editing === s.id ? null : s.id)}>
+                {editing === s.id ? "Done" : "Edit"}
+              </button>
               <button class="link muted-link" onclick={() => keep(s.id, false)}>Leave out</button>
             </div>
+            {#if editing === s.id}
+              <StepEditor
+                {runId}
+                step={s}
+                {frames}
+                prev={kept[i - 1] ?? null}
+                next={kept[i + 1] ?? null}
+                onchange={(next) => (steps = next)}
+              />
+            {/if}
           </div>
         </li>
       {/each}
@@ -383,8 +399,9 @@
   }
   .meta {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 4px 12px;
     font-size: 12px;
     padding: 2px 7px 0;
   }
@@ -393,6 +410,9 @@
   }
   .muted-link {
     color: var(--muted) !important;
+  }
+  .meta .link {
+    white-space: nowrap;
   }
   .num {
     display: flex;

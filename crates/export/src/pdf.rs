@@ -39,7 +39,7 @@ const NOTE_BG: (u8, u8, u8) = (0xe9, 0xf1, 0xfc);
 const RULE: (u8, u8, u8) = (0xd2, 0xd2, 0xd7);
 
 #[derive(Debug, PartialEq)]
-enum Block {
+pub(crate) enum Block {
     Title(String),
     Heading(String),
     Subheading(String),
@@ -50,7 +50,7 @@ enum Block {
 }
 
 /// The blocks of a guide.md, in order.
-fn blocks(md: &str) -> Vec<Block> {
+pub(crate) fn blocks(md: &str) -> Vec<Block> {
     let mut out = Vec::new();
     for chunk in md.split("\n\n") {
         let chunk = chunk.trim_end();
@@ -89,14 +89,14 @@ fn image_src(t: &str) -> Option<String> {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Style {
+pub(crate) enum Style {
     Plain,
     Bold,
     Muted,
 }
 
 /// Words with their style, from `**bold**`, `*muted*` and `` `code` `` (shown plain).
-fn words(text: &str, base: Style) -> Vec<(String, Style)> {
+pub(crate) fn words(text: &str, base: Style) -> Vec<(String, Style)> {
     let mut out: Vec<(String, Style)> = Vec::new();
     let mut style = base;
     let mut word = String::new();
@@ -307,24 +307,7 @@ impl<'a> Layout<'a> {
     }
 
     fn image(&mut self, path: &Path, indent: f32) {
-        let Ok(img) = image::open(path) else { return };
-        // Transparent window corners on white paper, not black.
-        let rgba = img.to_rgba8();
-        let mut rgb = image::RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
-            let p = rgba.get_pixel(x, y).0;
-            let a = p[3] as u16;
-            let on_white = |c: u8| ((c as u16 * a + 255 * (255 - a)) / 255) as u8;
-            image::Rgb([on_white(p[0]), on_white(p[1]), on_white(p[2])])
-        });
-        if rgb.width() > MAX_IMAGE_PX {
-            let h = rgb.height() * MAX_IMAGE_PX / rgb.width();
-            rgb = image::imageops::resize(&rgb, MAX_IMAGE_PX, h, image::imageops::FilterType::Triangle);
-        }
-        let (pw, ph) = rgb.dimensions();
-        let mut jpeg = Vec::new();
-        if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 88).encode_image(&rgb).is_err() {
-            return;
-        }
+        let Some((jpeg, pw, ph)) = print_jpeg(path) else { return };
         let Ok(image) = Image::from_jpeg(jpeg.into(), true) else { return };
         let (w, h) = image_box(pw, ph, indent);
         self.ensure(h + 8.0);
@@ -334,6 +317,26 @@ impl<'a> Layout<'a> {
         self.ops.push(Op::Image { x, y: self.y, w, h, image });
         self.y += h + 12.0;
     }
+}
+
+/// A screenshot for a printed or word-processed guide: transparent window corners on white
+/// paper, at most `MAX_IMAGE_PX` wide, as JPEG. Returns the bytes and the pixel size.
+pub(crate) fn print_jpeg(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
+    let rgba = image::open(path).ok()?.to_rgba8();
+    let mut rgb = image::RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
+        let p = rgba.get_pixel(x, y).0;
+        let a = p[3] as u16;
+        let on_white = |c: u8| ((c as u16 * a + 255 * (255 - a)) / 255) as u8;
+        image::Rgb([on_white(p[0]), on_white(p[1]), on_white(p[2])])
+    });
+    if rgb.width() > MAX_IMAGE_PX {
+        let h = rgb.height() * MAX_IMAGE_PX / rgb.width();
+        rgb = image::imageops::resize(&rgb, MAX_IMAGE_PX, h, image::imageops::FilterType::Triangle);
+    }
+    let (w, h) = rgb.dimensions();
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 88).encode_image(&rgb).ok()?;
+    Some((jpeg, w, h))
 }
 
 /// The size a screenshot of `pw` x `ph` pixels is shown at: the text width at most, and short

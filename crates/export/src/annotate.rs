@@ -1,7 +1,9 @@
-//! Draws click markers onto a screenshot.
+//! Draws click markers, blurring and what the person drew onto a screenshot.
 
+use handoff_store::{Markup, ShapeKind};
 use image::{Rgba, RgbaImage};
-use imageproc::drawing::{draw_filled_circle_mut, draw_hollow_circle_mut};
+use imageproc::drawing::{draw_filled_circle_mut, draw_hollow_circle_mut, draw_line_segment_mut, draw_polygon_mut};
+use imageproc::point::Point;
 
 pub const MARKER: Rgba<u8> = Rgba([220, 38, 38, 255]);
 const RING: Rgba<u8> = Rgba([255, 255, 255, 255]);
@@ -63,6 +65,65 @@ pub fn pixelate(img: &mut RgbaImage, x: i32, y: i32, w: u32, h: u32) {
     }
 }
 
+/// A line `w` pixels thick, as parallel one-pixel lines.
+fn thick_line(img: &mut RgbaImage, (x1, y1): (f32, f32), (x2, y2): (f32, f32), w: i32, c: Rgba<u8>) {
+    let (dx, dy) = (x2 - x1, y2 - y1);
+    let len = (dx * dx + dy * dy).sqrt().max(1.0);
+    let (nx, ny) = (-dy / len, dx / len);
+    for k in -(w / 2)..=(w / 2) {
+        let o = k as f32;
+        draw_line_segment_mut(img, (x1 + nx * o, y1 + ny * o), (x2 + nx * o, y2 + ny * o), c);
+    }
+}
+
+/// Draw the person's boxes and arrows in the click-marker red, then cut the image to their crop.
+/// Coordinates are the frame's pixels, as stored.
+pub fn apply_markup(img: RgbaImage, markup: &Markup) -> RgbaImage {
+    let mut img = img;
+    let w = ((img.width() as i32) / 300).clamp(3, 6);
+    for s in &markup.shapes {
+        let (a, b) = ((s.x1 as f32, s.y1 as f32), (s.x2 as f32, s.y2 as f32));
+        match s.kind {
+            ShapeKind::Box => {
+                let (l, r) = (a.0.min(b.0), a.0.max(b.0));
+                let (t, bt) = (a.1.min(b.1), a.1.max(b.1));
+                for (p, q) in [((l, t), (r, t)), ((r, t), (r, bt)), ((r, bt), (l, bt)), ((l, bt), (l, t))] {
+                    thick_line(&mut img, p, q, w, MARKER);
+                }
+            }
+            ShapeKind::Arrow => {
+                thick_line(&mut img, a, b, w, MARKER);
+                // The head at `b`, pointing along the line.
+                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                let len = (dx * dx + dy * dy).sqrt().max(1.0);
+                let (ux, uy) = (dx / len, dy / len);
+                let size = (w * 5) as f32;
+                let back = (b.0 - ux * size, b.1 - uy * size);
+                let side = (-uy * size * 0.55, ux * size * 0.55);
+                let head = [
+                    Point::new(b.0.round() as i32, b.1.round() as i32),
+                    Point::new((back.0 + side.0).round() as i32, (back.1 + side.1).round() as i32),
+                    Point::new((back.0 - side.0).round() as i32, (back.1 - side.1).round() as i32),
+                ];
+                if head[0] != head[1] && head[1] != head[2] {
+                    draw_polygon_mut(&mut img, &head, MARKER);
+                }
+            }
+        }
+    }
+    match markup.crop {
+        Some(c) => {
+            let (iw, ih) = img.dimensions();
+            let x = c.x.min(iw.saturating_sub(1));
+            let y = c.y.min(ih.saturating_sub(1));
+            let cw = c.w.clamp(1, iw - x);
+            let ch = c.h.clamp(1, ih - y);
+            image::imageops::crop_imm(&img, x, y, cw, ch).to_image()
+        }
+        None => img,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,5 +160,31 @@ mod tests {
     fn off_image_points_do_not_panic() {
         let mut img = RgbaImage::from_pixel(50, 50, Rgba([0, 0, 0, 255]));
         mark_clicks(&mut img, &[(-20, -20), (200, 200), (49, 49)]);
+    }
+}
+
+#[cfg(test)]
+mod markup_tests {
+    use super::*;
+    use handoff_store::{Area, Shape};
+
+    #[test]
+    fn boxes_and_arrows_are_drawn_then_the_image_is_cropped() {
+        let img = RgbaImage::from_pixel(400, 300, Rgba([255, 255, 255, 255]));
+        let m = Markup {
+            crop: Some(Area { x: 50, y: 40, w: 300, h: 200 }),
+            shapes: vec![
+                Shape { kind: ShapeKind::Box, x1: 100, y1: 100, x2: 200, y2: 150 },
+                Shape { kind: ShapeKind::Arrow, x1: 60, y1: 220, x2: 300, y2: 220 },
+            ],
+        };
+        let out = apply_markup(img, &m);
+        assert_eq!(out.dimensions(), (300, 200), "cut to the crop");
+        // In the cropped image the box's top edge is at y 60, the arrow's line at y 180.
+        assert_eq!(*out.get_pixel(100, 60), MARKER);
+        assert_eq!(*out.get_pixel(150, 180), MARKER);
+        assert_eq!(*out.get_pixel(100, 100), Rgba([255, 255, 255, 255]), "inside the box is untouched");
+        let none = apply_markup(RgbaImage::new(10, 10), &Markup::default());
+        assert_eq!(none.dimensions(), (10, 10));
     }
 }

@@ -371,9 +371,9 @@
   <div class="panel">
     <h2>Export</h2>
     <p class="muted">
-      A folder with the procedure as <code>guide.html</code>, <code>guide.pdf</code> and
-      <code>guide.md</code>, a screenshot
-      for each step and <code>playbook.json</code> with how often each step occurs and when.
+      A folder with the procedure as <code>guide.html</code>, <code>guide.pdf</code>,
+      <code>guide.docx</code> (for Confluence, SharePoint or Google Docs), a Notion import zip and
+      <code>guide.md</code>, a screenshot for each step and <code>playbook.json</code> with how often each step occurs and when.
     </p>
     <button class="secondary primary" onclick={exportIt}>Export procedure…</button>
     {#if exported}<p class="ok-text">Saved in {exported.dir}</p>{/if}

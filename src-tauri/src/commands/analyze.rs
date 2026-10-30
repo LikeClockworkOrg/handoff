@@ -359,6 +359,7 @@ pub async fn analyze_run(
                 clicks: seg.clicks.len(),
                 clicked: &clicked[i],
                 shortcuts: &seg.shortcuts,
+                scrolls: &seg.scrolls,
                 typed: typed.as_deref(),
                 key_count: seg.key_count,
                 duration_ms: seg.duration_ms(),
@@ -524,6 +525,60 @@ pub fn update_step(
     store
         .update_step_text(step_id, title.trim(), description.trim())
         .map_err(err)?;
+    store.steps(run_id).map_err(err)
+}
+
+/// Swap two steps' places in the guide.
+#[tauri::command]
+pub fn swap_steps(state: State<AppState>, run_id: i64, a: i64, b: i64) -> Result<Vec<Step>, String> {
+    let mut store = state.store.lock().unwrap();
+    store.swap_steps(a, b).map_err(err)?;
+    store.steps(run_id).map_err(err)
+}
+
+/// Fold the step `gone` into `keep` (its neighbour in the guide).
+#[tauri::command]
+pub fn merge_steps(state: State<AppState>, run_id: i64, keep: i64, gone: i64) -> Result<Vec<Step>, String> {
+    let mut store = state.store.lock().unwrap();
+    store.merge_steps(keep, gone).map_err(err)?;
+    store.steps(run_id).map_err(err)
+}
+
+/// Split a step at one of its screenshots: a new step starts there and shows it.
+#[tauri::command]
+pub fn split_step(state: State<AppState>, run_id: i64, step_id: i64, frame_id: i64) -> Result<Vec<Step>, String> {
+    let mut store = state.store.lock().unwrap();
+    let frame = store
+        .frames(run_id)
+        .map_err(err)?
+        .into_iter()
+        .find(|f| f.id == frame_id)
+        .ok_or("That screenshot is no longer in the recording.")?;
+    store.split_step(step_id, frame.ts, Some(frame.id)).map_err(err)?;
+    store.steps(run_id).map_err(err)
+}
+
+/// Show another of the step's screenshots in the guide.
+#[tauri::command]
+pub fn set_step_frame(state: State<AppState>, run_id: i64, step_id: i64, frame_id: i64) -> Result<Vec<Step>, String> {
+    let store = state.store.lock().unwrap();
+    if !store.frames(run_id).map_err(err)?.iter().any(|f| f.id == frame_id) {
+        return Err("That screenshot is no longer in the recording.".into());
+    }
+    store.set_step_frame(step_id, frame_id).map_err(err)?;
+    store.steps(run_id).map_err(err)
+}
+
+/// Keep a crop and drawn boxes and arrows for the step's screenshot (`None` clears them).
+#[tauri::command]
+pub fn set_step_markup(
+    state: State<AppState>,
+    run_id: i64,
+    step_id: i64,
+    markup: Option<handoff_store::Markup>,
+) -> Result<Vec<Step>, String> {
+    let store = state.store.lock().unwrap();
+    store.set_step_markup(step_id, markup.as_ref()).map_err(err)?;
     store.steps(run_id).map_err(err)
 }
 

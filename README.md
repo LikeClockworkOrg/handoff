@@ -76,7 +76,8 @@ for the tools that were considered first.
 | Mac live test | Session-level input tap, click targets, notes and voice, detours, Check → Guide → Export review, storage location, logging and reports, macOS end-to-end cohort |
 | Privacy and menu bar | Window-cropped screenshots, network allowlist and Offline mode, menu bar recording and notes, input only while recording |
 | M4 | Procedures from several runs with questions, Apple Vision OCR, Linux Wayland input and This desktop panel, release signing and notarisation (needs the Apple secrets); still by hand: Linux and Windows testing |
-| Next | Automatic redaction in screenshots, pause on password fields, handover pack: see [docs/plan-procedures.md](docs/plan-procedures.md#other-features-worth-planning) |
+| After M4 | Keys into password fields never kept, personal details blurred in screenshots automatically, PDF export, procedure corrections, handover pack |
+| Next | M5: scrolling, editing the guide, import-ready exports, notarised release; M6: procedures that keep up with the task. See [docs/plan-next.md](docs/plan-next.md) |
 
 ## Installing
 

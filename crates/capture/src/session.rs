@@ -189,6 +189,33 @@ struct Worker {
     /// Time of the latest key in the burst: a burst ends after a second without keys.
     key_last: Option<i64>,
     typed: String,
+    /// The scroll under way: kept as one event once it pauses.
+    scroll: Option<ScrollBurst>,
+}
+
+/// Scrolling joined into one movement, like a burst of keys.
+struct ScrollBurst {
+    started: i64,
+    last: i64,
+    at: Option<(i32, i32)>,
+    dx: f64,
+    dy: f64,
+    app: String,
+    title: String,
+}
+
+/// Scrolling shorter than this (points) is a nudge, not a move to another part of the page.
+const SCROLL_MIN: f64 = 40.0;
+/// A scroll ends after this long without scrolling.
+const SCROLL_PAUSE_MS: i64 = 700;
+
+/// Which way a scroll went, and how far, in points.
+fn scroll_direction(dx: f64, dy: f64) -> (&'static str, i64) {
+    if dy.abs() >= dx.abs() {
+        (if dy < 0.0 { "down" } else { "up" }, dy.abs().round() as i64)
+    } else {
+        (if dx > 0.0 { "right" } else { "left" }, dx.abs().round() as i64)
+    }
 }
 
 impl Worker {
@@ -213,6 +240,7 @@ impl Worker {
             key_count_started: None,
             key_last: None,
             typed: String::new(),
+            scroll: None,
         }
     }
 
@@ -274,7 +302,10 @@ impl Worker {
                 recv(win_rx) -> w => if let Ok(w) = w { self.on_window(w) },
                 recv(pw_rx) -> p => if let Ok(p) = p { self.on_password_field(p) },
                 recv(heartbeat) -> _ => self.on_heartbeat(),
-                recv(flush) -> _ => self.flush_keys(false),
+                recv(flush) -> _ => {
+                    self.flush_keys(false);
+                    self.flush_scroll(false);
+                }
             }
         }
 
@@ -376,6 +407,7 @@ impl Worker {
         }
         let now = crate::now_ms();
         self.flush_keys(true);
+        self.flush_scroll(true);
         self.window_tracking = w.is_some();
         self.window = w.unwrap_or_default();
         self.apply_exclusions(now);
@@ -459,8 +491,30 @@ impl Worker {
             return;
         }
         match ev {
+            InputEvent::Scroll { ts, x, y, dx, dy } => {
+                let pos = (x.is_finite() && y.is_finite()).then(|| (x.round() as i32, y.round() as i32));
+                if pos.is_some() && (self.cfg.on_handoff)(x, y) {
+                    return;
+                }
+                if self.scroll.as_ref().is_some_and(|b| b.app != self.window.app || b.title != self.window.title) {
+                    self.flush_scroll(true);
+                }
+                let b = self.scroll.get_or_insert_with(|| ScrollBurst {
+                    started: ts,
+                    last: ts,
+                    at: pos,
+                    dx: 0.0,
+                    dy: 0.0,
+                    app: self.window.app.clone(),
+                    title: self.window.title.clone(),
+                });
+                b.last = ts;
+                b.dx += dx;
+                b.dy += dy;
+            }
             InputEvent::Click { ts, x, y, button } => {
                 self.flush_keys(true);
+                self.flush_scroll(true);
                 // Where the click was, when the platform says (Wayland mostly does not).
                 let pos = (x.is_finite() && y.is_finite()).then(|| (x.round() as i32, y.round() as i32));
                 // Handoff's own menu bar icon, menu and windows are not part of the task. The app
@@ -509,7 +563,8 @@ impl Worker {
                     // its marker can be drawn; without a position, the window that was clicked.
                     let at = pos.unwrap_or_else(|| win.centre());
                     let area = self.frame_area(&win, pos);
-                    self.grab_at(FrameTrigger::Click, crate::now_ms(), at, area);
+                    let exactly_window = area == Some(Rect::new(win.x, win.y, win.w, win.h));
+                    self.grab_at(FrameTrigger::Click, crate::now_ms(), at, area, exactly_window);
                 }
             }
             InputEvent::Key {
@@ -518,6 +573,7 @@ impl Worker {
                 modifiers,
                 text,
             } => {
+                self.flush_scroll(true);
                 let is_shortcut = modifiers.iter().any(|m| *m != "Shift");
                 if is_shortcut {
                     self.flush_keys(true);
@@ -609,6 +665,35 @@ impl Worker {
         self.typed.clear();
     }
 
+    /// Keep the scroll under way as one event once it has paused (or `force`), with a frame of
+    /// where it stopped. A nudge is dropped.
+    fn flush_scroll(&mut self, force: bool) {
+        let now = crate::now_ms();
+        match &self.scroll {
+            Some(b) if force || now - b.last >= SCROLL_PAUSE_MS => {}
+            _ => return,
+        }
+        let b = self.scroll.take().expect("checked");
+        if b.dx.abs().max(b.dy.abs()) < SCROLL_MIN || !self.recording() || self.ignoring() {
+            return;
+        }
+        let (direction, distance) = scroll_direction(b.dx, b.dy);
+        self.record_event(NewEvent {
+            run_id: self.cfg.run_id,
+            ts: b.started,
+            kind: "scroll".into(),
+            x: b.at.map(|p| p.0),
+            y: b.at.map(|p| p.1),
+            button: None,
+            keys: None,
+            app: b.app,
+            window_title: b.title,
+            payload: Some(serde_json::json!({ "direction": direction, "distance": distance }).to_string()),
+        });
+        // Where the scroll ended: the step's picture of that part of the page.
+        self.grab(FrameTrigger::Heartbeat, now);
+    }
+
     // ---- output ----
 
     fn record_event(&mut self, ev: NewEvent) {
@@ -621,7 +706,8 @@ impl Worker {
     fn grab(&mut self, trigger: FrameTrigger, ts: i64) {
         let centre = self.window.centre();
         let area = self.frame_area(&self.window.clone(), None);
-        self.grab_at(trigger, ts, centre, area);
+        // Without a click to take in, the area is the window itself.
+        self.grab_at(trigger, ts, centre, area, area.is_some());
     }
 
     /// What a frame shows: the window being worked in, widened to take in a click outside it.
@@ -641,9 +727,9 @@ impl Worker {
     }
 
     /// Screenshot the monitor containing `(x, y)` in global coordinates, cropped to `area`.
-    fn grab_at(&mut self, trigger: FrameTrigger, ts: i64, (x, y): (i32, i32), area: Option<Rect>) {
-        let window = Rect::new(self.window.x, self.window.y, self.window.w, self.window.h);
-        let shot = match screen::capture_area((x, y), area, area == Some(window)) {
+    /// `window`: the area is exactly the window, so its rounded corners show the desktop.
+    fn grab_at(&mut self, trigger: FrameTrigger, ts: i64, (x, y): (i32, i32), area: Option<Rect>, window: bool) {
+        let shot = match screen::capture_area((x, y), area, window) {
             Ok(s) => s,
             Err(e) => {
                 tracing::warn!(error = %e, "screenshot failed");
@@ -695,6 +781,7 @@ impl Worker {
     fn finish(&mut self) {
         let now = crate::now_ms();
         self.flush_keys(true);
+        self.flush_scroll(true);
         if let Some(id) = self.user_pause_id.take() {
             let _ = self.sink.pause_ended(id, now);
         }
@@ -889,6 +976,36 @@ mod tests {
         assert_eq!(events[0].keys.as_deref(), Some("Ctrl+S"));
         assert_eq!(events[1].kind, "keycount");
         assert_eq!(events[1].payload.as_deref(), Some(r#"{"count":2}"#));
+    }
+
+    #[test]
+    fn scrolling_is_kept_as_one_movement_before_the_click() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        // A trackpad scroll arrives as many small movements.
+        let now = crate::now_ms();
+        for i in 0..20 {
+            w.on_input(InputEvent::Scroll { ts: now + i, x: 300.0, y: 400.0, dx: 0.0, dy: -30.0 });
+        }
+        w.flush_scroll(false);
+        assert!(sink.events.lock().unwrap().is_empty(), "the scroll has not paused yet");
+        w.on_input(InputEvent::Click { ts: now + 500, x: 300.0, y: 400.0, button: "left" });
+        let events = sink.events.lock().unwrap();
+        assert_eq!(events[0].kind, "scroll", "before the click it led to");
+        assert_eq!(events[0].ts, now);
+        assert_eq!(events[0].payload.as_deref(), Some(r#"{"direction":"down","distance":600}"#));
+        assert_eq!(events[1].kind, "click");
+    }
+
+    #[test]
+    fn a_nudge_is_not_a_scroll() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.on_input(InputEvent::Scroll { ts: 1, x: 0.0, y: 0.0, dx: 0.0, dy: 12.0 });
+        w.flush_scroll(true);
+        assert!(sink.events.lock().unwrap().is_empty());
+        assert_eq!(scroll_direction(0.0, 120.0), ("up", 120));
+        assert_eq!(scroll_direction(-200.0, 10.0), ("left", 200));
     }
 
     #[test]

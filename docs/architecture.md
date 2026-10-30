@@ -80,6 +80,12 @@ heartbeat tick (2 s) ───────────────┘
   system delivers nothing; `rdev::listen` cannot be stopped once started, so on Windows and
   Linux each event is dropped in the callback unread and uncounted. The shortcut watcher in
   `shortcut.rs` subscribes per recording too.
+- **Scrolling** comes from the same hooks (the tap's scroll-wheel events in points; rdev's
+  `Wheel` and evdev's `REL_WHEEL`/`REL_HWHEEL` in notches of 40 points). The session joins a
+  scroll into one `scroll` event (direction, distance) once it pauses for 700 ms or a click, key
+  or window change comes; under 40 points it is a nudge and dropped. A frame is taken where the
+  scroll stopped. Exports pair each scroll with the next click in the step
+  (`export::scrolls_in`): "Scroll down to “Confirm payment”".
 - **Screenshots** are taken on click (120 ms after the press so the UI has reacted, debounced at
   150 ms), on window change, and on the 2 s heartbeat. Heartbeat frames are dropped when their
   16x16 gradient hash is within 10 bits of the last kept frame. Click and window frames are always
@@ -190,11 +196,22 @@ frame with that step's clicks drawn as red markers. Click positions are mapped f
 global coordinates onto the image through the screen area stored with the frame, which
 `playbook.json` also gives per step as `image_area`.
 
+A step the person edited (`user_edited`) is kept when the guide is written again: a new step
+that mostly covers its time is dropped, and the rest go in time order around the edited steps,
+which keep their order (`Store::replace_steps`). Moving swaps two steps' `idx`; merging and
+splitting change their times; another screenshot sets `frame_id`. What is drawn on a screenshot
+is `step.markup` (migration 0007): a crop and boxes or arrows in the frame's pixels, drawn after
+blurring and click markers (`annotate::apply_markup`); `playbook.json` shifts click positions and
+`image_area` to the crop.
+
 `guide.pdf` is laid out from the exported `guide.md` and `images/` (`export::pdf`), so it says
 exactly what the Markdown says and carries the same blurring: A4, Noto Sans embedded and subset
 (`crates/export/fonts`, SIL OFL), screenshots as JPEG at most 1600 px wide and 255 pt tall so two
 steps fit on a page and a step heading stays with its screenshot, a bookmark per heading, the task name and page number in the
-footer. The renderer understands only the Markdown the exporters write.
+footer. The renderer understands only the Markdown the exporters write. `guide.docx`
+(`export::docx`) is written from the same blocks as plain WordprocessingML in a zip: Heading 1 to 3
+styles, a shaded Note style, screenshots as JPEG drawings at most 6.5 by 4 inches; nothing but
+`zip` is needed. `guide-for-notion.zip` is `guide.md` with the images it uses.
 
 ### Procedures
 
