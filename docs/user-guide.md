@@ -133,6 +133,12 @@ numbers, email addresses, phone numbers and anything typed after a password prom
 with `[redacted]`, in the typed text and in anything the model wrote about it. Your own notes
 are exported exactly as you wrote them.
 
+The same applies to the text read from screenshots and to window titles (a webmail tab's title
+carries the account's address). Web addresses keep their site and path, but anything after `?`
+or `#`, where sign-in links, session ids and search terms go, is replaced, as are long codes of
+mixed letters and digits. The screenshots themselves still show what was on screen: use
+**Hide area** on the Check screen for an address bar or anything else private.
+
 ## Getting "usually takes"
 
 Record the same task name on several days. The **Library** tab then shows, for each task,
