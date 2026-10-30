@@ -263,7 +263,8 @@ check_pdf() { # check_pdf <label prefix>
   text=$(pdftotext -layout "$OUT/guide.pdf" - 2>/dev/null) || { bad "$1 guide.pdf opens"; return; }
   while read -r h; do
     # Compare the start of each heading: a long one wraps onto a second line in the PDF.
-    h=$(printf '%s' "$h" | sed -E 's/^#+ //' | cut -c1-28)
+    # Without Markdown's emphasis marks, which the PDF shows as styles.
+    h=$(printf '%s' "$h" | sed -E 's/^ *#+ //; s/[*`]//g' | cut -c1-28)
     printf '%s' "$text" | tr -s ' \n' ' ' | grep -qF "$h" || { missing=$((missing + 1)); log "not in guide.pdf: $h"; }
   done < <(grep -E '^ *#{1,3} ' "$OUT/guide.md")
   [ "$missing" -eq 0 ] && ok "$1 guide.pdf has the guide's title and every heading ($(pdfinfo "$OUT/guide.pdf" | awk '/^Pages/ {print $2}') pages)" \

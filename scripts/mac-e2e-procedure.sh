@@ -133,7 +133,7 @@ echo "$PJSON" | python3 -c '
 import json, sys
 p = json.load(sys.stdin)
 for s in p["steps"]:
-    print(f"{s[\"kind\"]:<12} {len(s[\"runs\"])}/{len(p[\"runs\"])} group={s[\"group\"]} {s[\"app\"]}: {s[\"title\"]}")
+    print("%-12s %d/%d group=%s %s: %s" % (s["kind"], len(s["runs"]), len(p["runs"]), s["group"], s["app"], s["title"]))
 ' | tee -a "$LOG"
 check "procedure: built from 3 runs" python3 -c "import json,sys; p=json.loads(sys.argv[1]); assert len(p['runs'])==3" "$PJSON"
 check "procedure: the steps every run shares are core" python3 -c "import json,sys; p=json.loads(sys.argv[1]); assert sum(s['kind']=='core' for s in p['steps'])>=2" "$PJSON"
@@ -223,8 +223,8 @@ n=0; num={}; last=None
 for i,s in enumerate(st):
     if s['group'] is None or s['group']!=last: n+=1
     num[i]=n; last=s['group']
-print(e, st[e]['members'][0], f'{num[d]}. {st[d][\"title\"]}'[:14])" "$PJSON")"
-log "correcting: step $EMAIL_IDX (run step $EMAIL_STEP) is the same as '$DOWNLOAD_LABEL…'"
+print(e, st[e]['members'][0], (str(num[d]) + '. ' + st[d]['title'])[:14])" "$PJSON")"
+log "correcting: step $EMAIL_IDX (run step $EMAIL_STEP) is the same as '${DOWNLOAD_LABEL}...'"
 TITLES_BEFORE=$(python3 -c "import json,sys; p=json.loads(sys.argv[1]); print('|'.join(sorted(s['title'] for s in p['steps'] if s['kind']=='core')))" "$PJSON")
 BEFORE=$(q "select built_at from procedure")
 ax press Handoff AXButton Correct "$EMAIL_IDX" >/dev/null || die "Correct button"
