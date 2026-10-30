@@ -171,7 +171,39 @@ mod vision {
     use objc2_foundation::{NSArray, NSData, NSDictionary};
     use objc2_vision::{VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel};
 
+    /// Set once Vision has failed to answer: the rest of the session goes without text rather
+    /// than waiting on it again.
+    static STUCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// The first read after the Mac starts loads Vision's model (about 25 s); a read never takes
+    /// longer than this unless Vision has hung.
+    const LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+    /// Read the image's text, giving up after [`LIMIT`]. Vision was seen to wait forever inside
+    /// TextRecognition on one frame; a guide without that text is better than no guide.
     pub fn text(image: &RgbaImage) -> anyhow::Result<String> {
+        use std::sync::atomic::Ordering;
+        if STUCK.load(Ordering::SeqCst) {
+            anyhow::bail!("text recognition stopped answering earlier; skipped until Handoff restarts");
+        }
+        let image = image.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("handoff-vision".into())
+            .spawn(move || {
+                let _ = tx.send(read(&image));
+            })?;
+        match rx.recv_timeout(LIMIT) {
+            Ok(result) => result,
+            Err(_) => {
+                STUCK.store(true, Ordering::SeqCst);
+                tracing::warn!("Vision did not answer in {} s; text recognition is off for this session", LIMIT.as_secs());
+                anyhow::bail!("text recognition did not answer")
+            }
+        }
+    }
+
+    fn read(image: &RgbaImage) -> anyhow::Result<String> {
         let mut png = std::io::Cursor::new(Vec::new());
         image.write_to(&mut png, image::ImageFormat::Png)?;
         objc2::rc::autoreleasepool(|_| {
