@@ -261,7 +261,8 @@ write_guide() {
 export_guide() {
   ax press Handoff AXRadioButton "3 Export" >/dev/null
   sleep 1
-  ax press Handoff AXButton "Export guide" >/dev/null || die "5. Export guide button"
+  ax press Handoff AXButton "Export guide" >/dev/null || ax press Handoff AXButton "Export again" >/dev/null \
+    || die "5. Export guide button"
   sleep 2
   front Handoff
   osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}' >/dev/null

@@ -132,6 +132,7 @@ pub fn run() {
             commands::analyze::set_step_keep,
             commands::notes::add_note_now,
             commands::settings::check_input,
+            commands::review::set_mask_active,
             commands::procedure::get_procedure,
             commands::procedure::build_procedure,
             commands::procedure::procedure_questions,

@@ -81,6 +81,23 @@ pub fn crop_around(image: &RgbaImage, x: i32, y: i32, w: u32, h: u32) -> RgbaIma
     image::imageops::crop_imm(image, x0, y0, w, h).to_image()
 }
 
+/// A piece of recognised text and where it is in the image, in pixels.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+    pub text: String,
+}
+
+/// What an image reads: its text in reading order, and each piece with its place.
+#[derive(Debug, Clone, Default)]
+pub struct Reading {
+    pub text: String,
+    pub pieces: Vec<Piece>,
+}
+
 pub struct Ocr {
     /// None: Apple Vision (macOS).
     engine: Option<OcrEngine>,
@@ -115,27 +132,40 @@ impl Ocr {
 
     /// Recognised text, one line per text line found, top to bottom.
     pub fn text(&self, image: &RgbaImage) -> anyhow::Result<String> {
+        Ok(self.read(image)?.text)
+    }
+
+    /// The text and where each piece of it is, for finding personal details to blur.
+    pub fn read(&self, image: &RgbaImage) -> anyhow::Result<Reading> {
         let Some(engine) = &self.engine else {
             #[cfg(target_os = "macos")]
-            return vision::text(image);
+            return vision::read(image);
             #[cfg(not(target_os = "macos"))]
             unreachable!("ocrs is always loaded off macOS");
         };
+        use ocrs::TextItem;
         let rgb = image::DynamicImage::ImageRgba8(image.clone()).to_rgb8();
         let source = ImageSource::from_bytes(rgb.as_raw(), rgb.dimensions())
             .map_err(|e| anyhow::anyhow!("image source: {e}"))?;
         let input = engine
             .prepare_input(source)
             .map_err(|e| anyhow::anyhow!("prepare input: {e}"))?;
-        let text = engine
-            .get_text(&input)
+        let words = engine.detect_words(&input).map_err(|e| anyhow::anyhow!("detect: {e}"))?;
+        let lines = engine.find_text_lines(&input, &words);
+        let found = engine
+            .recognize_text(&input, &lines)
             .map_err(|e| anyhow::anyhow!("recognise: {e}"))?;
-        Ok(text
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .collect::<Vec<_>>()
-            .join("\n"))
+        let mut reading = Reading::default();
+        for line in found.iter().flatten() {
+            let text = line.to_string().trim().to_string();
+            if text.is_empty() {
+                continue;
+            }
+            let r = line.bounding_rect();
+            reading.pieces.push(Piece { x: r.left(), y: r.top(), w: r.width().max(0) as u32, h: r.height().max(0) as u32, text });
+        }
+        reading.text = reading.pieces.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join("\n");
+        Ok(reading)
     }
 }
 
@@ -181,7 +211,7 @@ mod vision {
 
     /// Read the image's text, giving up after [`LIMIT`]. Vision was seen to wait forever inside
     /// TextRecognition on one frame; a guide without that text is better than no guide.
-    pub fn text(image: &RgbaImage) -> anyhow::Result<String> {
+    pub fn read(image: &RgbaImage) -> anyhow::Result<super::Reading> {
         use std::sync::atomic::Ordering;
         if STUCK.load(Ordering::SeqCst) {
             anyhow::bail!("text recognition stopped answering earlier; skipped until Handoff restarts");
@@ -191,7 +221,7 @@ mod vision {
         std::thread::Builder::new()
             .name("handoff-vision".into())
             .spawn(move || {
-                let _ = tx.send(read(&image));
+                let _ = tx.send(read_now(&image));
             })?;
         match rx.recv_timeout(LIMIT) {
             Ok(result) => result,
@@ -203,7 +233,8 @@ mod vision {
         }
     }
 
-    fn read(image: &RgbaImage) -> anyhow::Result<String> {
+    fn read_now(image: &RgbaImage) -> anyhow::Result<super::Reading> {
+        let (iw, ih) = (image.width() as f64, image.height() as f64);
         let mut png = std::io::Cursor::new(Vec::new());
         image.write_to(&mut png, image::ImageFormat::Png)?;
         objc2::rc::autoreleasepool(|_| {
@@ -217,14 +248,23 @@ mod vision {
                 .performRequests_error(&NSArray::from_slice(&[as_request]))
                 .map_err(|e| anyhow!("Vision could not read the image: {}", e.localizedDescription()))?;
             let mut pieces = Vec::new();
+            let mut boxes = Vec::new();
             for obs in request.results().iter().flat_map(|r| r.iter()) {
                 let Some(best) = obs.topCandidates(1).firstObject() else { continue };
                 // Vision's box is in fractions of the image with the origin at the bottom left.
                 let b = unsafe { obs.boundingBox() };
                 let top = 1.0 - (b.origin.y + b.size.height);
-                pieces.push((top, b.origin.x, b.size.height, best.string().to_string()));
+                let text = best.string().to_string();
+                boxes.push(super::Piece {
+                    x: (b.origin.x * iw).round() as i32,
+                    y: (top * ih).round() as i32,
+                    w: (b.size.width * iw).round() as u32,
+                    h: (b.size.height * ih).round() as u32,
+                    text: text.clone(),
+                });
+                pieces.push((top, b.origin.x, b.size.height, text));
             }
-            Ok(super::reading_order(pieces))
+            Ok(super::Reading { text: super::reading_order(pieces), pieces: boxes })
         })
     }
 }

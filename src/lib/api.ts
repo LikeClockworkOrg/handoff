@@ -96,8 +96,21 @@ export interface Frame {
   deleted: boolean;
 }
 
+export interface FrameMask {
+  id: number;
+  frame_id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** What was found there: "email address". */
+  what: string;
+  active: boolean;
+}
+
 export interface FrameView extends Frame {
   abs_path: string;
+  masks: FrameMask[];
 }
 
 export interface Pause {
@@ -358,6 +371,8 @@ export const api = {
   downloadWhisperModel: () => invoke<VoiceStatus>("download_whisper_model"),
   exportRun: (runId: number, dest: string, includeTyped: boolean) =>
     invoke<ExportResult>("export_run", { runId, dest, includeTyped }),
+  setMaskActive: (runId: number, maskId: number, active: boolean) =>
+    invoke<RunDetail>("set_mask_active", { runId, maskId, active }),
   blurFrameRegion: (runId: number, frameId: number, x: number, y: number, w: number, h: number) =>
     invoke<RunDetail>("blur_frame_region", { runId, frameId, x, y, w, h }),
   appSuggestions: () => invoke<AppSuggestions>("app_suggestions"),

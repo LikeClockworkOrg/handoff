@@ -14,6 +14,8 @@ pub struct FrameView {
     pub frame: Frame,
     /// Absolute path, for the asset protocol in the UI.
     pub abs_path: String,
+    /// Areas blurred in exports because their text holds a personal detail.
+    pub masks: Vec<handoff_store::FrameMask>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -36,12 +38,14 @@ fn detail(store: &Store, run_id: i64) -> Result<RunDetail, String> {
     let run = store.run(run_id).map_err(err)?;
     let task = store.task(run.task_id).map_err(err)?;
     let dir = store.run_dir(run_id);
+    let masks = store.frame_masks(run_id).map_err(err)?;
     let frames: Vec<FrameView> = store
         .frames(run_id)
         .map_err(err)?
         .into_iter()
         .map(|f| FrameView {
             abs_path: dir.join(&f.path).display().to_string(),
+            masks: masks.iter().filter(|m| m.frame_id == f.id).cloned().collect(),
             frame: f,
         })
         .collect();
@@ -141,6 +145,17 @@ pub fn remove_pause(
 ) -> Result<RunDetail, String> {
     let mut store = state.store.lock().unwrap();
     store.remove_pause(run_id, pause_id).map_err(err)?;
+    detail(&store, run_id)
+}
+
+/// Show (`active` false) or blur again an area blurred automatically.
+#[tauri::command]
+pub fn set_mask_active(state: State<AppState>, run_id: i64, mask_id: i64, active: bool) -> Result<RunDetail, String> {
+    let store = state.store.lock().unwrap();
+    if !store.frame_masks(run_id).map_err(err)?.iter().any(|m| m.id == mask_id) {
+        return Err("That area belongs to another recording.".into());
+    }
+    store.set_frame_mask_active(mask_id, active).map_err(err)?;
     detail(&store, run_id)
 }
 

@@ -236,21 +236,33 @@ pub async fn analyze_run(
         for (n, (i, frame_id, path)) in todo.into_iter().enumerate() {
             emit_progress(&app, run_id, "ocr", n, total, "Reading text on the screenshots");
             let engine = engine.clone();
-            let result = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<String> {
+            let result = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<ocr::Reading> {
                 let img = image::open(&path)?.to_rgba8();
-                engine.text(&img)
+                engine.read(&img)
             })
             .await
             .map_err(err)?;
             match result {
-                Ok(text) => {
-                    state
-                        .store
-                        .lock()
-                        .unwrap()
-                        .set_frame_ocr(frame_id, &text)
-                        .map_err(err)?;
-                    data.frames[i].ocr_text = Some(text);
+                Ok(reading) => {
+                    // Where the text holds a personal detail, the screenshot is blurred in
+                    // exports (Review shows each, to undo).
+                    const PAD: i32 = 4;
+                    let masks: Vec<(i32, i32, u32, u32, &str)> = reading
+                        .pieces
+                        .iter()
+                        .filter_map(|p| {
+                            let what = handoff_analyze::redact::sensitive(&p.text)?;
+                            Some((p.x - PAD, p.y - PAD, p.w + 2 * PAD as u32, p.h + 2 * PAD as u32, what))
+                        })
+                        .collect();
+                    let store = state.store.lock().unwrap();
+                    store.set_frame_ocr(frame_id, &reading.text).map_err(err)?;
+                    if !masks.is_empty() {
+                        store.add_frame_masks(frame_id, &masks).map_err(err)?;
+                        tracing::info!(frame = frame_id, areas = masks.len(), "personal details found to blur");
+                    }
+                    drop(store);
+                    data.frames[i].ocr_text = Some(reading.text);
                 }
                 Err(e) => tracing::warn!(frame = frame_id, error = %e, "ocr failed"),
             }
@@ -537,6 +549,7 @@ pub fn export_run(
         events: store.events(run_id).map_err(err)?,
         notes: store.notes(run_id).map_err(err)?,
         run_dir: store.run_dir(run_id),
+        masks: store.frame_masks(run_id).map_err(err)?,
         task,
         run,
         steps,

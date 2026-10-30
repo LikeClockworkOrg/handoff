@@ -76,5 +76,8 @@ for places where recordings went different ways. `playbook.json` follows
 - Screenshots the recorder deleted, and the hidden regions of screenshots they blurred.
 - Typed text, unless the recorder turned it on. Even then, card numbers, 13-digit ID numbers,
   emails, phone numbers and values after password-style prompts read `[redacted]`.
+- Personal details on screenshots: areas where text recognition read an email address, card
+  number, ID or phone number, password or code are pixelated in `images/`, unless the recorder
+  chose to show them in Review.
 - Audio. Spoken notes are turned into text on the recorder's computer and only the text is kept.
 - Steps left out as detours.

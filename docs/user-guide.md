@@ -87,6 +87,12 @@ button at the bottom right always does the next thing.
 - **Screenshots**: pick a thumbnail (or use the arrow keys) to see it large. **Delete** removes
   that one screenshot. **Hide an area**, then drag over part of the picture and press **Hide this
   area** to blur it, for example a customer's name.
+- **Blurred automatically**: when the guide is written, Handoff reads the words on each
+  screenshot and blurs, in the exported pictures, any email address, card number, ID or phone
+  number, password or code it finds. Screenshots with a blurred area have a small grey mark in
+  the strip, and **Next blurred screenshot** goes to them. Under the picture each area is listed
+  ("Blurred: email address"); **Show** keeps one as recorded, **Blur again** undoes that. The
+  recording itself is not changed.
 
 Buttons that delete something ask once more ("Delete this screenshot") before they act.
 

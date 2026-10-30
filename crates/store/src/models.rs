@@ -291,6 +291,21 @@ pub struct Note {
     pub source: String,
 }
 
+/// An area of a screenshot blurred in exports because its text holds a personal detail, in image
+/// pixels. `active` is false once the person chose to show it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FrameMask {
+    pub id: i64,
+    pub frame_id: i64,
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+    /// What was found there, in words: "email address".
+    pub what: String,
+    pub active: bool,
+}
+
 impl Note {
     /// Whether the note is about the time span `start..=end`. A note made at a moment counts when
     /// the moment is inside it, ends included; a note about a span (steps chosen afterwards, an
