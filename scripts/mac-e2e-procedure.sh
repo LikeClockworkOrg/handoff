@@ -288,8 +288,10 @@ log "pack in $PDIR: $(ls "$PDIR" | tr '\n' ' ')"
 check "pack: the task's procedure is in its own folder" python3 -c "
 import json,os; p=json.load(open('$PDIR/pack.json')); t=p['tasks'][0]
 assert len(p['tasks'])==1 and t['recordings']==3 and os.path.exists(os.path.join('$PDIR', t['folder'], 'guide.html')), t"
-grep -q "Usually takes" "$PDIR/handover.md" && grep -q "Apps: " "$PDIR/handover.md" \
-  && ok "pack: the overview says how long it takes and the apps it needs" || bad "pack: the overview says how long it takes and the apps it needs"
+# The runs here are not counted yet, so there is no usual time; the last time and apps are known.
+grep -q "Last done " "$PDIR/handover.md" && grep -q "Apps: Safari" "$PDIR/handover.md" && grep -q "Before you start" "$PDIR/handover.md" \
+  && ok "pack: the overview says when it was last done, the apps and what it needs" \
+  || bad "pack: the overview says when it was last done, the apps and what it needs"
 pdftotext "$PDIR/handover.pdf" - | tr -s ' \n' ' ' | grep -q "One of these" \
   && ok "pack: handover.pdf has the overview and the procedure ($(pdfinfo "$PDIR/handover.pdf" | awk '/^Pages/ {print $2}') pages)" \
   || bad "pack: handover.pdf has the overview and the procedure"
