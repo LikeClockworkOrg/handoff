@@ -195,9 +195,12 @@ start_handoff() {
   osascript -e 'tell application "System Events" to tell process "Handoff" to set position of window 1 to {60, 80}' \
     -e 'tell application "System Events" to tell process "Handoff" to set size of window 1 to {540, 760}' >/dev/null
   front Handoff
-  for _ in 1 2 3; do cliclick m:+40,+0 w:50 m:-40,+0; done   # give the input hook something to count
+  # Handoff reads input only while recording, or for 20 s after Settings opens: open it, then
+  # give the hook something to count, and wait for the tab's next refresh.
   ax press Handoff AXRadioButton Settings >/dev/null
-  sleep 1.5
+  sleep 1
+  for _ in 1 2 3; do cliclick m:+40,+0 w:50 m:-40,+0; done
+  sleep 2.5
   handoff_text | grep -q "Kept in $DATA" && ok "1. fresh data folder via HANDOFF_DATA_DIR" || bad "1. Settings shows the test data folder"
   handoff_text | grep -q "Input hook verified" && ok "1. permissions granted and input hook verified" \
     || bad "1. Settings shows 'Input hook verified' (grant the three permissions first)"

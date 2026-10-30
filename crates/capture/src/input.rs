@@ -1,13 +1,16 @@
-//! Global mouse and keyboard hook, started once per process and shared by sessions.
+//! Global mouse and keyboard hook, shared by sessions.
 //!
-//! The hub listens once per process and fans events out to whichever session is subscribed: a
-//! session-level CGEventTap on macOS (see `listen`), `rdev::listen` elsewhere. Neither can be
-//! stopped, which is why there is one. Nothing is written to disk here; the session decides what
-//! to keep.
+//! Handoff reads the mouse and keyboard only while it records, and for a short check when
+//! Settings opens (to show the hook works). At any other time nothing is read: on macOS the
+//! session-level event tap is switched off; elsewhere `rdev::listen`, which cannot be stopped
+//! once started, hands each event over and it is dropped unread, uncounted. The hook is first
+//! installed when a recording or a check needs it, not at launch. Nothing is written to disk
+//! here; the session decides what to keep.
 
+pub use crossbeam_channel::RecvTimeoutError;
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use serde::Serialize;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 #[derive(Debug, Clone)]
@@ -88,7 +91,10 @@ const ALT_NAME: &str = "Option";
 const ALT_NAME: &str = "Alt";
 
 struct Hub {
-    subscribers: Mutex<Vec<Sender<InputEvent>>>,
+    subscribers: Mutex<Vec<(u64, Sender<InputEvent>)>>,
+    next_id: AtomicU64,
+    /// End of the current Settings check, in ms since the epoch.
+    checking_until: AtomicI64,
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     state: Mutex<HubState>,
     events_seen: AtomicU64,
@@ -108,6 +114,8 @@ static HUB: OnceLock<Hub> = OnceLock::new();
 fn hub() -> &'static Hub {
     HUB.get_or_init(|| Hub {
         subscribers: Mutex::new(Vec::new()),
+        next_id: AtomicU64::new(0),
+        checking_until: AtomicI64::new(0),
         state: Mutex::new(HubState {
             mouse: (0.0, 0.0),
             modifiers: Modifiers::default(),
@@ -118,8 +126,20 @@ fn hub() -> &'static Hub {
     })
 }
 
+/// Whether anything wants input now: a recording, or a check that has not run out.
+fn active() -> bool {
+    let h = hub();
+    !h.subscribers.lock().unwrap().is_empty() || crate::now_ms() < h.checking_until.load(Ordering::SeqCst)
+}
+
+/// Switch the macOS tap on or off to match [`active`]. Elsewhere there is nothing to switch.
+fn update_listening() {
+    #[cfg(target_os = "macos")]
+    mac_tap::set_enabled(active());
+}
+
 /// Start the global listener if it is not running yet. Safe to call repeatedly.
-pub fn ensure_started() {
+fn ensure_started() {
     let h = hub();
     let mut started = h.started.lock().unwrap();
     if *started {
@@ -132,12 +152,41 @@ pub fn ensure_started() {
         .expect("spawn input thread");
 }
 
-/// Subscribe to input events. Drop the receiver to unsubscribe.
-pub fn subscribe() -> Receiver<InputEvent> {
-    ensure_started();
+/// A subscription to input events; input is read while at least one exists. Dropping it
+/// unsubscribes.
+pub struct Subscription {
+    id: u64,
+    pub rx: Receiver<InputEvent>,
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        hub().subscribers.lock().unwrap().retain(|(id, _)| *id != self.id);
+        update_listening();
+    }
+}
+
+/// Subscribe to input events: a recording does, for as long as it runs.
+pub fn subscribe() -> Subscription {
+    let h = hub();
     let (tx, rx) = unbounded();
-    hub().subscribers.lock().unwrap().push(tx);
-    rx
+    let id = h.next_id.fetch_add(1, Ordering::SeqCst);
+    h.subscribers.lock().unwrap().push((id, tx));
+    ensure_started();
+    update_listening();
+    Subscription { id, rx }
+}
+
+/// Read input for `secs` seconds without a recording, to count events for the Settings check.
+pub fn check_for(secs: u64) {
+    let h = hub();
+    h.checking_until.store(crate::now_ms() + secs as i64 * 1000, Ordering::SeqCst);
+    ensure_started();
+    update_listening();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(secs) + std::time::Duration::from_millis(50));
+        update_listening();
+    });
 }
 
 pub fn status() -> InputStatus {
@@ -150,12 +199,20 @@ pub fn status() -> InputStatus {
 }
 
 fn publish(ev: InputEvent) {
-    let mut subs = hub().subscribers.lock().unwrap();
-    subs.retain(|s| s.send(ev.clone()).is_ok());
+    let subs = hub().subscribers.lock().unwrap();
+    for (_, s) in subs.iter() {
+        let _ = s.send(ev.clone());
+    }
 }
 
-fn seen() {
+/// Count an event for the Settings check. Returns false when nothing wants input, and the
+/// event must then be dropped unread.
+fn seen() -> bool {
+    if !active() {
+        return false;
+    }
     hub().events_seen.fetch_add(1, Ordering::Relaxed);
+    true
 }
 
 fn emit_click(button: &'static str, x: f64, y: f64) {
@@ -317,9 +374,17 @@ mod mac_tap {
             }
             TAP.store(tap, Ordering::SeqCst);
             CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
-            CGEventTapEnable(tap, true);
+            CGEventTapEnable(tap, super::active());
         }
         Ok(())
+    }
+
+    /// Off: macOS delivers no events to Handoff at all.
+    pub fn set_enabled(on: bool) {
+        let tap = TAP.load(Ordering::SeqCst);
+        if !tap.is_null() {
+            unsafe { CGEventTapEnable(tap, on) };
+        }
     }
 
     extern "C" fn callback(_proxy: *mut c_void, kind: u32, event: CGEventRef, _user: *mut c_void) -> CGEventRef {
@@ -331,14 +396,11 @@ mod mac_tap {
     unsafe fn handle(kind: u32, event: CGEventRef) {
         match kind {
             TAP_DISABLED_BY_TIMEOUT | TAP_DISABLED_BY_USER_INPUT => {
-                // macOS switches a tap off when a callback was slow; switch it back on.
-                let tap = TAP.load(Ordering::SeqCst);
-                if !tap.is_null() {
-                    CGEventTapEnable(tap, true);
-                }
+                // macOS switches a tap off when a callback was slow; switch it back on if wanted.
+                set_enabled(super::active());
             }
+            _ if !seen() => {}
             LEFT_DOWN | RIGHT_DOWN | OTHER_DOWN => {
-                seen();
                 let p = CGEventGetLocation(event);
                 let button = match kind {
                     LEFT_DOWN => "left",
@@ -349,7 +411,6 @@ mod mac_tap {
                 emit_click(button, p.x, p.y);
             }
             KEY_DOWN => {
-                seen();
                 let code = CGEventGetIntegerValueField(event, KEYBOARD_KEYCODE);
                 let modifiers = Modifiers::from_cg_flags(CGEventGetFlags(event));
                 let mut buf = [0u16; 8];
@@ -358,7 +419,7 @@ mod mac_tap {
                 let text = (len > 0).then(|| String::from_utf16_lossy(&buf[..len.min(buf.len())]));
                 emit_key(rdev::key_from_code(code as _), &modifiers, text);
             }
-            _ => seen(),
+            _ => {}
         }
     }
 }
@@ -377,7 +438,11 @@ fn listen() {
 #[cfg(not(target_os = "macos"))]
 fn on_event(event: rdev::Event) {
     use rdev::{Button, EventType, Key};
-    seen();
+    if !seen() {
+        // Not recording: dropped unread. Modifiers start afresh next time.
+        hub().state.lock().unwrap().modifiers = Modifiers::default();
+        return;
+    }
     let mut st = hub().state.lock().unwrap();
     match event.event_type {
         EventType::MouseMove { x, y } => st.mouse = (x, y),
@@ -437,6 +502,24 @@ pub fn shortcut_label(modifiers: &[&str], key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_is_read_only_while_recording_or_checking() {
+        assert!(!active(), "nothing is read at start");
+        assert!(!seen(), "an event outside a recording is dropped uncounted");
+        let before = status().events_seen;
+        let sub = subscribe();
+        assert!(active());
+        assert!(seen());
+        drop(sub);
+        assert!(!active(), "the recording ended");
+        assert!(!seen());
+        assert_eq!(status().events_seen, before + 1);
+        check_for(1);
+        assert!(active(), "the Settings check reads for a while");
+        hub().checking_until.store(0, Ordering::SeqCst);
+        assert!(!active());
+    }
 
     #[test]
     fn key_names_are_readable() {

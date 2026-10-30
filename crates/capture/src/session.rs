@@ -211,7 +211,8 @@ impl Worker {
     }
 
     fn run(&mut self, ctrl: Receiver<Control>) {
-        let input_rx = input::subscribe();
+        // Input is read for as long as this subscription lives: the length of the recording.
+        let input = input::subscribe();
         let (win_tx, win_rx) = bounded::<Option<ActiveWindow>>(4);
         let poll = self.cfg.window_poll;
         let (stop_tx, stop_rx) = bounded::<()>(1);
@@ -250,7 +251,7 @@ impl Worker {
                     Ok(Control::Resume) => self.set_user_paused(false),
                     Ok(Control::Stop) | Err(_) => break,
                 },
-                recv(input_rx) -> ev => match ev {
+                recv(input.rx) -> ev => match ev {
                     Ok(ev) => self.on_input(ev),
                     Err(_) => {}
                 },

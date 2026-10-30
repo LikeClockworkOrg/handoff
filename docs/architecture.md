@@ -68,6 +68,13 @@ heartbeat tick (2 s) ───────────────┘
   created again every 2 s until Input Monitoring is granted, so no restart is needed. Key names
   still come from rdev's macOS key-code table. Windows and Linux keep `rdev::listen`. The
   `keytap` crate was not needed.
+- **Input is read only while recording.** The hook is not installed at launch. A recording's
+  `input::subscribe()` returns a `Subscription`; while one exists, or for 20 s after Settings
+  opens (`input::check_for`, so it can show "Input hook verified"), events are read. At every
+  other time nothing is: on macOS the tap is switched off (`CGEventTapEnable(false)`), so the
+  system delivers nothing; `rdev::listen` cannot be stopped once started, so on Windows and
+  Linux each event is dropped in the callback unread and uncounted. The shortcut watcher in
+  `shortcut.rs` subscribes per recording too.
 - **Screenshots** are taken on click (120 ms after the press so the UI has reacted, debounced at
   150 ms), on window change, and on the 2 s heartbeat. Heartbeat frames are dropped when their
   16x16 gradient hash is within 10 bits of the last kept frame. Click and window frames are always
@@ -246,6 +253,13 @@ the user's own mail app; Handoff makes no network request of its own.
   Monitoring (input hub). See `permissions-macos.md`.
 - **Windows**: app names come from the process executable (`OUTLOOK.EXE`); exclusion matching
   strips `.exe` and ignores case.
-- **Linux**: X11 works for screenshots, titles and input. On Wayland, xcap goes through the
-  desktop portal where available, window titles are not exposed, and the input hook only sees
-  Xwayland clients. The UI reports when window tracking is unavailable.
+- **Linux**: X11 works for screenshots, titles and input. On Wayland:
+  - window tracking (the app and title in front, so exclusions and frame cropping) works on KDE
+    Plasma (KWin) and Hyprland through active-win-pos-rs, not on GNOME; Settings warns that
+    exclusions cannot pause a recording where it is missing (`window::desktop`);
+  - the input hook (rdev, X11) sees only XWayland clients, so clicks and keys are not recorded
+    from native Wayland apps; Settings says so;
+  - xcap takes screenshots through the desktop portal where available;
+  - the open-apps list for exclusions adds the installed apps (`.desktop` entries) whose program
+    is running, named by window class (`StartupWMClass`), because the window list only has
+    X11 and XWayland windows.

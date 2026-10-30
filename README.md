@@ -43,8 +43,14 @@ with an automated end-to-end cohort in `scripts/mac-cohort.sh` (see
 [docs/test-report-mac.md](docs/test-report-mac.md)). That test added: Handoff's own input tap
 on macOS, click targets from the accessibility API, notes typed or spoken (Apple's on-device
 recognition or Whisper), detour detection, a native macOS look, storage on an external drive,
-logging and problem reports. Still to do: Developer ID signing and notarisation, Apple Vision
-OCR, merging several runs into one procedure, and Windows and Linux testing. See
+logging and problem reports. Since then: screenshots cropped to the window being worked in,
+a network allowlist with Offline mode and a tested "nothing leaves the computer"
+([docs/network.md](docs/network.md)), the menu bar (record, note, pause, stop), and input read
+only while recording.
+
+macOS is tested end to end. Windows and Linux build and pass the unit tests in CI but have not
+been run by hand; on Linux, Wayland limits what Handoff can see (see
+[Platform notes](docs/architecture.md#platform-notes)). M4 is next. See
 [docs/architecture.md](docs/architecture.md) for the design and [docs/prior-art.md](docs/prior-art.md)
 for the tools that were considered first.
 
@@ -55,7 +61,8 @@ for the tools that were considered first.
 | M2 | OCR, step segmentation, Ollama descriptions, Markdown + JSON export |
 | M3 | macOS permissions checklist, typed-text redaction, hide-area tool, HTML export, stop shortcut |
 | Mac live test | Session-level input tap, click targets, notes and voice, detours, Check → Guide → Export review, storage location, logging and reports, macOS end-to-end cohort |
-| M4 | Notarised DMG, Apple Vision OCR, run merging and "ask why" questions, Windows and Linux polish |
+| Privacy and menu bar | Window-cropped screenshots, network allowlist and Offline mode, menu bar recording and notes, input only while recording |
+| M4 | Linux on Wayland (input, window tracking, screenshots) and Windows, tested by hand; notarised DMG; Apple Vision OCR; run merging and "ask why" questions |
 
 ## Installing
 

@@ -232,6 +232,23 @@
   }
 
   onMount(load);
+
+  // Handoff reads the mouse and keyboard only while recording. Opening Settings reads them for
+  // 20 seconds as well, so the counts below show the hook works.
+  onMount(() => {
+    api.checkInput().catch(() => {});
+    let n = 0;
+    const timer = setInterval(async () => {
+      if (++n > 11) return clearInterval(timer);
+      try {
+        perms = await api.permissionsStatus();
+        settings = await api.getSettings();
+      } catch {
+        // keep the last status
+      }
+    }, 2000);
+    return () => clearInterval(timer);
+  });
 </script>
 
 <!-- Apps opened while Handoff was in the background show up when its window comes back. -->
@@ -268,16 +285,27 @@
         {#if perms.events_seen > 0}
           Input hook verified: {perms.events_seen} events seen.
         {:else}
-          After granting, quit and reopen Handoff (macOS applies Screen Recording on restart), then move the mouse and check back here.
+          After granting, quit and reopen Handoff (macOS applies Screen Recording on restart), then open this tab and move the mouse.
         {/if}
       </p>
     {/if}
     {#if settings?.input.error}<p class="error">{settings.input.error}</p>{/if}
+    <p class="muted">
+      Handoff reads the mouse and keyboard only while recording, and for 20 seconds after this tab
+      opens, to check the hook works.
+    </p>
   </div>
 {/if}
 
 <div class="panel">
   <h2>Never record these</h2>
+  {#if settings && !settings.desktop.window_tracking}
+    <p class="warn-text">
+      This desktop does not tell Handoff which window is in front, so exclusions cannot pause a
+      recording here. Do not record tasks that show private windows. Exclusions work on X11 and,
+      on Wayland, in KDE Plasma and Hyprland.
+    </p>
+  {/if}
   <p class="muted">
     While an excluded app or window is in front, recording pauses: no screenshots, no clicks, no
     keys. The paused time is not counted in the task duration.
@@ -462,9 +490,19 @@
         <p class="error">{settings.input.error}</p>
       {:else if settings.input.events_seen > 0}
         <p>Working: {settings.input.events_seen} events seen.</p>
+      {:else if settings.desktop.wayland}
+        <p class="warn-text">
+          No mouse or keyboard events seen. On Wayland, apps cannot see global input, so clicks and
+          keys are not recorded; screenshots and timing still are. Log in to an X11 session to
+          record them.
+        </p>
       {:else}
-        <p class="muted">No mouse or keyboard events seen yet. Move the mouse, then reopen this tab.</p>
+        <p class="muted">No mouse or keyboard events seen yet. Move the mouse over any window.</p>
       {/if}
+      <p class="muted">
+        Handoff reads the mouse and keyboard only while recording, and for 20 seconds after this tab
+        opens, to check the hook works.
+      </p>
     </div>
   {/if}
 

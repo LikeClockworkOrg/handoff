@@ -91,8 +91,9 @@ pub fn run() {
 
             app.manage(AppState::new(store, default_dir, resolved));
             tray::build(app)?;
+            // The input hook is not started here: only a recording, or the check in Settings,
+            // reads the mouse and keyboard (handoff_capture::input).
             shortcut::register(app.handle());
-            handoff_capture::input::ensure_started();
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -130,6 +131,7 @@ pub fn run() {
             commands::analyze::update_step,
             commands::analyze::set_step_keep,
             commands::notes::add_note_now,
+            commands::settings::check_input,
             tray::note_closed,
             commands::notes::add_note,
             commands::notes::list_notes,

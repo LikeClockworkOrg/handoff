@@ -38,6 +38,7 @@ pub struct Settings {
     pub screenshot_area: String,
     /// No downloads at all; Handoff then talks only to Ollama on this computer.
     pub offline: bool,
+    pub desktop: handoff_capture::window::Desktop,
     pub data_dir: String,
     pub platform: &'static str,
     pub input: InputStatus,
@@ -96,6 +97,7 @@ pub fn get_settings(state: State<AppState>) -> Result<Settings, String> {
             .filter(|v| v == "screen")
             .unwrap_or_else(|| "window".into()),
         offline: handoff_analyze::net::offline(),
+        desktop: handoff_capture::window::desktop(),
         data_dir: store.data_dir().display().to_string(),
         platform: std::env::consts::OS,
         input: input::status(),
@@ -117,6 +119,13 @@ pub fn set_setting(state: State<AppState>, key: String, value: String) -> Result
         .unwrap()
         .set_setting(&key, &value)
         .map_err(err)
+}
+
+/// Read the mouse and keyboard for 20 seconds without recording, so Settings can show the hook
+/// works. Settings calls it when it opens; the count stops when the time is up.
+#[tauri::command]
+pub fn check_input() {
+    input::check_for(20);
 }
 
 #[tauri::command]
