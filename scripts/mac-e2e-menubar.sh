@@ -45,10 +45,16 @@ menu_open() {
   cliclick "c:$((x + w / 2)),$((y + h / 2))"
   sleep 0.6
 }
-menu_items() {
-  menu_open
-  osascript -e 'tell application "System Events" to tell process "Handoff" to get name of every menu item of menu 1 of menu bar item 1 of menu bar 2' 2>>"$LOG"
-  cliclick kp:esc
+menu_items() { # the menu is rebuilt when the recording changes: read again if it came back empty
+  local items=""
+  for _ in 1 2 3; do
+    menu_open
+    items=$(osascript -e 'tell application "System Events" to tell process "Handoff" to get name of every menu item of menu 1 of menu bar item 1 of menu bar 2' 2>>"$LOG")
+    cliclick kp:esc
+    [ -n "$items" ] && break
+    sleep 1
+  done
+  echo "$items"
 }
 menu_click() { # menu_click <item name>
   menu_open

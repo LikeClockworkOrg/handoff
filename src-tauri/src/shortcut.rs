@@ -62,13 +62,28 @@ fn handle<R: Runtime>(app: &AppHandle<R>) {
 /// act on it from here. Both paths running is harmless: this one only acts when the other did
 /// not. Stop works fully this way; a note window opened this way shows, but macOS gives it the
 /// keyboard only after a click, because the key press was not delivered to Handoff.
+///
+/// Runs only while recording, like everything else that reads input: both shortcuts act on a
+/// recording, and outside one the hot keys alone are enough.
 #[cfg(target_os = "macos")]
-fn watch_for_missed_hotkeys<R: Runtime>(app: &AppHandle<R>) {
+pub fn watch_while_recording<R: Runtime>(app: &AppHandle<R>) {
+    use crate::state::AppState;
     use handoff_capture::input::{self, InputEvent};
-    let rx = input::subscribe();
+    use tauri::Manager;
+    let input = input::subscribe();
     let app = app.clone();
     std::thread::spawn(move || {
-        for ev in rx {
+        loop {
+            let ev = match input.rx.recv_timeout(Duration::from_millis(500)) {
+                Ok(ev) => ev,
+                Err(input::RecvTimeoutError::Timeout) => {
+                    if app.state::<AppState>().session.lock().unwrap().is_none() {
+                        break; // the recording ended: unsubscribe
+                    }
+                    continue;
+                }
+                Err(_) => break,
+            };
             let InputEvent::Key { key, modifiers, .. } = ev else { continue };
             let stop = key == "R" && modifiers == ["Cmd", "Shift"];
             let note = key == "N" && modifiers == ["Ctrl", "Option"];
@@ -90,9 +105,10 @@ fn watch_for_missed_hotkeys<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
+#[cfg(not(target_os = "macos"))]
+pub fn watch_while_recording<R: Runtime>(_app: &AppHandle<R>) {}
+
 pub fn register<R: Runtime>(app: &AppHandle<R>) {
-    #[cfg(target_os = "macos")]
-    watch_for_missed_hotkeys(app);
     for (name, s) in [("stop", stop_shortcut()), ("note", note_shortcut())] {
         match app.global_shortcut().register(s) {
             Ok(()) => tracing::info!(shortcut = name, "shortcut registered"),

@@ -120,7 +120,8 @@ Leave **Count this run** ticked so the recording counts toward how long the task
 **Count without exporting** does that without writing a guide.
 
 Nothing you record leaves the computer. Handoff goes online only to download a model you ask
-for; **Offline mode** in Settings stops even that. [network.md](network.md) lists every
+for; **Offline mode** in Settings stops even that. It reads the mouse and keyboard only while
+recording (and for 20 seconds after Settings opens, to check they work). [network.md](network.md) lists every
 connection and how to check.
 
 Screenshots show only the window you were working in (and the area around a click outside

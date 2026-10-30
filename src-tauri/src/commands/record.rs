@@ -96,6 +96,7 @@ pub fn start_task(app: &AppHandle, task_name: &str) -> Result<RecordingInfo, Str
     }
     crate::tray::refresh(app);
     crate::tray::prepare_note(app);
+    crate::shortcut::watch_while_recording(app);
     Ok(info)
 }
 
