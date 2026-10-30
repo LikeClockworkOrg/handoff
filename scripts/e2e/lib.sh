@@ -155,18 +155,49 @@ PY
 
 # Close the Safari tabs showing the tests' own pages (files under /tmp/handoff*), which earlier
 # suites can leave behind: a later suite would record them as part of its task. Recognised by the
-# page's address, never by title, so other tabs are left alone.
+# address in the window's address bar, never by title, so other tabs are left alone. (Safari no
+# longer reports a window's document through accessibility, so the address bar is read.) A "Save
+# Password?" sheet left by the password suite on such a window is answered Not Now.
 close_test_tabs() {
-  local n doc
-  for _ in $(seq 1 40); do
-    doc=$(osascript -e 'tell application "System Events" to tell process "Safari"' \
-      -e 'repeat with w in windows' -e 'try' -e 'set d to value of attribute "AXDocument" of w' \
-      -e 'if d starts with "file:///private/tmp/handoff" or d starts with "file:///tmp/handoff" then' \
-      -e 'perform action "AXRaise" of w' -e 'return d' -e 'end if' -e 'end try' -e 'end repeat' -e 'return ""' -e 'end tell' 2>/dev/null)
-    [ -n "$doc" ] || return 0
+  local w
+  for _ in $(seq 1 80); do
+    w=$(osascript -l JavaScript -e '
+    function run() {
+      const p = Application("System Events").processes["Safari"];
+      function field(e, d) {
+        if (d > 3) return null;
+        let kids = [];
+        try { kids = e.uiElements(); } catch (x) { return null; }
+        for (const k of kids) {
+          try { if (k.role() === "AXTextField" && k.description() === "smart search field") return k; } catch (x) {}
+          const f = field(k, d + 1);
+          if (f) return f;
+        }
+        return null;
+      }
+      const ws = p.windows();
+      for (let i = 0; i < ws.length; i++) {
+        const f = field(ws[i], 0);
+        let v = "";
+        try { v = String(f.value()); } catch (x) {}
+        if (/^file:\/\/(\/private)?\/tmp\/handoff/.test(v)) {
+          // The password suite signs in on a test page; Safari then offers to save the test
+          // password in a sheet that blocks closing the tab. Decline it.
+          try {
+            for (const sh of ws[i].sheets()) {
+              for (const b of sh.buttons()) { if (b.name() === "Not Now") b.actions["AXPress"].perform(); }
+            }
+          } catch (x) {}
+          ws[i].actions["AXRaise"].perform();
+          return String(i);
+        }
+      }
+      return "";
+    }' 2>/dev/null)
+    [ -n "$w" ] || return 0
     osascript -e 'tell application "System Events" to set frontmost of process "Safari" to true' \
       -e 'delay 0.3' -e 'tell application "System Events" to keystroke "w" using command down' >/dev/null 2>&1
-    sleep 0.5
+    sleep 0.4
   done
 }
 

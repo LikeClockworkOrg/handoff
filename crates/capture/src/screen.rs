@@ -65,15 +65,53 @@ impl Rect {
     }
 }
 
+/// How round the system draws window corners, in points: the desktop shows through outside them.
+#[cfg(target_os = "macos")]
+const WINDOW_CORNER: f64 = 16.0;
+#[cfg(target_os = "windows")]
+const WINDOW_CORNER: f64 = 8.0;
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const WINDOW_CORNER: f64 = 0.0;
+
 /// Capture the monitor that contains `at` and crop it to `area`, the window being worked in.
-/// Without an area, or when the area is off that monitor, the whole monitor is kept.
-pub fn capture_area(at: (i32, i32), area: Option<Rect>) -> anyhow::Result<Shot> {
+/// Without an area, or when the area is off that monitor, the whole monitor is kept. With
+/// `window` set, the area is exactly a window: the desktop in its rounded corners is made
+/// transparent, so the wallpaper does not show at the corners of every screenshot.
+pub fn capture_area(at: (i32, i32), area: Option<Rect>, window: bool) -> anyhow::Result<Shot> {
     let shot = capture_monitor_at(at.0, at.1)?;
     let mon = Rect::new(shot.mon_x, shot.mon_y, shot.mon_w, shot.mon_h);
     Ok(match area.and_then(|a| a.intersect(&mon)) {
-        Some(r) if r != mon => crop(shot, r),
+        Some(r) if r != mon => {
+            let mut shot = crop(shot, r);
+            if window && Some(r) == area {
+                let scale = shot.image.width() as f64 / shot.mon_w.max(1) as f64;
+                round_corners(&mut shot.image, WINDOW_CORNER * scale);
+            }
+            shot
+        }
         _ => shot,
     })
+}
+
+/// Clear the pixels outside rounded corners of radius `r` (pixels); the edge pixel is kept.
+fn round_corners(img: &mut RgbaImage, r: f64) {
+    let (w, h) = img.dimensions();
+    let n = r.ceil() as u32;
+    if n == 0 || w < 2 * n || h < 2 * n {
+        return;
+    }
+    for dy in 0..n {
+        for dx in 0..n {
+            // Distance from the corner circle's centre, for the pixel's centre.
+            let (cx, cy) = (r - (dx as f64 + 0.5), r - (dy as f64 + 0.5));
+            if (cx * cx + cy * cy).sqrt() <= r + 0.5 {
+                continue;
+            }
+            for (x, y) in [(dx, dy), (w - 1 - dx, dy), (dx, h - 1 - dy), (w - 1 - dx, h - 1 - dy)] {
+                img.get_pixel_mut(x, y).0 = [0, 0, 0, 0];
+            }
+        }
+    }
 }
 
 /// Cut `r` (global coordinates, inside the shot) out of a monitor shot.
@@ -151,6 +189,22 @@ pub fn encode_webp(image: &RgbaImage) -> anyhow::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rounded_corners_clear_the_desktop_and_keep_the_window() {
+        let mut img = RgbaImage::from_pixel(100, 60, image::Rgba([255, 255, 255, 255]));
+        round_corners(&mut img, 16.0);
+        for (x, y) in [(0, 0), (99, 0), (0, 59), (99, 59), (2, 2)] {
+            assert_eq!(img.get_pixel(x, y).0[3], 0, "corner pixel ({x}, {y})");
+        }
+        // The edges between the corners and the inside are untouched.
+        for (x, y) in [(50, 0), (0, 30), (16, 16), (8, 8), (50, 30)] {
+            assert_eq!(img.get_pixel(x, y).0[3], 255, "pixel ({x}, {y})");
+        }
+        let mut tiny = RgbaImage::from_pixel(10, 10, image::Rgba([255, 255, 255, 255]));
+        round_corners(&mut tiny, 16.0);
+        assert_eq!(tiny.get_pixel(0, 0).0[3], 255, "too small to round");
+    }
 
     #[test]
     fn logical_scaling_halves_retina() {

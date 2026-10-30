@@ -90,8 +90,10 @@ heartbeat tick (2 s) ───────────────┘
   the desktop, other apps and their file names stay out of frames, OCR and exports. A click
   outside that window (a menu, a popover) widens the crop by 320x160 points around the click so
   its marker lands on the image. The frame stores the area it shows in `mon_*`, so click mapping
-  is unchanged. Settings → Screenshots → **Keep the whole screen** turns cropping off, and it is
-  off by itself where window sizes are unknown (Wayland).
+  is unchanged. When the frame is exactly the window, the desktop showing through its rounded
+  corners (16 pt on macOS, 8 px on Windows 11) is made transparent (`screen::round_corners`).
+  Settings → Screenshots → **Keep the whole screen** turns cropping off, and it is off by itself
+  where window sizes are unknown (Wayland).
 - **Keys into password fields are never kept.** The window poller asks the accessibility API
   whether the focused control is a secure text field (role or subrole `AXSecureTextField`;
   `target::password_field_focused`, reading only the role), and every key event asks again

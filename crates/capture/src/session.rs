@@ -642,7 +642,8 @@ impl Worker {
 
     /// Screenshot the monitor containing `(x, y)` in global coordinates, cropped to `area`.
     fn grab_at(&mut self, trigger: FrameTrigger, ts: i64, (x, y): (i32, i32), area: Option<Rect>) {
-        let shot = match screen::capture_area((x, y), area) {
+        let window = Rect::new(self.window.x, self.window.y, self.window.w, self.window.h);
+        let shot = match screen::capture_area((x, y), area, area == Some(window)) {
             Ok(s) => s,
             Err(e) => {
                 tracing::warn!(error = %e, "screenshot failed");
