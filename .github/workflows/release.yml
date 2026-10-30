@@ -50,18 +50,30 @@ jobs:
 
       - run: npm ci
 
+      # With the Apple secrets set (docs/releasing.md), tauri-action signs the macOS app with the
+      # Developer ID certificate and has Apple notarise it, so it opens without a warning. Without
+      # them the build is unsigned, as before. Windows and Linux ignore them.
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           tagName: v__VERSION__
           releaseName: "Handoff v__VERSION__"
           releaseBody: |
             Installers for macOS (Apple Silicon and Intel), Windows and Linux.
 
-            The macOS build is not yet notarised: after opening the DMG and dragging Handoff to
-            Applications, right-click the app and choose Open the first time, or run
-            `xattr -cr /Applications/Handoff.app`.
+            macOS: signed and notarised when this release was built with the Apple secrets
+            (docs/releasing.md). If macOS still says it cannot check the app, right-click Handoff
+            in Applications and choose Open the first time.
+
+            Linux on Wayland: add yourself to the input group once (sudo usermod -aG input $USER,
+            then log out and in); Settings → This desktop shows what works.
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}

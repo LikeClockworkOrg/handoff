@@ -1,0 +1,43 @@
+# Releasing
+
+A release is built by `.github/workflows/release.yml` when a tag `v<version>` is pushed (or run
+by hand from the Actions tab). It builds installers for macOS (Apple Silicon and Intel), Windows
+and Linux and attaches them to a draft release, which is published by hand.
+
+1. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and the workspace
+   `Cargo.toml`, run `cargo update -w` and `npm install` so the lock files follow, and merge.
+2. `git tag -a v0.3.0 -m "Handoff 0.3.0" && git push origin v0.3.0`.
+3. When the four builds finish, check the draft on the Releases page and publish it.
+
+## Signing and notarising the macOS app
+
+Without this, macOS warns that it cannot check Handoff, and people must right-click it and choose
+Open the first time. With it, the app is signed with a Developer ID certificate and notarised by
+Apple, and opens like any other.
+
+What you need once, from an Apple Developer Program membership (paid, per organisation or
+person):
+
+1. **A Developer ID Application certificate.** In Xcode → Settings → Accounts → Manage
+   Certificates → + → Developer ID Application (or on developer.apple.com → Certificates).
+   Then in Keychain Access, export it with its private key as a `.p12` file with a password.
+2. **An app-specific password** for the Apple ID that is in the team: appleid.apple.com →
+   Sign-In and Security → App-Specific Passwords.
+3. **The team ID**: developer.apple.com → Membership details (10 characters).
+
+Then add these repository secrets (GitHub → Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+|---|---|
+| `APPLE_CERTIFICATE` | the `.p12` file, base64: `base64 -i DeveloperID.p12 \| pbcopy` |
+| `APPLE_CERTIFICATE_PASSWORD` | the `.p12` file's password |
+| `APPLE_SIGNING_IDENTITY` | the certificate's name, e.g. `Developer ID Application: Like Clockwork (ABCDE12345)` |
+| `APPLE_ID` | the Apple ID's email |
+| `APPLE_PASSWORD` | the app-specific password |
+| `APPLE_TEAM_ID` | the team ID |
+
+The next release then signs and notarises the macOS builds; nothing else changes. To check a
+build: `spctl -a -vv /Applications/Handoff.app` says `source=Notarized Developer ID`.
+
+Locally, `scripts/mac-build.sh` already prefers a Developer ID certificate in the keychain over an
+Apple Development one; notarising a local build is not needed for your own Mac.
