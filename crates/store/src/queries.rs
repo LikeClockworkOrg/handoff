@@ -736,6 +736,27 @@ impl Store {
         Ok(())
     }
 
+    /// Keep a correction of the task's procedure (JSON); returns its id.
+    pub fn add_procedure_fix(&self, task_id: i64, created_at: i64, json: &str) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO procedure_fix (task_id, created_at, json) VALUES (?1, ?2, ?3)",
+            rusqlite::params![task_id, created_at, json],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// The task's procedure corrections as (id, JSON), in the order they were made.
+    pub fn procedure_fixes(&self, task_id: i64) -> Result<Vec<(i64, String)>> {
+        let mut st = self.conn.prepare("SELECT id, json FROM procedure_fix WHERE task_id = ?1 ORDER BY id")?;
+        let rows = st.query_map([task_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn delete_procedure_fix(&self, task_id: i64, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM procedure_fix WHERE task_id = ?1 AND id = ?2", [task_id, id])?;
+        Ok(())
+    }
+
     pub fn skip_question(&self, task_id: i64, key: &str) -> Result<()> {
         self.conn.execute(
             "INSERT OR IGNORE INTO question_skip (task_id, key) VALUES (?1, ?2)",
@@ -828,10 +849,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         {
             let s = Store::open(dir.path()).unwrap();
-            assert_eq!(s.schema_version().unwrap(), 5);
+            assert_eq!(s.schema_version().unwrap(), 6);
         }
         let s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 5);
+        assert_eq!(s.schema_version().unwrap(), 6);
     }
 
     #[test]
@@ -1133,5 +1154,16 @@ mod tests {
         assert_eq!(notes, vec![Note { text: "Check the PO first".into(), ..moment }]);
         s.delete_run(run.id).unwrap();
         assert!(s.notes(run.id).unwrap().is_empty(), "deleted with the run");
+    }
+
+    #[test]
+    fn procedure_fixes_keep_their_order_and_go_with_the_task() {
+        let (_d, s) = store();
+        let t = s.get_or_create_task("x", 0).unwrap();
+        let a = s.add_procedure_fix(t.id, 1, r#"{"kind":"exclude_run","run":3}"#).unwrap();
+        let b = s.add_procedure_fix(t.id, 2, r#"{"kind":"merge","a":1,"b":2}"#).unwrap();
+        assert_eq!(s.procedure_fixes(t.id).unwrap().iter().map(|f| f.0).collect::<Vec<_>>(), [a, b]);
+        s.delete_procedure_fix(t.id, a).unwrap();
+        assert_eq!(s.procedure_fixes(t.id).unwrap(), [(b, r#"{"kind":"merge","a":1,"b":2}"#.to_string())]);
     }
 }

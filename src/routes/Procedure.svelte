@@ -10,6 +10,7 @@
     type ProcedureView,
     type ProcQuestion,
     type ProcStep,
+    type ProcFix,
     type ExportResult,
   } from "../lib/api";
   import NoteComposer from "../lib/NoteComposer.svelte";
@@ -26,6 +27,8 @@
   let building = $state(false);
   let progress = $state<{ done: number; total: number } | null>(null);
   let exported = $state<ExportResult | null>(null);
+  // The step whose corrections are open, by index into the procedure's steps.
+  let correcting = $state<number | null>(null);
   let error = $state("");
 
   async function load() {
@@ -57,6 +60,37 @@
       v = await api.buildProcedure(taskId);
       questions = await api.procedureQuestions(taskId);
       answered = 0;
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      building = false;
+      progress = null;
+    }
+  }
+
+  // A correction rebuilds the procedure; only the steps it changed are written again.
+  async function fix(f: ProcFix) {
+    error = "";
+    building = true;
+    progress = null;
+    try {
+      v = await api.correctProcedure(taskId, f);
+      questions = await api.procedureQuestions(taskId);
+      correcting = null;
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      building = false;
+      progress = null;
+    }
+  }
+
+  async function undo(id: number) {
+    error = "";
+    building = true;
+    try {
+      v = await api.undoCorrection(taskId, id);
+      questions = await api.procedureQuestions(taskId);
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -107,6 +141,45 @@
     });
     return out;
   });
+
+  // Step index -> its number as the procedure reads (alternatives share one).
+  const numberOf = $derived.by(() => {
+    const n: Record<number, number> = {};
+    blocks.forEach((b, k) => b.members.forEach((i) => (n[i] = k + 1)));
+    return n;
+  });
+
+  const runDate = (run: number) => v?.run_dates[String(run)] ?? "another day";
+  const memberTitle = (id: number) => v?.members[String(id)]?.title ?? "";
+  const label = (i: number) => `${numberOf[i]}. ${p?.steps[i].title ?? ""}`;
+
+  // Steps a run step could move to: any other step its run does not already have.
+  function moveTargets(i: number, run: number): number[] {
+    return p ? p.steps.map((_, j) => j).filter((j) => j !== i && !p.steps[j].runs.includes(run)) : [];
+  }
+
+  // Steps this one could be merged with: no run has both.
+  function mergeTargets(i: number): number[] {
+    if (!p) return [];
+    const mine = new Set(p.steps[i].runs);
+    return p.steps.map((_, j) => j).filter((j) => j !== i && p.steps[j].runs.every((r) => !mine.has(r)));
+  }
+
+  function onMove(step: number, e: Event) {
+    const value = (e.currentTarget as HTMLSelectElement).value;
+    if (value === "") return;
+    fix({ kind: "move", step, to: value === "own" ? null : p!.steps[Number(value)].members[0] });
+  }
+
+  function onMerge(i: number, e: Event) {
+    const value = (e.currentTarget as HTMLSelectElement).value;
+    if (value === "") return;
+    fix({ kind: "merge", a: p!.steps[i].members[0], b: p!.steps[Number(value)].members[0] });
+  }
+
+  const allRuns = $derived(p ? [...p.runs, ...p.excluded] : []);
+  const excludeFix = (run: number) =>
+    v?.fixes.find((f) => f.fix.kind === "exclude_run" && f.fix.run === run)?.id ?? null;
 
   function often(s: ProcStep): string {
     if (s.kind === "core") return of > 1 ? `Every run` : "";
@@ -202,7 +275,50 @@
                 {/if}
                 {#if s.description}<p class="muted">{s.description}</p>{/if}
                 {#each s.notes as note}<p class="note"><strong>Why:</strong> {note}</p>{/each}
-                <p class="muted small-text">{s.app} · usually about {humanize(s.median_ms)}</p>
+                <div class="meta">
+                  <p class="muted small-text">{s.app} · usually about {humanize(s.median_ms)}</p>
+                  <button
+                    class="small secondary"
+                    aria-expanded={correcting === i}
+                    disabled={building}
+                    onclick={() => (correcting = correcting === i ? null : i)}
+                  >
+                    {correcting === i ? "Done" : "Correct"}
+                  </button>
+                </div>
+                {#if correcting === i}
+                  <div class="correct">
+                    <p class="small-text muted">
+                      Put together from {s.members.length === 1 ? "one recording" : `${s.members.length} recordings`}.
+                      If one of them did something else, move it.
+                    </p>
+                    <ul class="plain members">
+                      {#each s.members as m, k (m)}
+                        <li>
+                          <span class="who"><strong>{runDate(s.runs[k])}</strong> {memberTitle(m)}</span>
+                          <select aria-label="Move the step of {runDate(s.runs[k])}" disabled={building} onchange={(e) => onMove(m, e)}>
+                            <option value="">Move to…</option>
+                            {#if s.members.length > 1}<option value="own">A step of its own</option>{/if}
+                            {#each moveTargets(i, s.runs[k]) as j (j)}
+                              <option value={j}>{label(j)}</option>
+                            {/each}
+                          </select>
+                        </li>
+                      {/each}
+                    </ul>
+                    {#if mergeTargets(i).length > 0}
+                      <label class="merge">
+                        <span>Same step as</span>
+                        <select disabled={building} onchange={(e) => onMerge(i, e)}>
+                          <option value="">Choose a step…</option>
+                          {#each mergeTargets(i) as j (j)}
+                            <option value={j}>{label(j)}</option>
+                          {/each}
+                        </select>
+                      </label>
+                    {/if}
+                  </div>
+                {/if}
                 {#if thumb(i)}<img src={thumb(i)} alt="Screenshot of the step" loading="lazy" />{/if}
               </div>
             {/each}
@@ -210,6 +326,46 @@
         </li>
       {/each}
     </ol>
+  </div>
+
+  <div class="panel">
+    <h2>Recordings</h2>
+    <p class="muted">
+      Leave out a recording that was unusual, such as a one-off fix, so it does not shape the
+      procedure. Corrections stay when the procedure is rebuilt with new recordings.
+    </p>
+    <ul class="plain runs">
+      {#each allRuns as run (run)}
+        {@const fixId = excludeFix(run)}
+        <li>
+          <span class:out={fixId !== null}>{runDate(run)}{fixId !== null ? " · left out" : ""}</span>
+          {#if fixId !== null}
+            <button class="small secondary" disabled={building} onclick={() => undo(fixId)}>Include again</button>
+          {:else}
+            <button
+              class="small secondary"
+              disabled={building || p.runs.length <= 2}
+              title={p.runs.length <= 2 ? "A procedure needs at least two recordings" : undefined}
+              onclick={() => fix({ kind: "exclude_run", run })}
+            >
+              Leave out
+            </button>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    {#if v && v.fixes.filter((f) => f.fix.kind !== "exclude_run").length > 0}
+      <h3>Your corrections</h3>
+      <ul class="plain fixes">
+        {#each v.fixes.filter((f) => f.fix.kind !== "exclude_run") as f (f.id)}
+          <li>
+            <span>{f.label}</span>
+            <button class="small secondary" disabled={building} onclick={() => undo(f.id)}>Undo</button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if building}<p class="muted" role="status">{progress ? `Writing step ${progress.done + 1} of ${progress.total}…` : "Rebuilding…"}</p>{/if}
   </div>
 
   <div class="panel">
@@ -284,6 +440,59 @@
   }
   .small-text {
     font-size: 12px;
+  }
+  .meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .meta p {
+    margin: 0;
+  }
+  .correct {
+    display: grid;
+    gap: 8px;
+    margin-top: 6px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--text) 4%, transparent);
+  }
+  .correct p {
+    margin: 0;
+  }
+  .members li,
+  .runs li,
+  .fixes li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .who {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .who strong {
+    margin-right: 6px;
+  }
+  .members select,
+  .merge select {
+    flex: 0 0 auto;
+    max-width: 55%;
+  }
+  .merge {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .out {
+    color: var(--muted);
+  }
+  h3 {
+    font-size: 13px;
+    margin: 14px 0 6px;
   }
   img {
     max-width: 100%;

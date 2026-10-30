@@ -185,6 +185,14 @@ approval". When do you do it, and when not?" Answer by typing or speaking; the a
 note on that step, and the next Rebuild uses it. **Skip** a question you cannot or need not
 answer; it is not asked again.
 
+**Correct** a step when Handoff put things together wrongly. It lists the recordings the step was
+put together from; **Move to…** moves one recording's step to another step, or makes it a step
+of its own when it was something else. **Same step as** joins two steps that are the same thing
+done differently. Under **Recordings**, **Leave out** keeps an unusual recording (a one-off fix,
+a training run) from shaping the procedure; **Include again** brings it back. Your corrections are
+listed with **Undo**, and stay when the procedure is rebuilt with new recordings. Only the steps a
+correction changes are written again, so it takes seconds.
+
 **Export procedure…** writes a folder like a guide's, with *sometimes* steps and "one of these"
 choices, and a `playbook.json` that tells an agent how often each step occurs and when.
 

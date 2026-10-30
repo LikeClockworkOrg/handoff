@@ -7,7 +7,7 @@ use handoff_analyze::llm::ollama::{pick_model, Ollama, DEFAULT_BASE};
 use handoff_analyze::llm::prompts::{
     parse_procedure_step, procedure_material, procedure_step_prompt, StepVariant, PROCEDURE_STEP_SYSTEM,
 };
-use handoff_analyze::procedure::{self, Procedure, Question, RunStep, RunSteps};
+use handoff_analyze::procedure::{self, Fix, Procedure, Question, RunStep, RunSteps};
 use handoff_capture::now_ms;
 use handoff_export::procedure::{export_procedure as write_folder, ProcedureInput, StepImage};
 use handoff_export::ExportResult;
@@ -33,6 +33,24 @@ pub struct ProcedureView {
     /// Built from fewer or other runs than there are now.
     pub stale: bool,
     pub usually: Option<String>,
+    /// Each run step in the procedure, by id: its run and its own title, for corrections.
+    pub members: HashMap<i64, Member>,
+    /// The person's corrections, oldest first.
+    pub fixes: Vec<FixView>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Member {
+    pub run_id: i64,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FixView {
+    pub id: i64,
+    /// What the correction did, in words.
+    pub label: String,
+    pub fix: Fix,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -95,6 +113,30 @@ fn gather(store: &Store, task_id: i64) -> Result<(Vec<RunSteps>, usize), String>
     Ok((runs, unwritten))
 }
 
+/// The task's corrections, oldest first; one that cannot be read is left out.
+fn fixes(store: &Store, task_id: i64) -> Result<Vec<(i64, Fix)>, String> {
+    Ok(store
+        .procedure_fixes(task_id)
+        .map_err(err)?
+        .into_iter()
+        .filter_map(|(id, json)| serde_json::from_str(&json).ok().map(|f| (id, f)))
+        .collect())
+}
+
+fn fix_label(fix: &Fix, titles: &HashMap<i64, (i64, String)>, dates: &HashMap<i64, String>) -> String {
+    let title = |id: &i64| titles.get(id).map(|t| format!("“{}”", t.1)).unwrap_or_else(|| "a step since deleted".into());
+    let when = |id: &i64| titles.get(id).and_then(|t| dates.get(&t.0)).map(|d| format!("{d}: ")).unwrap_or_default();
+    match fix {
+        Fix::Merge { a, b } => format!("{} and {} are one step", title(a), title(b)),
+        Fix::Move { step, to: Some(to) } => format!("{}{} moved to {}", when(step), title(step), title(to)),
+        Fix::Move { step, to: None } => format!("{}{} is a step of its own", when(step), title(step)),
+        Fix::ExcludeRun { run } => format!(
+            "The recording of {} left out as unusual",
+            dates.get(run).cloned().unwrap_or_else(|| "a deleted run".into())
+        ),
+    }
+}
+
 fn view(store: &Store, task_id: i64) -> Result<ProcedureView, String> {
     let (runs, unwritten) = gather(store, task_id)?;
     let procedure: Option<Procedure> = store
@@ -104,10 +146,12 @@ fn view(store: &Store, task_id: i64) -> Result<ProcedureView, String> {
     let mut ready: Vec<i64> = runs.iter().map(|r| r.run_id).collect();
     ready.sort_unstable();
     let stale = procedure.as_ref().is_some_and(|p| {
-        let mut built = p.runs.clone();
+        let mut built: Vec<i64> = p.runs.iter().chain(&p.excluded).copied().collect();
         built.sort_unstable();
         built != ready
     });
+    let titles: HashMap<i64, (i64, String)> =
+        runs.iter().flat_map(|r| r.steps.iter()).map(|s| (s.step_id, (s.run_id, s.title.clone()))).collect();
     let mut thumbs = HashMap::new();
     if let Some(p) = &procedure {
         for (i, s) in p.steps.iter().enumerate() {
@@ -125,6 +169,11 @@ fn view(store: &Store, task_id: i64) -> Result<ProcedureView, String> {
         .map(|r| (r.id, date(r.started_at)))
         .collect();
     let durations = store.final_durations(task_id).map_err(err)?;
+    let fixes = fixes(store, task_id)?
+        .into_iter()
+        .map(|(id, f)| FixView { id, label: fix_label(&f, &titles, &run_dates), fix: f })
+        .collect();
+    let members = titles.into_iter().map(|(id, (run_id, title))| (id, Member { run_id, title })).collect();
     Ok(ProcedureView {
         procedure,
         runs_ready: runs.len(),
@@ -133,6 +182,8 @@ fn view(store: &Store, task_id: i64) -> Result<ProcedureView, String> {
         thumbs,
         stale,
         usually: handoff_analyze::stats(&durations).map(|s| handoff_analyze::duration::summary_line(&s)),
+        members,
+        fixes,
     })
 }
 
@@ -145,24 +196,86 @@ pub fn get_procedure(state: State<AppState>, task_id: i64) -> Result<ProcedureVi
 /// running (otherwise each step keeps the most common title of its runs).
 #[tauri::command]
 pub async fn build_procedure(app: AppHandle, state: State<'_, AppState>, task_id: i64) -> Result<ProcedureView, String> {
-    let (runs, task, preferred) = {
+    rebuild(&app, &state, task_id).await
+}
+
+/// Correct the procedure (merge, move, leave a run out) and rebuild it. Steps the correction did
+/// not touch keep their wording, so only the changed ones go to the model.
+#[tauri::command]
+pub async fn correct_procedure(app: AppHandle, state: State<'_, AppState>, task_id: i64, fix: Fix) -> Result<ProcedureView, String> {
+    let id = {
+        let store = state.store.lock().unwrap();
+        if let Fix::ExcludeRun { run } = fix {
+            let (runs, _) = gather(&store, task_id)?;
+            let left = fixes(&store, task_id)?.into_iter().filter(|(_, f)| matches!(f, Fix::ExcludeRun { .. })).count();
+            if !runs.iter().any(|r| r.run_id == run) {
+                return Err("That recording is not part of the procedure.".into());
+            }
+            if runs.len().saturating_sub(left + 1) < MIN_RUNS {
+                return Err("A procedure needs at least two recordings; this would leave fewer.".into());
+            }
+        }
+        store.add_procedure_fix(task_id, now_ms(), &serde_json::to_string(&fix).map_err(err)?).map_err(err)?
+    };
+    tracing::info!(task = task_id, fix = id, "procedure corrected");
+    rebuild(&app, &state, task_id).await
+}
+
+/// Undo a correction and rebuild.
+#[tauri::command]
+pub async fn undo_correction(app: AppHandle, state: State<'_, AppState>, task_id: i64, id: i64) -> Result<ProcedureView, String> {
+    state.store.lock().unwrap().delete_procedure_fix(task_id, id).map_err(err)?;
+    rebuild(&app, &state, task_id).await
+}
+
+async fn rebuild(app: &AppHandle, state: &State<'_, AppState>, task_id: i64) -> Result<ProcedureView, String> {
+    let (runs, task, preferred, fixes, before) = {
         let store = state.store.lock().unwrap();
         let (runs, _) = gather(&store, task_id)?;
-        (runs, store.task(task_id).map_err(err)?, store.setting("model").map_err(err)?)
+        let before: Option<Procedure> = store
+            .procedure(task_id)
+            .map_err(err)?
+            .and_then(|(_, json)| serde_json::from_str(&json).ok());
+        let fixes: Vec<Fix> = fixes(&store, task_id)?.into_iter().map(|(_, f)| f).collect();
+        (runs, store.task(task_id).map_err(err)?, store.setting("model").map_err(err)?, fixes, before)
     };
-    if runs.len() < MIN_RUNS {
+    let mut p = procedure::build(task_id, &runs, &fixes, now_ms());
+    if p.runs.len() < MIN_RUNS {
         return Err("A procedure needs at least two recordings of the task with a written guide. Record it again, or write the guide for a recording that has none.".into());
     }
-    let mut p = procedure::build(task_id, &runs, now_ms());
     let by_id: HashMap<i64, &RunStep> = runs.iter().flat_map(|r| r.steps.iter()).map(|s| (s.step_id, s)).collect();
+
+    // A step made of exactly the same run steps as before keeps the model's wording; a new
+    // recording or a correction changes only some steps.
+    let key = |m: &[i64]| {
+        let mut m = m.to_vec();
+        m.sort_unstable();
+        m
+    };
+    let mut kept = vec![false; p.steps.len()];
+    if let Some(before) = before.filter(|b| b.written) {
+        let old: HashMap<Vec<i64>, &procedure::ProcStep> = before.steps.iter().map(|s| (key(&s.members), s)).collect();
+        for (i, s) in p.steps.iter_mut().enumerate() {
+            if let Some(o) = old.get(&key(&s.members)) {
+                s.title = o.title.clone();
+                s.description = o.description.clone();
+                if s.kind != procedure::Kind::Core && o.kind != procedure::Kind::Core && o.condition.is_some() && s.condition.is_some() {
+                    s.condition = o.condition.clone();
+                }
+                kept[i] = true;
+            }
+        }
+    }
 
     let ollama = Ollama::new(DEFAULT_BASE);
     let model = ollama.models().await.ok().and_then(|m| pick_model(&m, preferred.as_deref()));
     if let Some(model) = &model {
-        let total = p.steps.len();
+        let todo: Vec<usize> = (0..p.steps.len()).filter(|&i| !kept[i]).collect();
+        let total = todo.len();
         let of = p.runs.len();
-        for (i, s) in p.steps.iter_mut().enumerate() {
-            let _ = app.emit("procedure-progress", Progress { task_id, done: i, total });
+        for (done, &i) in todo.iter().enumerate() {
+            let s = &mut p.steps[i];
+            let _ = app.emit("procedure-progress", Progress { task_id, done, total });
             let members: Vec<&RunStep> = s.members.iter().filter_map(|id| by_id.get(id).copied()).collect();
             let variants: Vec<StepVariant> = members
                 .iter()
@@ -187,6 +300,8 @@ pub async fn build_procedure(app: AppHandle, state: State<'_, AppState>, task_id
                 Err(e) => tracing::warn!(error = %e, "procedure step"),
             }
         }
+        p.written = true;
+    } else if kept.iter().all(|k| *k) {
         p.written = true;
     }
     let json = serde_json::to_string(&p).map_err(err)?;

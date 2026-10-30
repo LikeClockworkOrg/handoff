@@ -303,14 +303,30 @@ export interface ProcStep {
 }
 
 export interface ProcedureView {
-  procedure: { task_id: number; built_at: number; runs: number[]; steps: ProcStep[]; written: boolean } | null;
+  procedure: {
+    task_id: number;
+    built_at: number;
+    runs: number[];
+    excluded: number[];
+    steps: ProcStep[];
+    written: boolean;
+  } | null;
   runs_ready: number;
   runs_unwritten: number;
   run_dates: Record<string, string>;
   thumbs: Record<string, string>;
   stale: boolean;
   usually: string | null;
+  /** Each run step in the procedure, by id. */
+  members: Record<string, { run_id: number; title: string }>;
+  fixes: { id: number; label: string; fix: ProcFix }[];
 }
+
+/** A correction of the procedure, by run step ids. */
+export type ProcFix =
+  | { kind: "merge"; a: number; b: number }
+  | { kind: "move"; step: number; to: number | null }
+  | { kind: "exclude_run"; run: number };
 
 export interface ProcQuestion {
   key: string;
@@ -322,6 +338,8 @@ export interface ProcQuestion {
 export const api = {
   getProcedure: (taskId: number) => invoke<ProcedureView>("get_procedure", { taskId }),
   buildProcedure: (taskId: number) => invoke<ProcedureView>("build_procedure", { taskId }),
+  correctProcedure: (taskId: number, fix: ProcFix) => invoke<ProcedureView>("correct_procedure", { taskId, fix }),
+  undoCorrection: (taskId: number, id: number) => invoke<ProcedureView>("undo_correction", { taskId, id }),
   procedureQuestions: (taskId: number) => invoke<ProcQuestion[]>("procedure_questions", { taskId }),
   answerQuestion: (runId: number, stepId: number, text: string, source: "typed" | "voice") =>
     invoke<unknown>("answer_question", { runId, stepId, text, source }),

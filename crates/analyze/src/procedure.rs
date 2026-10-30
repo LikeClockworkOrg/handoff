@@ -8,6 +8,10 @@
 //! core when every run has it, conditional otherwise, and conditional neighbours that split the
 //! runs between them are alternatives. Nothing here uses the network or a model; the wording is
 //! written afterwards from the matched steps.
+//!
+//! The person can correct the result ([`Fix`]): merge two steps, move one run's step to another
+//! step or to a step of its own, or leave a run out as unusual. Corrections are kept as operations
+//! and replayed after every alignment, so a new run never undoes them.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -79,9 +83,25 @@ pub struct Procedure {
     pub built_at: i64,
     /// Runs it was built from, most recent first.
     pub runs: Vec<i64>,
+    /// Runs the person left out as unusual.
+    #[serde(default)]
+    pub excluded: Vec<i64>,
     pub steps: Vec<ProcStep>,
     /// Whether the model wrote the wording (otherwise each step is named after its runs).
     pub written: bool,
+}
+
+/// A person's correction of the procedure, by run step ids, which stay the same between builds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Fix {
+    /// The procedure steps holding run steps `a` and `b` are one step. Only when no run has both.
+    Merge { a: i64, b: i64 },
+    /// Run step `step` belongs with the procedure step holding `to`, or with `to: None` is a step
+    /// of its own. Only into a step its run does not already have.
+    Move { step: i64, to: Option<i64> },
+    /// The run is unusual and does not shape the procedure.
+    ExcludeRun { run: i64 },
 }
 
 // ---- signatures ---------------------------------------------------------------------------------
@@ -203,10 +223,61 @@ fn median(mut v: Vec<i64>) -> i64 {
     v[v.len() / 2]
 }
 
-/// Build the procedure's steps from runs (any order). Wording is each step's most common title
-/// until the model writes it.
-pub fn build(task_id: i64, runs: &[RunSteps], now: i64) -> Procedure {
-    let mut runs: Vec<&RunSteps> = runs.iter().filter(|r| !r.steps.is_empty()).collect();
+/// Replay the person's corrections on the aligned columns, in the order they were made. A fix
+/// whose steps are gone (a run deleted) or that no longer fits (a run has both steps) is skipped.
+fn apply_fixes(cols: &mut Vec<Column>, runs: &[&RunSteps], fixes: &[Fix]) {
+    let find = |cols: &Vec<Column>, id: i64| -> Option<(usize, usize)> {
+        cols.iter().enumerate().find_map(|(c, col)| {
+            col.iter().position(|&(r, i)| runs[r].steps[i].step_id == id).map(|k| (c, k))
+        })
+    };
+    for fix in fixes {
+        match *fix {
+            Fix::Merge { a, b } => {
+                let (Some((ca, _)), Some((cb, _))) = (find(cols, a), find(cols, b)) else { continue };
+                if ca == cb || cols[cb].iter().any(|x| cols[ca].iter().any(|y| y.0 == x.0)) {
+                    continue;
+                }
+                // Where the earlier of the two was.
+                let gone = cols.remove(ca.max(cb));
+                cols[ca.min(cb)].extend(gone);
+            }
+            Fix::Move { step, to } => {
+                let Some((c, k)) = find(cols, step) else { continue };
+                let run = cols[c][k].0;
+                match to {
+                    Some(to) => {
+                        let Some((ct, _)) = find(cols, to) else { continue };
+                        if ct == c || cols[ct].iter().any(|x| x.0 == run) {
+                            continue;
+                        }
+                        let m = cols[c].remove(k);
+                        cols[ct].push(m);
+                        if cols[c].is_empty() {
+                            cols.remove(c);
+                        }
+                    }
+                    None if cols[c].len() > 1 => {
+                        let m = cols[c].remove(k);
+                        cols.insert(c + 1, vec![m]);
+                    }
+                    None => {}
+                }
+            }
+            Fix::ExcludeRun { .. } => {}
+        }
+    }
+}
+
+/// Build the procedure's steps from runs (any order), with the person's corrections. Wording is
+/// each step's most common title until the model writes it.
+pub fn build(task_id: i64, runs: &[RunSteps], fixes: &[Fix], now: i64) -> Procedure {
+    let excluded: Vec<i64> = runs
+        .iter()
+        .map(|r| r.run_id)
+        .filter(|id| fixes.contains(&Fix::ExcludeRun { run: *id }))
+        .collect();
+    let mut runs: Vec<&RunSteps> = runs.iter().filter(|r| !r.steps.is_empty() && !excluded.contains(&r.run_id)).collect();
     // The most recent run first: it sets the order, being the current way of doing the task.
     runs.sort_by_key(|r| std::cmp::Reverse(r.started_at));
     let sigs: Vec<Vec<Sig>> = runs.iter().map(|r| r.steps.iter().map(sig).collect()).collect();
@@ -214,6 +285,7 @@ pub fn build(task_id: i64, runs: &[RunSteps], now: i64) -> Procedure {
     for r in 0..runs.len() {
         cols = align_run(cols, &sigs, r);
     }
+    apply_fixes(&mut cols, &runs, fixes);
     let all: HashSet<usize> = (0..runs.len()).collect();
     let mut steps: Vec<ProcStep> = cols
         .iter()
@@ -265,6 +337,7 @@ pub fn build(task_id: i64, runs: &[RunSteps], now: i64) -> Procedure {
         task_id,
         built_at: now,
         runs: runs.iter().map(|r| r.run_id).collect(),
+        excluded,
         steps,
         written: false,
     }
@@ -443,7 +516,7 @@ mod tests {
             portal(3, 300, 1042, None, true),
             portal(4, 400, 1043, Some(second(4)), false),
         ];
-        let p = build(7, &runs, 0);
+        let p = build(7, &runs, &[], 0);
         assert_eq!(p.runs, [4, 3, 2, 1], "most recent first");
         let summary: Vec<(Kind, &str, usize)> = p.steps.iter().map(|s| (s.kind, s.title.as_str(), s.runs.len())).collect();
         assert_eq!(
@@ -469,7 +542,7 @@ mod tests {
             portal(2, 200, 1041, Some(step(2, 202, 2_000_002, "Mail", "Second approval – Finance", "Ask Finance for a second approval", &["Send"])), false),
             portal(3, 300, 1042, None, true),
         ];
-        let p = build(7, &runs, 0);
+        let p = build(7, &runs, &[], 0);
         let dates = HashMap::from([(3, "14 May".to_string())]);
         let q = questions(&p, &dates, 5);
         assert_eq!(q.len(), 2);
@@ -486,7 +559,7 @@ mod tests {
 
     #[test]
     fn a_single_run_is_all_core_and_asks_nothing() {
-        let p = build(1, &[portal(1, 100, 1040, None, false)], 0);
+        let p = build(1, &[portal(1, 100, 1040, None, false)], &[], 0);
         assert!(p.steps.iter().all(|s| s.kind == Kind::Core && s.condition.is_none()));
         assert!(questions(&p, &HashMap::new(), 5).is_empty());
     }
@@ -495,9 +568,73 @@ mod tests {
     fn a_note_on_a_sometimes_step_is_its_condition() {
         let mut second = step(2, 202, 2_000_002, "Mail", "Second approval – Finance", "Ask Finance for a second approval", &["Send"]);
         second.notes = vec!["Only when the invoice is over £500".into()];
-        let p = build(7, &[portal(1, 100, 1040, None, false), portal(2, 200, 1041, Some(second), false)], 0);
+        let p = build(7, &[portal(1, 100, 1040, None, false), portal(2, 200, 1041, Some(second), false)], &[], 0);
         let s = p.steps.iter().find(|s| s.kind == Kind::Conditional).unwrap();
         assert_eq!(s.condition.as_deref(), Some("Only when the invoice is over £500"));
         assert!(questions(&p, &HashMap::new(), 5).is_empty(), "answered: not asked again");
+    }
+
+    fn titles(p: &Procedure) -> Vec<(Kind, &str, usize)> {
+        p.steps.iter().map(|s| (s.kind, s.title.as_str(), s.runs.len())).collect()
+    }
+
+    #[test]
+    fn merging_two_steps_makes_them_one() {
+        let runs = vec![portal(1, 100, 1040, None, false), portal(2, 200, 1041, None, true)];
+        // Download (run 1, step 103) and save from email (run 2, step 203) are one step to the person.
+        let p = build(7, &runs, &[Fix::Merge { a: 203, b: 103 }], 0);
+        assert!(p.steps.iter().all(|s| s.kind == Kind::Core), "{:?}", titles(&p));
+        assert_eq!(p.steps.len(), 4);
+        let merged = &p.steps[2];
+        assert_eq!(merged.members.len(), 2);
+        assert_eq!(merged.runs, [2, 1], "most recent run first");
+    }
+
+    #[test]
+    fn a_merge_that_would_put_two_steps_of_one_run_together_is_skipped() {
+        let runs = vec![portal(1, 100, 1040, None, false), portal(2, 200, 1041, None, false)];
+        let plain = build(7, &runs, &[], 0);
+        let p = build(7, &runs, &[Fix::Merge { a: 101, b: 203 }], 0);
+        assert_eq!(titles(&p), titles(&plain));
+    }
+
+    #[test]
+    fn moving_a_step_out_or_into_another_step() {
+        let runs = vec![portal(1, 100, 1040, None, false), portal(2, 200, 1041, None, false)];
+        // Run 1's approval is not the same as run 2's: it becomes a step of its own, right after.
+        let p = build(7, &runs, &[Fix::Move { step: 101, to: None }], 0);
+        assert_eq!(
+            titles(&p).iter().map(|t| (t.0, t.2)).collect::<Vec<_>>(),
+            [(Kind::Core, 2), (Kind::Alternative, 1), (Kind::Alternative, 1), (Kind::Core, 2), (Kind::Core, 2)]
+        );
+        // And moved back where it was.
+        let p = build(7, &runs, &[Fix::Move { step: 101, to: None }, Fix::Move { step: 101, to: Some(201) }], 0);
+        assert_eq!(p.steps.len(), 4);
+        assert!(p.steps.iter().all(|s| s.kind == Kind::Core));
+    }
+
+    #[test]
+    fn an_unusual_run_does_not_shape_the_procedure() {
+        let runs = vec![
+            portal(1, 100, 1040, None, false),
+            portal(2, 200, 1041, None, false),
+            portal(3, 300, 1042, None, true),
+        ];
+        let p = build(7, &runs, &[Fix::ExcludeRun { run: 3 }], 0);
+        assert_eq!(p.runs, [2, 1]);
+        assert_eq!(p.excluded, [3]);
+        assert!(p.steps.iter().all(|s| s.kind == Kind::Core), "the email step was only in run 3");
+    }
+
+    #[test]
+    fn corrections_survive_a_new_run_and_ignore_steps_that_are_gone() {
+        let mut runs = vec![portal(1, 100, 1040, None, false), portal(2, 200, 1041, None, true)];
+        let fixes = [Fix::Merge { a: 203, b: 103 }, Fix::Move { step: 999, to: None }, Fix::ExcludeRun { run: 42 }];
+        runs.push(portal(3, 300, 1042, None, true));
+        let p = build(7, &runs, &fixes, 0);
+        assert!(p.excluded.is_empty());
+        let merged = p.steps.iter().find(|s| s.members.contains(&103)).unwrap();
+        assert!(merged.members.contains(&203) && merged.members.contains(&303), "{:?}", titles(&p));
+        assert_eq!(merged.kind, Kind::Core);
     }
 }
