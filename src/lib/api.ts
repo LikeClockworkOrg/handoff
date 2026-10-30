@@ -328,6 +328,13 @@ export type ProcFix =
   | { kind: "move"; step: number; to: number | null }
   | { kind: "exclude_run"; run: number };
 
+export interface PackResult {
+  dir: string;
+  index_path: string;
+  pdf_path: string;
+  tasks: number;
+}
+
 export interface ProcQuestion {
   key: string;
   text: string;
@@ -345,6 +352,8 @@ export const api = {
     invoke<unknown>("answer_question", { runId, stepId, text, source }),
   skipQuestion: (taskId: number, key: string) => invoke<void>("skip_question", { taskId, key }),
   exportProcedure: (taskId: number, dest: string) => invoke<ExportResult>("export_procedure", { taskId, dest }),
+  exportPack: (taskIds: number[], dest: string, title: string) =>
+    invoke<PackResult>("export_pack", { taskIds, dest, title }),
   /** Read the mouse and keyboard for 20 s without recording, so the hook can be checked. */
   checkInput: () => invoke<void>("check_input"),
   testScreenshot: () =>

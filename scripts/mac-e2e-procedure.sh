@@ -12,6 +12,7 @@
 # question about the second approval, rebuilds, and checks the answer reached the step. Exports
 # the procedure and checks the guide reads that way. Then corrects it: merges the email
 # alternative into the download, undoes that, leaves the email run out and includes it again.
+# Last, exports the task as a handover pack and checks its overview and PDF.
 
 set -u
 cd "$(dirname "$0")/.."
@@ -260,6 +261,41 @@ ax press Handoff AXButton "Include again" >/dev/null || die "Include again butto
 rebuilt "$BEFORE" || die "the procedure was not rebuilt after including the run again"
 check "corrections: Include again puts it back" python3 -c "
 import json,sys; p=json.loads(sys.argv[1]); assert not p['excluded'] and len(p['runs'])==3" "$PJSON"
+
+# ---- handover pack ------------------------------------------------------------------------------
+
+PACK=$RUNDIR/pack
+mkdir -p "$PACK"
+ax press Handoff AXRadioButton Library >/dev/null; sleep 1.5
+ax press Handoff AXButton "Handover pack…" >/dev/null || die "Handover pack button"
+sleep 1
+ax press Handoff AXCheckBox "$TASK" >/dev/null || die "task checkbox"
+sleep 0.5
+ax press Handoff AXButton "Export 1 task…" >/dev/null || die "Export pack button"
+sleep 2
+front Handoff
+osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}' >/dev/null
+sleep 1
+osascript -e 'tell application "System Events" to keystroke "a" using command down' >/dev/null
+osascript -e "tell application \"System Events\" to keystroke \"$PACK\"" >/dev/null
+sleep 0.5
+osascript -e 'tell application "System Events" to key code 36' >/dev/null
+sleep 1.5
+osascript -e 'tell application "System Events" to key code 36' >/dev/null
+wait_for 60 sh -c "ls '$PACK'/handover-*/pack.json" || die "pack folder"
+PDIR=$(dirname "$(ls "$PACK"/handover-*/pack.json | head -n 1)")
+log "pack in $PDIR: $(ls "$PDIR" | tr '\n' ' ')"
+check "pack: the task's procedure is in its own folder" python3 -c "
+import json,os; p=json.load(open('$PDIR/pack.json')); t=p['tasks'][0]
+assert len(p['tasks'])==1 and t['recordings']==3 and os.path.exists(os.path.join('$PDIR', t['folder'], 'guide.html')), t"
+# The runs here are not counted yet, so there is no usual time; the last time and apps are known.
+grep -q "Last done " "$PDIR/handover.md" && grep -q "Apps: Safari" "$PDIR/handover.md" && grep -q "Before you start" "$PDIR/handover.md" \
+  && ok "pack: the overview says when it was last done, the apps and what it needs" \
+  || bad "pack: the overview says when it was last done, the apps and what it needs"
+pdftotext "$PDIR/handover.pdf" - | tr -s ' \n' ' ' | grep -q "One of these" \
+  && ok "pack: handover.pdf has the overview and the procedure ($(pdfinfo "$PDIR/handover.pdf" | awk '/^Pages/ {print $2}') pages)" \
+  || bad "pack: handover.pdf has the overview and the procedure"
+handoff_text | grep -q "Pack saved" && ok "pack: Library says it is saved" || bad "pack: Library says it is saved"
 
 osascript -e 'tell application "Handoff" to quit' >/dev/null 2>&1
 log "Handoff quit; reopen it normally to return to your own library"

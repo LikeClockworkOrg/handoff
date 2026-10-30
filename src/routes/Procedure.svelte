@@ -375,7 +375,7 @@
       <code>guide.md</code>, a screenshot
       for each step and <code>playbook.json</code> with how often each step occurs and when.
     </p>
-    <button onclick={exportIt}>Export procedure…</button>
+    <button class="secondary primary" onclick={exportIt}>Export procedure…</button>
     {#if exported}<p class="ok-text">Saved in {exported.dir}</p>{/if}
   </div>
 {/if}

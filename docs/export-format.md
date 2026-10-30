@@ -61,6 +61,23 @@ size), then the `image` position together with the screenshot and `screen_text`.
 `user_edited: true` marks steps whose wording a person corrected; weigh those over model-written
 ones when they disagree with `screen_text`.
 
+## A handover pack
+
+**Handover pack…** in the Library writes `handover-<date>/`:
+
+```
+index.html        the overview, with a link to each task's guide
+handover.md       the same overview as Markdown
+handover.pdf      the overview, then every task's guide, each from a new page
+pack.json         title, prepared, tasks[] (name, folder, recordings, usually, cadence,
+                  last_done, apps, prerequisites) and not_included[]
+<task folder>/    each task's export: its procedure, or with one recording its latest guide
+```
+
+`cadence` is worked out from when the task's recordings started (daily, weekly, every two weeks,
+monthly, quarterly, twice a year, yearly) and left out with fewer than three recordings or when
+they all fall within a week.
+
 ## A procedure
 
 **Export procedure…** on a task's Procedure screen writes `<task>-procedure-<date>/` with the same

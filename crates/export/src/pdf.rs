@@ -421,6 +421,11 @@ pub(crate) fn write(md: &str, dir: &Path, title: &str, out: &Path) -> anyhow::Re
     for (k, block) in all.into_iter().enumerate() {
         match block {
             Block::Title(t) => {
+                // A pack holds several guides: each starts a page.
+                if l.y > TOP || !l.ops.is_empty() {
+                    l.new_page();
+                }
+                l.bookmark(&t);
                 l.text(&t, Style::Bold, 22.0, INK, 0.0);
                 l.y += 6.0;
             }

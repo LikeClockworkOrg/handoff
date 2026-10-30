@@ -150,7 +150,7 @@ In order of value for the person handing over and for privacy:
 2. **Pause on password fields.** When the focused control is a secure text field (the
    accessibility role says so on macOS and Windows), recording pauses by itself, like an excluded
    window. No screenshot of a login form with a password being typed.
-3. **Handover pack.** Pick the tasks someone is taking over and export one pack: an index with
+3. **Handover pack** (built). Pick the tasks someone is taking over and export one pack: an index with
    each task's usual time and how often it is done (cadence from the run dates: "monthly, last
    done 3 Oct"), the apps and accounts each needs (from prerequisites), then each procedure.
 4. **Check a guide by following it.** An agent (or a person) follows `playbook.json` on a test

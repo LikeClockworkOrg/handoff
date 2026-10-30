@@ -54,6 +54,30 @@ pub fn humanize_ms(ms: i64) -> String {
     }
 }
 
+/// How often a task is done, from when its runs started: "monthly", "weekly". `None` with fewer
+/// than three runs or when they all fall within a week, which says nothing about a rhythm.
+pub fn cadence(starts: &[i64]) -> Option<&'static str> {
+    const DAY: f64 = 86_400_000.0;
+    let mut s = starts.to_vec();
+    s.sort_unstable();
+    if s.len() < 3 || (s[s.len() - 1] - s[0]) as f64 / DAY < 7.0 {
+        return None;
+    }
+    let mut gaps: Vec<f64> = s.windows(2).map(|w| (w[1] - w[0]) as f64 / DAY).collect();
+    gaps.sort_by(|a, b| a.total_cmp(b));
+    let median = gaps[gaps.len() / 2];
+    Some(match median {
+        d if d < 1.5 => "daily",
+        d if d < 4.5 => "a few times a week",
+        d if d < 10.0 => "weekly",
+        d if d < 20.0 => "every two weeks",
+        d if d < 45.0 => "monthly",
+        d if d < 120.0 => "quarterly",
+        d if d < 270.0 => "twice a year",
+        _ => "yearly",
+    })
+}
+
 /// One-line summary for the Library screen, e.g. "usually takes 14 min (9 to 22), 5 runs".
 pub fn summary_line(stats: &DurationStats) -> String {
     let median = humanize_ms(stats.median_ms);
@@ -133,5 +157,17 @@ mod tests {
         assert_eq!(humanize_ms(40_400), "40 s");
         assert_eq!(humanize_ms(59_600), "1 min");
         assert_eq!(humanize_ms(3_900_000), "1 h 05 min");
+    }
+
+    #[test]
+    fn cadence_from_when_runs_started() {
+        let day = 86_400_000i64;
+        let at = |days: &[i64]| days.iter().map(|d| d * day).collect::<Vec<_>>();
+        assert_eq!(cadence(&at(&[0, 31, 59, 90])), Some("monthly"));
+        assert_eq!(cadence(&at(&[0, 7, 14, 21])), Some("weekly"));
+        assert_eq!(cadence(&at(&[0, 1, 2, 3, 4, 7, 8])), Some("daily"));
+        assert_eq!(cadence(&at(&[0, 91, 180])), Some("quarterly"));
+        assert_eq!(cadence(&at(&[0, 30])), None, "two runs are not a rhythm");
+        assert_eq!(cadence(&[0, 60_000, 120_000]), None, "all on one day");
     }
 }

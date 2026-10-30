@@ -141,6 +141,7 @@ pub fn run() {
             commands::procedure::answer_question,
             commands::procedure::skip_question,
             commands::procedure::export_procedure,
+            commands::pack::export_pack,
             commands::settings::test_screenshot,
             tray::note_closed,
             commands::notes::add_note,

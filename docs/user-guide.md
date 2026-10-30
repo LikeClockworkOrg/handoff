@@ -196,6 +196,17 @@ correction changes are written again, so it takes seconds.
 **Export procedure…** writes a folder like a guide's, with *sometimes* steps and "one of these"
 choices, and a `playbook.json` that tells an agent how often each step occurs and when.
 
+## Handing over several tasks
+
+**Handover pack…** in the Library puts the tasks someone is taking over into one folder. Tick the
+tasks, give the pack a title if you like ("Handover to Sam"), and press **Export**. The pack
+starts with an overview: for each task, how long it usually takes, how often it is done (from
+the dates you recorded it: "Monthly, last done 3 Oct 2026"), the apps it uses and what is needed
+before starting. Then comes each task's procedure, or its guide when it has one recording, in its
+own folder. `index.html` opens the overview with links to every guide; `handover.pdf` has the
+overview and every guide in one document to print or send. A task without a written guide is
+listed as not included.
+
 ## If something looks wrong
 
 - **"In front: unknown on this desktop"** while recording: the computer is not telling Handoff

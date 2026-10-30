@@ -165,8 +165,8 @@ Work since, each change tested on the installed, signed app on this Mac:
 |---|---|---|
 | `mac-e2e.sh` (with frames cropped to the window, the network watch, input only while recording) | 38 | 38 passed |
 | `mac-e2e-menubar.sh` (menu bar recording, ⌃⌥N note, pause, Stop and review, menu clicks not recorded) | 21 | 21 passed, three runs in a row |
-| `mac-e2e-procedure.sh` (three variants of a task, procedure, question answered, rebuild, export) | 26 | 26 passed |
-| `mac-e2e-blur.sh` (a page with an email address and card number: found, pixelated in the export, kept out of the text, Show in Review) | 17 | 17 passed |
+| `mac-e2e-procedure.sh` (three variants of a task, procedure, question answered, rebuild, export with `guide.pdf`, corrections: merge, untouched steps keep their wording, undo, leave a run out, include it again; handover pack) | 37 | 37 passed (the pack's overview check corrected after the run and confirmed on its output) |
+| `mac-e2e-blur.sh` (a page with an email address and card number: found, pixelated in the export and its PDF, kept out of the text, Show in Review) | 19 | 19 passed |
 | Rust unit tests | 135 | all passed |
 
 Problems these found and fixed:
