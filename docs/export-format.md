@@ -6,6 +6,9 @@ and date, for example `monthly-supplier-invoices-2026-11-03/`:
 ```
 guide.html        open in a browser; screenshots embedded, self-contained
 guide.pdf         the same guide as an A4 PDF, to print or send; screenshots embedded
+guide.docx        the same guide as a Word document, which Confluence, SharePoint and Google
+                  Docs import with its headings and screenshots
+guide-for-notion.zip  guide.md with its images, as Notion's Markdown import (and other wikis) take it
 guide.md          the same guide as Markdown
 playbook.json     the same steps as data, for an AI agent
 images/
@@ -70,6 +73,7 @@ ones when they disagree with `screen_text`.
 index.html        the overview, with a link to each task's guide
 handover.md       the same overview as Markdown
 handover.pdf      the overview, then every task's guide, each from a new page
+handover.docx     the same as a Word document
 pack.json         title, prepared, tasks[] (name, folder, recordings, usually, cadence,
                   last_done, apps, prerequisites) and not_included[]
 <task folder>/    each task's export: its procedure, or with one recording its latest guide

@@ -160,6 +160,7 @@ pub fn write_pack(dir: &Path, title: &str, date: &str, tasks: &[PackTask], left_
     }
     let pdf_path = dir.join("handover.pdf");
     crate::pdf::write(&all, dir, title, &pdf_path)?;
+    crate::docx::write(&all, dir, &dir.join("handover.docx"))?;
     let json = serde_json::json!({ "title": title, "prepared": date, "tasks": tasks, "not_included": left_out });
     std::fs::write(dir.join("pack.json"), serde_json::to_string_pretty(&json)?)?;
     Ok(PackResult {

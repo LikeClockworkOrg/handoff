@@ -241,6 +241,7 @@ export interface ExportResult {
   guide_path: string;
   html_path: string;
   pdf_path: string;
+  docx_path: string;
   playbook_path: string;
   images: number;
 }

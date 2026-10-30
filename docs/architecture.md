@@ -208,7 +208,10 @@ blurring and click markers (`annotate::apply_markup`); `playbook.json` shifts cl
 exactly what the Markdown says and carries the same blurring: A4, Noto Sans embedded and subset
 (`crates/export/fonts`, SIL OFL), screenshots as JPEG at most 1600 px wide and 255 pt tall so two
 steps fit on a page and a step heading stays with its screenshot, a bookmark per heading, the task name and page number in the
-footer. The renderer understands only the Markdown the exporters write.
+footer. The renderer understands only the Markdown the exporters write. `guide.docx`
+(`export::docx`) is written from the same blocks as plain WordprocessingML in a zip: Heading 1 to 3
+styles, a shaded Note style, screenshots as JPEG drawings at most 6.5 by 4 inches; nothing but
+`zip` is needed. `guide-for-notion.zip` is `guide.md` with the images it uses.
 
 ### Procedures
 

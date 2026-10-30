@@ -197,6 +197,7 @@ grep -q "When: Only when the invoice is over 500 pounds" "$OUT/guide.md" && ok "
   || bad "export: the answer is the second approval's condition"
 check "export: guide.html embeds its screenshots" sh -c "grep -q 'data:image/webp;base64' '$OUT/guide.html'"
 check_pdf "export:"
+check_docx "export:"
 cat "$OUT/guide.md" >>"$LOG"
 
 # ---- corrections --------------------------------------------------------------------------------
@@ -295,6 +296,7 @@ grep -q "Last done " "$PDIR/handover.md" && grep -q "Apps: Safari" "$PDIR/handov
 pdftotext "$PDIR/handover.pdf" - | tr -s ' \n' ' ' | grep -q "One of these" \
   && ok "pack: handover.pdf has the overview and the procedure ($(pdfinfo "$PDIR/handover.pdf" | awk '/^Pages/ {print $2}') pages)" \
   || bad "pack: handover.pdf has the overview and the procedure"
+textutil -convert txt -stdout "$PDIR/handover.docx" | grep -q "$TASK" && ok "pack: handover.docx has the task" || bad "pack: handover.docx has the task"
 handoff_text | grep -q "Pack saved" && ok "pack: Library says it is saved" || bad "pack: Library says it is saved"
 
 osascript -e 'tell application "Handoff" to quit' >/dev/null 2>&1

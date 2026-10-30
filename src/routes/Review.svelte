@@ -425,9 +425,11 @@
       <h2>Export</h2>
       <p>
         Writes a folder with <strong>guide.html</strong> to open in any browser or attach to an
-        email, the same guide as <strong>guide.pdf</strong> to print or send and as
-        <code>guide.md</code>, the screenshots with each click marked in red, and
-        <code>playbook.json</code> with the same steps for an AI assistant.
+        email, the same guide as <strong>guide.pdf</strong> to print or send,
+        <strong>guide.docx</strong> to import into Confluence, SharePoint or Google Docs,
+        <code>guide-for-notion.zip</code> for Notion's import and <code>guide.md</code>, the
+        screenshots with each click marked in red, and <code>playbook.json</code> with the same
+        steps for an AI assistant.
       </p>
       {#if steps.filter(included).length === 0}
         <p class="muted">The guide has no steps yet. Write it on the Guide step first.</p>

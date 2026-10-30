@@ -302,6 +302,25 @@ check_pdf() { # check_pdf <label prefix>
     || bad "$1 guide.pdf has the guide's title and every heading ($missing missing)"
 }
 
+# guide.docx opens (macOS reads it with textutil) and has the guide's title, every step's heading
+# and a picture for every screenshot; the Notion zip holds guide.md and every image it uses.
+check_docx() { # check_docx <label prefix>
+  local text missing=0 h imgs
+  text=$(textutil -convert txt -stdout "$OUT/guide.docx" 2>/dev/null) || { bad "$1 guide.docx opens"; return; }
+  while read -r h; do
+    h=$(printf '%s' "$h" | sed -E 's/^ *#+ //; s/[*`]//g' | cut -c1-28)
+    printf '%s' "$text" | tr -s ' \n' ' ' | grep -qF "$h" || { missing=$((missing + 1)); log "not in guide.docx: $h"; }
+  done < <(grep -E '^ *#{1,3} ' "$OUT/guide.md")
+  # textutil reads the text but not the pictures: count the pictures inside the file.
+  imgs=$(unzip -l "$OUT/guide.docx" | grep -c ' word/media/image')
+  [ "$missing" -eq 0 ] && [ "$imgs" -eq "$(grep -c '^ *!\[' "$OUT/guide.md")" ] \
+    && ok "$1 guide.docx has the guide's headings and every screenshot ($imgs)" \
+    || bad "$1 guide.docx has the guide's headings and screenshots ($missing headings missing, $imgs images)"
+  unzip -l "$OUT/guide-for-notion.zip" | grep -q " guide.md$" \
+    && [ "$(unzip -l "$OUT/guide-for-notion.zip" | grep -c ' images/')" -eq "$(grep -c '^ *!\[' "$OUT/guide.md")" ] \
+    && ok "$1 guide-for-notion.zip has guide.md and its images" || bad "$1 guide-for-notion.zip has guide.md and its images"
+}
+
 # Export the guide on the Review screen into $EXPORT; sets OUT to the export folder.
 export_guide() {
   ax press Handoff AXRadioButton "3 Export" >/dev/null
@@ -324,6 +343,7 @@ export_guide() {
   log "exported to $OUT"
   ok "5. guide exported to a folder under /tmp"
   check_pdf "5."
+  check_docx "5."
   check "5. playbook.json validates against docs/playbook-schema.json" \
     npx -y ajv-cli@5 validate --spec=draft2020 -s "$ROOT/docs/playbook-schema.json" -d "$OUT/playbook.json"
 }

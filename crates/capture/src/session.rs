@@ -563,7 +563,8 @@ impl Worker {
                     // its marker can be drawn; without a position, the window that was clicked.
                     let at = pos.unwrap_or_else(|| win.centre());
                     let area = self.frame_area(&win, pos);
-                    self.grab_at(FrameTrigger::Click, crate::now_ms(), at, area);
+                    let exactly_window = area == Some(Rect::new(win.x, win.y, win.w, win.h));
+                    self.grab_at(FrameTrigger::Click, crate::now_ms(), at, area, exactly_window);
                 }
             }
             InputEvent::Key {
@@ -705,7 +706,8 @@ impl Worker {
     fn grab(&mut self, trigger: FrameTrigger, ts: i64) {
         let centre = self.window.centre();
         let area = self.frame_area(&self.window.clone(), None);
-        self.grab_at(trigger, ts, centre, area);
+        // Without a click to take in, the area is the window itself.
+        self.grab_at(trigger, ts, centre, area, area.is_some());
     }
 
     /// What a frame shows: the window being worked in, widened to take in a click outside it.
@@ -725,9 +727,9 @@ impl Worker {
     }
 
     /// Screenshot the monitor containing `(x, y)` in global coordinates, cropped to `area`.
-    fn grab_at(&mut self, trigger: FrameTrigger, ts: i64, (x, y): (i32, i32), area: Option<Rect>) {
-        let window = Rect::new(self.window.x, self.window.y, self.window.w, self.window.h);
-        let shot = match screen::capture_area((x, y), area, area == Some(window)) {
+    /// `window`: the area is exactly the window, so its rounded corners show the desktop.
+    fn grab_at(&mut self, trigger: FrameTrigger, ts: i64, (x, y): (i32, i32), area: Option<Rect>, window: bool) {
+        let shot = match screen::capture_area((x, y), area, window) {
             Ok(s) => s,
             Err(e) => {
                 tracing::warn!(error = %e, "screenshot failed");

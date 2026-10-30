@@ -98,7 +98,7 @@
     <p class="muted">
       Tick the tasks someone is taking over. The pack has an overview of how long each takes, how
       often it is done and what it needs, then each task's procedure (or its guide, with one
-      recording), as web pages, one PDF and Markdown.
+      recording), as web pages, one PDF, one Word document and Markdown.
     </p>
     <label class="field">
       <span>Title</span>

@@ -2,6 +2,7 @@
 //! playbook an agent can follow. HTML export follows in M3.
 
 pub mod annotate;
+mod docx;
 pub mod html;
 pub mod json;
 pub mod markdown;
@@ -39,6 +40,7 @@ pub struct ExportResult {
     pub guide_path: String,
     pub html_path: String,
     pub pdf_path: String,
+    pub docx_path: String,
     pub playbook_path: String,
     pub images: usize,
 }
@@ -261,6 +263,9 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
     std::fs::write(&guide_path, &md)?;
     let pdf_path = dir.join("guide.pdf");
     pdf::write(&md, &dir, &input.task.name, &pdf_path)?;
+    let docx_path = dir.join("guide.docx");
+    docx::write(&md, &dir, &docx_path)?;
+    docx::write_markdown_zip(&dir, &dir.join("guide-for-notion.zip"))?;
     let playbook_path = dir.join("playbook.json");
     std::fs::write(
         &playbook_path,
@@ -274,6 +279,7 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
         guide_path: guide_path.display().to_string(),
         html_path: html_path.display().to_string(),
         pdf_path: pdf_path.display().to_string(),
+        docx_path: docx_path.display().to_string(),
         playbook_path: playbook_path.display().to_string(),
         images,
     })

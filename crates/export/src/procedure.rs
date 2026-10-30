@@ -208,6 +208,9 @@ pub fn export_procedure(input: &ProcedureInput, dest: &Path) -> anyhow::Result<E
     std::fs::write(&guide_path, &md)?;
     let pdf_path = dir.join("guide.pdf");
     crate::pdf::write(&md, &dir, &input.task_name, &pdf_path)?;
+    let docx_path = dir.join("guide.docx");
+    crate::docx::write(&md, &dir, &docx_path)?;
+    crate::docx::write_markdown_zip(&dir, &dir.join("guide-for-notion.zip"))?;
     let playbook_path = dir.join("playbook.json");
     std::fs::write(&playbook_path, serde_json::to_string_pretty(&playbook(input))?)?;
     let html_path = dir.join("guide.html");
@@ -217,6 +220,7 @@ pub fn export_procedure(input: &ProcedureInput, dest: &Path) -> anyhow::Result<E
         guide_path: guide_path.display().to_string(),
         html_path: html_path.display().to_string(),
         pdf_path: pdf_path.display().to_string(),
+        docx_path: docx_path.display().to_string(),
         playbook_path: playbook_path.display().to_string(),
         images,
     })
