@@ -135,6 +135,8 @@ pub fn run() {
             commands::review::set_mask_active,
             commands::procedure::get_procedure,
             commands::procedure::build_procedure,
+            commands::procedure::correct_procedure,
+            commands::procedure::undo_correction,
             commands::procedure::procedure_questions,
             commands::procedure::answer_question,
             commands::procedure::skip_question,

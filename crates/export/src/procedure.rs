@@ -251,6 +251,7 @@ mod tests {
                 task_id: 1,
                 built_at: 1_793_000_000_000,
                 runs: vec![3, 2, 1],
+                excluded: Vec::new(),
                 written: true,
                 steps: vec![
                     step(Kind::Core, None, "Open the invoices", &[3, 2, 1], None),

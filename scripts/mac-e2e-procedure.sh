@@ -10,7 +10,8 @@
 # each run's guide, builds the procedure and checks it finds the steps every run shares, the
 # second approval as a step only some runs have, and portal-or-email as alternatives. Answers the
 # question about the second approval, rebuilds, and checks the answer reached the step. Exports
-# the procedure and checks the guide reads that way.
+# the procedure and checks the guide reads that way. Then corrects it: merges the email
+# alternative into the download, undoes that, leaves the email run out and includes it again.
 
 set -u
 cd "$(dirname "$0")/.."
@@ -196,6 +197,69 @@ grep -q "When: Only when the invoice is over 500 pounds" "$OUT/guide.md" && ok "
 check "export: guide.html embeds its screenshots" sh -c "grep -q 'data:image/webp;base64' '$OUT/guide.html'"
 check_pdf "export:"
 cat "$OUT/guide.md" >>"$LOG"
+
+# ---- corrections --------------------------------------------------------------------------------
+# Say the email remittance is the same step as the portal download: one step in every run, and
+# only that step is written again. Undo it. Then leave the email run out as unusual.
+
+rebuilt() { # rebuilt <built_at before>: wait for the next build
+  wait_for 300 sh -c "[ \$(sqlite3 'file:$DB?mode=ro' 'select built_at from procedure') != $1 ]"
+  sleep 1
+  PJSON=$(q "select json from procedure")
+}
+# Choose an option of a <select>: open its menu, type the start of the option, press Return.
+pick() { # pick <the select's shown value> <option text>
+  ax press Handoff AXPopUpButton "$1" >/dev/null || return 1
+  sleep 0.8
+  osascript -e "tell application \"System Events\" to keystroke \"$2\"" -e 'delay 0.4' \
+    -e 'tell application "System Events" to key code 36' >/dev/null
+}
+read -r EMAIL_IDX EMAIL_STEP DOWNLOAD_LABEL <<<"$(python3 -c "
+import json,sys; p=json.loads(sys.argv[1]); st=p['steps']
+alts=[i for i,s in enumerate(st) if s['kind']=='alternative']
+e=min(alts, key=lambda i: len(st[i]['runs'])); d=max(alts, key=lambda i: len(st[i]['runs']))
+n=0; num={}; last=None
+for i,s in enumerate(st):
+    if s['group'] is None or s['group']!=last: n+=1
+    num[i]=n; last=s['group']
+print(e, st[e]['members'][0], f'{num[d]}. {st[d][\"title\"]}'[:14])" "$PJSON")"
+log "correcting: step $EMAIL_IDX (run step $EMAIL_STEP) is the same as '$DOWNLOAD_LABEL…'"
+TITLES_BEFORE=$(python3 -c "import json,sys; p=json.loads(sys.argv[1]); print('|'.join(sorted(s['title'] for s in p['steps'] if s['kind']=='core')))" "$PJSON")
+BEFORE=$(q "select built_at from procedure")
+ax press Handoff AXButton Correct "$EMAIL_IDX" >/dev/null || die "Correct button"
+sleep 1
+pick "Choose a step…" "$DOWNLOAD_LABEL" || die "Same step as"
+rebuilt "$BEFORE" || die "the procedure was not rebuilt after the correction"
+check "corrections: the email remittance and the download are one step in every run" python3 -c "
+import json,sys; p=json.loads(sys.argv[1]); m=int(sys.argv[2])
+s=[s for s in p['steps'] if m in s['members']][0]
+assert s['kind']=='core' and len(s['runs'])==3, (s['kind'], s['runs'])
+assert not any(x['kind']=='alternative' for x in p['steps'])" "$PJSON" "$EMAIL_STEP"
+TITLES_AFTER=$(python3 -c "import json,sys; p=json.loads(sys.argv[1]); print('|'.join(sorted(s['title'] for s in p['steps'] if s['kind']=='core' and int(sys.argv[2]) not in s['members'])))" "$PJSON" "$EMAIL_STEP")
+log "core steps before: $TITLES_BEFORE; after: $TITLES_AFTER"
+[ "$TITLES_AFTER" = "$TITLES_BEFORE" ] \
+  && ok "corrections: the steps it did not touch keep their wording" || bad "corrections: the steps it did not touch keep their wording"
+handoff_text | grep -q "are one step" && ok "corrections: listed as one step, with Undo" || bad "corrections: listed as one step, with Undo"
+
+BEFORE=$(q "select built_at from procedure")
+ax press Handoff AXButton Undo >/dev/null || die "Undo button"
+rebuilt "$BEFORE" || die "the procedure was not rebuilt after Undo"
+check "corrections: Undo brings the alternatives back" python3 -c "
+import json,sys; p=json.loads(sys.argv[1]); assert sum(s['kind']=='alternative' for s in p['steps'])>=2" "$PJSON"
+
+EMAIL_RUN=$(q "select max(id) from run")
+BEFORE=$(q "select built_at from procedure")
+ax press Handoff AXButton "Leave out" 0 >/dev/null || die "Leave out button"
+rebuilt "$BEFORE" || die "the procedure was not rebuilt after leaving a run out"
+check "corrections: a run left out as unusual does not shape the procedure" python3 -c "
+import json,sys; p=json.loads(sys.argv[1]); r=int(sys.argv[2])
+assert p['excluded']==[r] and r not in p['runs'] and len(p['runs'])==2, (p['runs'], p['excluded'])
+assert not any(s['kind']=='alternative' for s in p['steps'])" "$PJSON" "$EMAIL_RUN"
+BEFORE=$(q "select built_at from procedure")
+ax press Handoff AXButton "Include again" >/dev/null || die "Include again button"
+rebuilt "$BEFORE" || die "the procedure was not rebuilt after including the run again"
+check "corrections: Include again puts it back" python3 -c "
+import json,sys; p=json.loads(sys.argv[1]); assert not p['excluded'] and len(p['runs'])==3" "$PJSON"
 
 osascript -e 'tell application "Handoff" to quit' >/dev/null 2>&1
 log "Handoff quit; reopen it normally to return to your own library"

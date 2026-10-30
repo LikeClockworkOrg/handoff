@@ -26,6 +26,10 @@ event     id, run_id, ts, kind (click | shortcut | keycount | typed | window_cha
 exclusion id, scope ("global" | "task:<id>"), kind (app | title_regex), pattern, mode (pause | blur)
 frame_mask id, frame_id, x, y, w, h, what, active   <- areas to blur in exports, found by OCR
 step      id, run_id, idx, started_at, ended_at, app, title, description, frame_id, confidence, user_edited
+note      id, run_id, created_at, start_ts, end_ts, text, source (typed | voice)
+procedure task_id, built_at, json                   <- the last built procedure, cached
+question_skip  task_id, key
+procedure_fix  id, task_id, created_at, json        <- the person's corrections, replayed on rebuild
 setting   key, value
 ```
 
@@ -207,6 +211,16 @@ when runs were added since. Questions (`procedure::questions`) are computed from
 first, then conditional steps, each without a note; an answer is stored as a note over the run
 step's span (`answer_question`) and the question key in `question_skip`. A span note covers a step
 only when it overlaps it by more than a shared boundary (`Note::covers`).
+
+Corrections (`procedure::Fix`, table `procedure_fix`, migration 0006) are operations on run step
+ids: `merge` two procedure steps (only when no run has both), `move` one run step to the step
+holding another (or to a step of its own), `exclude_run`. Excluded runs are left out before
+alignment (they still count for the task's usual duration); merges and moves are replayed on the
+aligned columns in the order they were made, before kinds and alternatives are worked out, and
+one that no longer applies (a run deleted, a run that now has both steps) is skipped, so a new
+recording never undoes them. `correct_procedure` and `undo_correction` rebuild; a step whose run
+steps are exactly those of a step in the previous written procedure keeps its wording, so only
+changed steps go to the model.
 
 `handoff_export::procedure` writes `<task>-procedure-<date>/` with `guide.md`, `guide.html`,
 `playbook.json` (`docs/procedure-schema.json`) and a screenshot per step with its clicks marked.

@@ -1,7 +1,9 @@
 # Plan: one procedure from many runs
 
 Status: phase 1 built in M4 (alignment, core, conditional and alternative steps, timing, the
-Procedure screen, questions about conditions and alternatives, export); phases 2 and 3 to come.
+Procedure screen, questions about conditions and alternatives, export). Of phase 2, corrections
+are built (merge, move, leave a run out, undo, kept across rebuilds); questions about waits and
+unclear steps and phase 3 are to come.
 
 ## The idea
 
