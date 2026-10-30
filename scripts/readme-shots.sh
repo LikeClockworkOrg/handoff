@@ -35,6 +35,8 @@ mkdir -p "$DATA" "$WORK" "$EXPORT" "$SHOTS" "$BIN"
 : >"$CLICKS"
 : >"$RUNDIR/targets.jsonl"
 source "$E2E/lib.sh"
+# Handoff hides its window from screen captures while it records; these screenshots need it.
+HANDOFF_EXTRA_ENV=HANDOFF_SHOW_IN_CAPTURE=1
 preflight
 
 # Work window on the left of the main display, Handoff on the right.
