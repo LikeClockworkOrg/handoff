@@ -213,6 +213,15 @@
     }
   }
 
+  async function setOffline(on: boolean) {
+    try {
+      await api.setSetting("offline", on ? "true" : "false");
+      settings = await api.getSettings();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
   async function setTyped(on: boolean) {
     try {
       await api.setSetting("capture_typed_text", on ? "true" : "false");
@@ -356,6 +365,26 @@
       When off, Handoff keeps only how many keys were pressed and which shortcuts were used.
       Leave it off when the task involves passwords or personal data. Applies to the next
       recording.
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>Network</h2>
+    <p class="muted">
+      Your recordings, notes and guides never leave this computer: the guide is written by Ollama
+      running here. Handoff connects to the internet only to download a model you ask for.
+    </p>
+    <label class="switch">
+      <input
+        type="checkbox"
+        checked={settings.offline}
+        onchange={(e) => setOffline((e.target as HTMLInputElement).checked)}
+      />
+      Offline mode
+    </label>
+    <p class="muted">
+      Downloads nothing at all, not even models. Install models first, or copy the model files
+      into the models folder.
     </p>
   </div>
 

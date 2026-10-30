@@ -105,6 +105,10 @@ after the task and the date. Inside:
 Leave **Count this run** ticked so the recording counts toward how long the task usually takes;
 **Count without exporting** does that without writing a guide.
 
+Nothing you record leaves the computer. Handoff goes online only to download a model you ask
+for; **Offline mode** in Settings stops even that. [network.md](network.md) lists every
+connection and how to check.
+
 Screenshots show only the window you were working in (and the area around a click outside
 it), so your desktop and other apps are not in the guide. To keep whole screens, for a task that
 uses several windows side by side, turn on **Keep the whole screen** in Settings before recording.

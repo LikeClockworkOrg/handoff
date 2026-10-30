@@ -109,10 +109,8 @@ pub async fn download_whisper_model(app: AppHandle, state: State<'_, AppState>) 
     std::fs::create_dir_all(&dir).map_err(err)?;
     let path = voice::whisper_model_path(&dir);
     if !path.is_file() {
-        let client = reqwest::Client::builder()
-            .connect_timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(err)?;
+        handoff_analyze::net::check_download(voice::WHISPER_URL).map_err(err)?;
+        let client = handoff_analyze::net::download_client(None).map_err(err)?;
         let mut resp = client
             .get(voice::WHISPER_URL)
             .send()

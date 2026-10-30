@@ -35,15 +35,13 @@ pub fn models_present(dir: &Path) -> bool {
 /// Download both model files (about 30 MB together) into `dir`.
 pub async fn download_models(dir: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(dir)?;
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(300))
-        .build()?;
+    let client = crate::net::download_client(Some(std::time::Duration::from_secs(300)))?;
     let (det, rec) = model_paths(dir);
     for (url, path) in [(DETECTION_URL, det), (RECOGNITION_URL, rec)] {
         if path.is_file() {
             continue;
         }
+        crate::net::check_download(url)?;
         let bytes = client
             .get(url)
             .send()

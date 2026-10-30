@@ -1,4 +1,5 @@
-use anyhow::{anyhow, Context};
+use crate::net;
+use anyhow::{anyhow, bail, Context};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -11,7 +12,7 @@ const PREFERRED: &[&str] = &["qwen3", "qwen2.5", "gemma3", "llama3", "mistral", 
 #[derive(Clone)]
 pub struct Ollama {
     base: String,
-    client: reqwest::Client,
+    client: net::Client,
 }
 
 #[derive(Debug, Deserialize)]
@@ -22,6 +23,25 @@ struct TagsResponse {
 #[derive(Debug, Deserialize)]
 struct TagModel {
     name: String,
+    /// Set for Ollama's cloud models, which run on ollama.com rather than this computer.
+    #[serde(default)]
+    remote_host: Option<String>,
+    #[serde(default)]
+    remote_model: Option<String>,
+}
+
+impl TagModel {
+    fn runs_here(&self) -> bool {
+        self.remote_host.is_none() && self.remote_model.is_none() && !is_cloud_name(&self.name)
+    }
+}
+
+/// Ollama's cloud models are named with a `cloud` tag (`gpt-oss:120b-cloud`, `qwen3-coder:cloud`).
+/// They send the prompt to ollama.com, so Handoff never lists or uses them.
+pub fn is_cloud_name(model: &str) -> bool {
+    model
+        .rsplit_once(':')
+        .is_some_and(|(_, tag)| tag == "cloud" || tag.ends_with("-cloud"))
 }
 
 /// One line of `ollama pull` progress. `total` and `completed` are bytes of the layer being
@@ -44,19 +64,19 @@ struct ChatMessage {
 }
 
 impl Ollama {
+    /// `base` must be on this computer; requests to anywhere else are refused.
     pub fn new(base: impl Into<String>) -> Self {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(180))
-            .build()
-            .expect("reqwest client");
+        let client = net::local_client(Some(Duration::from_secs(180)), Duration::from_secs(5))
+            .expect("http client");
         Ollama {
             base: base.into().trim_end_matches('/').to_string(),
             client,
         }
     }
 
-    /// Installed model names, or an error when Ollama is not running.
+    /// Installed models that run on this computer, or an error when Ollama is not running.
     pub async fn models(&self) -> anyhow::Result<Vec<String>> {
+        net::check_local(&self.base)?;
         let r: TagsResponse = self
             .client
             .get(format!("{}/api/tags", self.base))
@@ -67,7 +87,7 @@ impl Ollama {
             .error_for_status()?
             .json()
             .await?;
-        Ok(r.models.into_iter().map(|m| m.name).collect())
+        Ok(r.models.into_iter().filter(TagModel::runs_here).map(|m| m.name).collect())
     }
 
     /// Download a model, reporting progress as Ollama streams it. Returns once Ollama reports
@@ -77,9 +97,16 @@ impl Ollama {
         model: &str,
         mut on_progress: impl FnMut(&PullProgress),
     ) -> anyhow::Result<()> {
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(5))
-            .build()?;
+        net::check_local(&self.base)?;
+        // Ollama does the downloading, but Handoff asked for it: not in offline mode, and never
+        // a cloud model.
+        if net::offline() {
+            bail!(net::OFFLINE_MESSAGE);
+        }
+        if is_cloud_name(model) {
+            bail!("{model} runs on ollama.com, not on this computer, so Handoff does not use it");
+        }
+        let client = net::local_client(None, Duration::from_secs(5))?;
         let mut resp = client
             .post(format!("{}/api/pull", self.base))
             .json(&json!({ "model": model, "stream": true }))
@@ -130,6 +157,10 @@ impl Ollama {
         images_b64: &[String],
         temperature: f32,
     ) -> anyhow::Result<Value> {
+        net::check_local(&self.base)?;
+        if is_cloud_name(model) {
+            bail!("{model} runs on ollama.com, not on this computer, so Handoff does not use it");
+        }
         let mut user_msg = json!({ "role": "user", "content": user });
         if !images_b64.is_empty() {
             user_msg["images"] = json!(images_b64);
@@ -241,5 +272,21 @@ mod tests {
         let v = parse_json_content("Sure! {\"a\": {\"b\": 1}} done").unwrap();
         assert_eq!(v["a"]["b"], 1);
         assert!(parse_json_content("no json here").is_err());
+    }
+
+    #[test]
+    fn cloud_models_are_never_listed_or_used() {
+        assert!(is_cloud_name("gpt-oss:120b-cloud"));
+        assert!(is_cloud_name("qwen3-coder:cloud"));
+        assert!(!is_cloud_name("qwen3:4b"));
+        assert!(!is_cloud_name("cloudy-model:7b"));
+        let tags: TagsResponse = serde_json::from_str(
+            r#"{"models":[{"name":"qwen3:4b"},
+                {"name":"deepseek-v3.1:671b","remote_model":"deepseek-v3.1:671b","remote_host":"https://ollama.com:443"},
+                {"name":"gpt-oss:20b-cloud"}]}"#,
+        )
+        .unwrap();
+        let here: Vec<_> = tags.models.into_iter().filter(TagModel::runs_here).map(|m| m.name).collect();
+        assert_eq!(here, ["qwen3:4b"]);
     }
 }
