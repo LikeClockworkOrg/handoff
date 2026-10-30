@@ -92,6 +92,12 @@ heartbeat tick (2 s) ───────────────┘
   its marker lands on the image. The frame stores the area it shows in `mon_*`, so click mapping
   is unchanged. Settings → Screenshots → **Keep the whole screen** turns cropping off, and it is
   off by itself where window sizes are unknown (Wayland).
+- **Keys into password fields are never kept.** The window poller asks the accessibility API
+  whether the focused control is a secure text field (role or subrole `AXSecureTextField`;
+  `target::password_field_focused`, reading only the role), and every key event asks again
+  first, so the keys right after the field is clicked are dropped too. While it is, keys are not
+  counted, typed or turned into shortcuts. Screenshots (dots only), clicks and time carry on:
+  signing in is a step. Windows and Linux have no check yet.
 - **A click re-checks the front window** (`SessionConfig::window_probe`) after its 120 ms delay:
   the window poller may not have seen the click bring another window forward yet. A click that
   lands in an excluded window or in Handoff is dropped, and an allowed click is credited to the
