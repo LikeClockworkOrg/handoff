@@ -41,3 +41,21 @@ build: `spctl -a -vv /Applications/Handoff.app` says `source=Notarized Developer
 
 Locally, `scripts/mac-build.sh` already prefers a Developer ID certificate in the keychain over an
 Apple Development one; notarising a local build is not needed for your own Mac.
+
+## A notarised Mac build without GitHub Actions
+
+`scripts/mac-release.sh` builds the DMG on this Mac (for its own architecture), signs it with
+the Developer ID certificate, notarises it, staples the ticket and checks it with `spctl`. It
+needs the certificate in the keychain and the notarisation login stored once, in your own
+Terminal so the password stays out of logs and chats:
+
+```
+xcrun notarytool store-credentials handoff --apple-id <your Apple ID email> --team-id <team ID>
+```
+
+It asks for an app-specific password (appleid.apple.com → Sign-In and Security). Then
+`scripts/mac-release.sh` leaves a ready DMG in `target/release/bundle/dmg/`. Upload it to the
+draft release with `gh release upload v<version> <dmg>`.
+
+Notarisation needs the hardened runtime, which blocks the microphone unless the app asks for it:
+`src-tauri/Entitlements.plist` does, for voice notes. Add any new protected resource there.

@@ -3,6 +3,7 @@
 #
 #   scripts/mac-build.sh            build the app and the DMG, and sign the app
 #   scripts/mac-build.sh --install  build the app only, sign it and replace /Applications/Handoff.app
+#   scripts/mac-build.sh --app-only build the app only and sign it (scripts/mac-release.sh makes the DMG)
 #
 # macOS ties Screen Recording, Accessibility and Input Monitoring grants to the app's signature.
 # An ad-hoc signature is a hash of this exact build, so every rebuild loses the grants. Signing
@@ -21,21 +22,24 @@ fi
 
 # Installing needs only the app; the DMG step drives Finder by AppleScript and can time out
 # while tests keep Finder busy.
-if [ "${1:-}" = "--install" ]; then
+# Tauri signs the app before it builds the DMG, with the hardened runtime, the entitlements in
+# src-tauri/Entitlements.plist and a secure timestamp, as notarisation requires.
+if [ -n "$identity" ]; then
+  echo "Signing with: $identity"
+  export APPLE_SIGNING_IDENTITY="$identity"
+fi
+if [ "${1:-}" = "--install" ] || [ "${1:-}" = "--app-only" ]; then
   npm run tauri build -- --bundles app
 else
   npm run tauri build
 fi
 
 app=target/release/bundle/macos/Handoff.app
-if [ -n "$identity" ]; then
-  echo "Signing with: $identity"
-  codesign --force --deep --sign "$identity" "$app"
-else
+if [ -z "$identity" ]; then
   echo "warning: no signing identity found; signing ad-hoc. macOS will ask for permissions again after every rebuild." >&2
   codesign --force --deep --sign - "$app"
 fi
-codesign --verify --deep "$app"
+codesign --verify --deep --strict "$app"
 codesign -d -r- "$app" 2>&1 | tail -n 1
 
 if [ "${1:-}" = "--install" ]; then
