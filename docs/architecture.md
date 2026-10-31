@@ -6,7 +6,7 @@
 |---|---|---|
 | `handoff-store` | rusqlite | Schema, migrations, models, queries. Owns no files, only paths. |
 | `handoff-capture` | store (types), xcap, rdev (Windows, Linux), active-win-pos-rs, image_hasher | Active window poll, global input hub (its own CGEventTap on macOS), click targets, screenshots, dedupe, exclusion gate, the `Session` worker. |
-| `handoff-analyze` | store, ocrs, objc2-vision (macOS), reqwest, regex | Duration statistics, idle gaps, step segmentation, OCR (Apple Vision on macOS, ocrs elsewhere), redaction, Ollama client and prompts. |
+| `handoff-analyze` | store, ocrs, objc2-vision (macOS), reqwest, regex | Duration statistics, idle gaps, step segmentation, OCR (Apple Vision on macOS, ocrs elsewhere), redaction, the model engine (Ollama, or Apple's on-device model through a Swift bridge on Apple silicon) and prompts. |
 | `handoff-export` | store, analyze, imageproc, krilla | `guide.md`, `guide.html`, `guide.pdf`, `playbook.json` and click-annotated screenshots; pixelation for the hide tool. |
 | `handoff` (src-tauri) | all of the above, tauri | Commands, the menu bar (`tray.rs`), global shortcuts, app state, the `StoreSink` that wires capture into the store and emits status to the UI and the menu bar. |
 
@@ -200,6 +200,26 @@ with `requiresOnDeviceRecognition`, macOS only) or by whisper.cpp (`whisper-rs`,
 `ggml-base.bin` downloaded once into `models/`). The audio exists in memory and, for Apple's
 recogniser, briefly as a temporary WAV; only the text is stored. The transcript comes back to
 the composer for correction before it is saved.
+
+### Models
+
+Guides are written by an `llm::engine::Engine`: an Ollama model, or Apple's on-device model.
+`engine::choose` takes the one chosen in Settings (`model` setting; `apple-on-device` for Apple's)
+when it is there, else an installed Ollama model, else Apple's where the Mac has it. Apple's model
+is reached through a small Swift bridge (`crates/analyze/swift/AppleModel.swift`, three C
+functions over FoundationModels' `SystemLanguageModel` and `LanguageModelSession`), compiled by
+`crates/analyze/build.rs` only for Apple silicon with an SDK that has the framework, which turns
+on the `apple_model` cfg. The framework is imported `@_weakLinked`, so every program linking the
+bridge loads it weakly and opens on macOS 12 to 25; builds link for macOS 12
+(`.cargo/config.toml`) so the Swift runtime comes from `/usr/lib/swift`. Each request runs on its
+own thread; prompts are cut to 9,000 characters for its smaller context, and the JSON is taken
+from the reply. Its availability (available, not eligible, Apple Intelligence off, not ready)
+comes from `SystemLanguageModel.default.availability`. Nothing it does touches the network.
+
+`llm::catalog::recommend` suggests a model from the computer's memory (`memory_bytes`: sysctl on
+macOS, `/proc/meminfo` on Linux, `GlobalMemoryStatusEx` on Windows) and whether Apple's model is
+there: Apple's below 16 GB when available, else 3B below 8 GB, 4B below 16, 8B below 32, 14B
+from 32. Settings shows it as "Suggested for this computer", with Use or Download.
 
 ## Export
 

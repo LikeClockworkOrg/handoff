@@ -21,10 +21,19 @@ use tauri::{AppHandle, Emitter, Manager, State};
 pub struct OllamaStatus {
     pub reachable: bool,
     pub models: Vec<String>,
+    /// The model guides are written with: an Ollama model's name, or `apple-on-device`.
     pub selected: Option<String>,
     pub error: Option<String>,
     /// Suggested models, with whether each is already installed.
     pub catalog: Vec<CatalogEntry>,
+    /// Apple's on-device model on this Mac.
+    pub apple: handoff_analyze::llm::apple::AppleStatus,
+    /// Why it cannot be used, when it cannot.
+    pub apple_note: Option<&'static str>,
+    /// This computer's memory, in GB.
+    pub memory_gb: Option<u64>,
+    /// The model suggested for this computer.
+    pub recommended: handoff_analyze::llm::catalog::Recommendation,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -93,23 +102,34 @@ fn emit_progress(app: &AppHandle, run_id: i64, phase: &str, done: usize, total: 
 
 #[tauri::command]
 pub async fn ollama_status(state: State<'_, AppState>) -> Result<OllamaStatus, String> {
+    use handoff_analyze::llm::{apple, catalog as cat};
     let preferred = state.store.lock().unwrap().setting("model").map_err(err)?;
-    match Ollama::new(DEFAULT_BASE).models().await {
-        Ok(models) => Ok(OllamaStatus {
-            reachable: true,
-            selected: pick_model(&models, preferred.as_deref()),
-            catalog: catalog_for(&models),
-            models,
-            error: None,
-        }),
-        Err(e) => Ok(OllamaStatus {
-            reachable: false,
-            models: Vec::new(),
-            selected: None,
-            error: Some(e.to_string()),
-            catalog: catalog_for(&[]),
-        }),
-    }
+    let apple_status = apple::status();
+    let memory = cat::memory_bytes();
+    let base = OllamaStatus {
+        reachable: false,
+        models: Vec::new(),
+        selected: None,
+        error: None,
+        catalog: catalog_for(&[]),
+        apple: apple_status,
+        apple_note: apple_status.explain(),
+        memory_gb: memory.map(|b| (b as f64 / (1u64 << 30) as f64).round() as u64),
+        recommended: cat::recommend(memory, apple_status == apple::AppleStatus::Available),
+    };
+    let mut status = match Ollama::new(DEFAULT_BASE).models().await {
+        Ok(models) => OllamaStatus { reachable: true, catalog: catalog_for(&models), models, ..base },
+        Err(e) => OllamaStatus { error: Some(e.to_string()), ..base },
+    };
+    // The same choice the guide writer makes.
+    let apple_ok = apple_status == apple::AppleStatus::Available;
+    status.selected = if preferred.as_deref() == Some(apple::APPLE_MODEL) && apple_ok {
+        Some(apple::APPLE_MODEL.to_string())
+    } else {
+        pick_model(&status.models, preferred.as_deref().filter(|p| *p != apple::APPLE_MODEL))
+            .or_else(|| apple_ok.then(|| apple::APPLE_MODEL.to_string()))
+    };
+    Ok(status)
 }
 
 /// Download a model through Ollama, streaming progress as `model-pull-progress`, then make it
@@ -318,14 +338,10 @@ pub async fn analyze_run(
     }
 
     // 3. Describe
-    let ollama = Ollama::new(DEFAULT_BASE);
-    let model = match ollama.models().await {
-        Ok(models) => pick_model(&models, data.preferred_model.as_deref()),
-        Err(e) => {
-            tracing::info!(error = %e, "ollama unavailable, using template descriptions");
-            None
-        }
-    };
+    let model = handoff_analyze::llm::engine::choose(data.preferred_model.as_deref()).await;
+    if model.is_none() {
+        tracing::info!("no local model, using template descriptions");
+    }
     let total = segs.len();
     let mut steps: Vec<NewStep> = Vec::with_capacity(total);
     for (i, seg) in segs.iter().enumerate() {
@@ -340,7 +356,7 @@ pub async fn analyze_run(
             .map(|n| n.text.clone())
             .collect();
         if let Some(model) = &model {
-            emit_progress(&app, run_id, "describe", i, total, format!("Describing step {} of {total} with {model}", i + 1));
+            emit_progress(&app, run_id, "describe", i, total, format!("Describing step {} of {total} with {}", i + 1, model.label()));
             // The model only ever sees redacted text: whatever it reads it may repeat in a
             // step, and steps go into the guide.
             let ocr_before = handoff_analyze::redact::scrub(&frame_text(seg.frame_ids.first().copied()));
@@ -368,8 +384,8 @@ pub async fn analyze_run(
                 ocr_after: &ocr_after,
                 notes: &notes,
             };
-            match ollama
-                .chat_json(model, STEP_SYSTEM, &step_user_prompt(&ctx), &[])
+            match model
+                .chat_json(STEP_SYSTEM, &step_user_prompt(&ctx))
                 .await
             {
                 Ok(v) => {
@@ -440,14 +456,14 @@ pub async fn analyze_run(
             .map(|(seg, s)| (seg.app.clone(), seg.title.clone(), s.title.clone()))
             .collect();
         let prompt = detour_user_prompt(&data.task.name, &list, &noted);
-        let listed = match ollama.chat_json_at(model, DETOUR_SYSTEM, &prompt, &[], 0.0).await {
+        let listed = match model.chat_json_at(DETOUR_SYSTEM, &prompt, 0.0).await {
             Ok(v) => parse_detours(&v, steps.len()),
             Err(e) => {
                 tracing::warn!(error = %e, "detour list failed");
                 Vec::new()
             }
         };
-        let each = match ollama.chat_json_at(model, DETOUR_EACH_SYSTEM, &prompt, &[], 0.0).await {
+        let each = match model.chat_json_at(DETOUR_EACH_SYSTEM, &prompt, 0.0).await {
             Ok(v) => parse_detours_each(&v, steps.len()),
             Err(e) => {
                 tracing::warn!(error = %e, "detour check failed");
@@ -474,8 +490,8 @@ pub async fn analyze_run(
             .map(|s| (s.title.clone(), s.description.clone()))
             .collect();
         let notes: Vec<String> = data.notes.iter().map(|n| n.text.clone()).collect();
-        match ollama
-            .chat_json(model, SUMMARY_SYSTEM, &summary_user_prompt_with_notes(&data.task.name, &titles, &notes), &[])
+        match model
+            .chat_json(SUMMARY_SYSTEM, &summary_user_prompt_with_notes(&data.task.name, &titles, &notes))
             .await
         {
             Ok(v) => {
@@ -496,7 +512,7 @@ pub async fn analyze_run(
     let mut store = state.store.lock().unwrap();
     store.replace_steps(run_id, &steps).map_err(err)?;
     emit_progress(&app, run_id, "done", total, total, "Guide ready");
-    tracing::info!(run = run_id, steps = steps.len(), model = ?model, "analysis complete");
+    tracing::info!(run = run_id, steps = steps.len(), model = ?model.as_ref().map(|m| m.label()), "analysis complete");
     store.steps(run_id).map_err(err)
 }
 

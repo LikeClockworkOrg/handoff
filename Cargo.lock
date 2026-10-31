@@ -2410,6 +2410,7 @@ dependencies = [
  "anyhow",
  "handoff-store",
  "image",
+ "libc",
  "objc2",
  "objc2-core-foundation",
  "objc2-foundation",
@@ -2422,6 +2423,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
