@@ -14,6 +14,7 @@
     type Note,
     included,
     notesFor,
+    modelLabel,
   } from "./api";
   import { nav } from "./nav.svelte";
   import NoteComposer from "./NoteComposer.svelte";
@@ -168,8 +169,8 @@
       {/if}
     </li>
     <li>
-      {#if ollama?.reachable && ollama.selected}
-        <span>Local model: {ollama.selected}</span>
+      {#if ollama?.selected}
+        <span>Local model: {modelLabel(ollama.selected)}</span>
         <button class="small" onclick={() => (nav.tab = "settings")}>Change</button>
       {:else if ollama?.reachable}
         <span class="muted">No local model yet, so steps get plain names you can edit.</span>

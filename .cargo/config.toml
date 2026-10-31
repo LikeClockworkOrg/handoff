@@ -1,0 +1,6 @@
+[env]
+# The app supports macOS 12 and later (tauri.conf.json). Linking every build for 12, tests
+# included, also makes the Swift runtime that Apple's on-device model bridge uses come from the
+# system (/usr/lib/swift) rather than from a copy the program would have to carry. Only read on
+# macOS.
+MACOSX_DEPLOYMENT_TARGET = "12.0"

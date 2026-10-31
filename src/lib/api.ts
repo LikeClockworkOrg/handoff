@@ -211,10 +211,23 @@ export interface CatalogEntry {
 export interface OllamaStatus {
   reachable: boolean;
   models: string[];
+  /** The model guides are written with: an Ollama model's name, or APPLE_MODEL. */
   selected: string | null;
   error: string | null;
   catalog: CatalogEntry[];
+  /** Apple's on-device model on this Mac. */
+  apple: "available" | "not_eligible" | "not_enabled" | "not_ready" | "unsupported";
+  apple_note: string | null;
+  memory_gb: number | null;
+  /** The model suggested for this computer, and why. */
+  recommended: { model: string; reason: string };
 }
+
+/** The setting value for Apple's on-device model. */
+export const APPLE_MODEL = "apple-on-device";
+
+/** A model as people read it: Apple's by name, Ollama's by its tag. */
+export const modelLabel = (name: string) => (name === APPLE_MODEL ? "Apple's on-device model" : name);
 
 export interface PullStatus {
   model: string;

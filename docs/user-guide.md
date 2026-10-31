@@ -29,9 +29,16 @@ Nothing leaves your computer. There is no account and no upload.
    from **Pick an app…**, which lists the apps open now and the ones seen in your recordings,
    spelled the way Handoff sees them; then press Add. You can also type a name. While one of
    them is in front, recording pauses by itself and the time is not counted.
-3. Optional, for better guides: install [Ollama](https://ollama.com), then in a terminal run
-   `ollama pull qwen3:4b`. Handoff finds it automatically. Without it the guide still works, but
-   steps get plain names like "Work in Safari: Supplier portal" that you edit yourself.
+3. A model to write the guide, on this computer. Settings → **Local model** suggests one for the
+   computer's memory:
+   - On a Mac with Apple Intelligence (macOS 26 or later, Apple silicon), **Apple's on-device
+     model** is built in: nothing to install. It is suggested on Macs with less than 16 GB of
+     memory, and used by itself when no other model is installed.
+   - With [Ollama](https://ollama.com) installed and open, Settings can download a model for you:
+     a 4B model for 8 GB of memory, 8B for 16 GB, 14B for 32 GB or more. Larger ones write clearer
+     steps but take longer.
+   Without any model the guide still works, but steps get plain names like "Work in Safari:
+   Supplier portal" that you edit yourself.
 4. On Windows and Linux, optional: on the Review screen, press **Install (30 MB)** under Guide
    once, so Handoff can read the text on your screenshots (on a Mac this is built in). That makes the step descriptions much more specific.
 5. Optional, for spoken notes: Settings → **Voice notes**. On a Mac, Apple's speech recognition
@@ -296,7 +303,11 @@ listed as not included.
   happens on Wayland desktops.
 - **No screenshots or zero clicks**: on a Mac, check the three permissions in Settings and
   restart Handoff after granting them.
-- **Ollama not running**: open the Ollama app or run `ollama serve`. Guides still work without it.
+- **Ollama not running**: open the Ollama app or run `ollama serve`. On a Mac with Apple
+  Intelligence, Apple's on-device model writes the guides meanwhile; without either, guides
+  still work with plain step names.
+- **Apple's on-device model is not offered**: it needs macOS 26 or later on Apple silicon, with
+  Apple Intelligence turned on in System Settings; Settings → Local model says which is missing.
 - **Something else**: in Settings, under **Problems**, press **Report a problem…**. Describe what
   happened; the screen shows exactly what will be sent (version, system, permissions and the
   recent log, which you can leave out). **Email report** opens your own email app with the

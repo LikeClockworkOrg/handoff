@@ -4,8 +4,6 @@
 use super::err;
 use crate::logging;
 use crate::state::AppState;
-use handoff_analyze::llm::ollama::DEFAULT_BASE;
-use handoff_analyze::llm::{pick_model, Ollama};
 use serde::Serialize;
 use tauri::State;
 
@@ -68,9 +66,9 @@ fn chip() -> String {
 pub async fn problem_report_info(state: State<'_, AppState>) -> Result<ReportInfo, String> {
     use tauri_plugin_macos_permissions as p;
     let preferred = state.store.lock().unwrap().setting("model").map_err(err)?;
-    let model = match Ollama::new(DEFAULT_BASE).models().await {
-        Ok(models) => pick_model(&models, preferred.as_deref()).unwrap_or_else(|| "none installed".into()),
-        Err(_) => "Ollama not running".into(),
+    let model = match handoff_analyze::llm::engine::choose(preferred.as_deref()).await {
+        Some(e) => e.label(),
+        None => "none (Ollama not running or no model installed, and no Apple on-device model)".into(),
     };
     let input = handoff_capture::input::status();
     let mut details = vec![

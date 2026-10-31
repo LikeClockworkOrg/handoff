@@ -3,7 +3,6 @@
 
 use super::err;
 use crate::state::AppState;
-use handoff_analyze::llm::ollama::{pick_model, Ollama, DEFAULT_BASE};
 use handoff_analyze::llm::prompts::{
     parse_procedure_step, procedure_material, procedure_step_prompt, StepVariant, PROCEDURE_STEP_SYSTEM,
 };
@@ -328,8 +327,7 @@ async fn rebuild(app: &AppHandle, state: &State<'_, AppState>, task_id: i64) -> 
         }
     }
 
-    let ollama = Ollama::new(DEFAULT_BASE);
-    let model = ollama.models().await.ok().and_then(|m| pick_model(&m, preferred.as_deref()));
+    let model = handoff_analyze::llm::engine::choose(preferred.as_deref()).await;
     if let Some(model) = &model {
         let todo: Vec<usize> = (0..p.steps.len()).filter(|&i| !kept[i]).collect();
         let total = todo.len();
@@ -344,7 +342,7 @@ async fn rebuild(app: &AppHandle, state: &State<'_, AppState>, task_id: i64) -> 
                 .collect();
             let prompt = procedure_step_prompt(&task.name, s.runs.len(), of, &variants);
             let material = procedure_material(&task.name, &variants);
-            match ollama.chat_json_at(model, PROCEDURE_STEP_SYSTEM, &prompt, &[], 0.2).await {
+            match model.chat_json_at(PROCEDURE_STEP_SYSTEM, &prompt, 0.2).await {
                 Ok(v) => match parse_procedure_step(&v, &material, &s.notes) {
                     Some((d, condition)) => {
                         s.title = d.title;

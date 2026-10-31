@@ -28,3 +28,8 @@ objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSString"] }
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNRequestHandler", "VNRecognizeTextRequest", "VNRequest", "VNObservation", "VNTypes", "objc2-core-foundation"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+libc = "0.2"
+
+# How much memory the computer has, to suggest a model that fits.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }

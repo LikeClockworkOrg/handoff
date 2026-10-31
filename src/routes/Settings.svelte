@@ -12,6 +12,8 @@
     type Exclusion,
     type Settings,
     type OllamaStatus,
+    APPLE_MODEL,
+    modelLabel,
     type PermissionsStatus,
     type StorageUsage,
     type AppSuggestions,
@@ -452,11 +454,50 @@
 
   <div class="panel">
     <h2>Local model</h2>
+    <p class="muted">
+      Writes the step descriptions, on this computer. Larger models write clearer steps but take
+      longer and need more memory.
+    </p>
+    {#if ollama}
+      {@const rec = ollama.recommended}
+      {@const recInstalled = rec.model === APPLE_MODEL ? ollama.apple === "available" : ollama.models.includes(rec.model)}
+      <div class="suggested">
+        <div class="suggested-text">
+          <span class="label">Suggested for this computer{ollama.memory_gb ? ` (${ollama.memory_gb} GB of memory)` : ""}</span>
+          <strong>{modelLabel(rec.model)}</strong>
+          <span class="muted">{rec.reason}</span>
+        </div>
+        {#if ollama.selected === rec.model}
+          <span class="chip small">In use</span>
+        {:else if recInstalled}
+          <button class="small primary" onclick={() => chooseModel(rec.model)}>Use</button>
+        {:else if ollama.reachable}
+          <button class="small primary" onclick={() => download(rec.model)} disabled={pulling !== null}>
+            {pulling === rec.model ? "Downloading…" : "Download"}
+          </button>
+        {:else}
+          <span class="muted small-note">Needs Ollama</span>
+        {/if}
+      </div>
+    {/if}
+    {#if ollama && ollama.apple !== "unsupported"}
+      <ul class="plain models apple">
+        <li>
+          <span class="model">
+            <span>Apple's on-device model</span>
+            <span class="muted">
+              {ollama.apple === "available" ? "Built into macOS: nothing to download. Quick, with plainer wording than the larger models." : ollama.apple_note}
+            </span>
+          </span>
+          {#if ollama.selected === APPLE_MODEL}
+            <span class="chip small">In use</span>
+          {:else if ollama.apple === "available"}
+            <button class="small" onclick={() => chooseModel(APPLE_MODEL)}>Use</button>
+          {/if}
+        </li>
+      </ul>
+    {/if}
     {#if ollama?.reachable}
-      <p class="muted">
-        Writes the step descriptions. Larger models write clearer steps but take longer and need
-        more memory; a 4B model takes about a minute for a typical task.
-      </p>
       <ul class="plain models">
         {#each modelRows as m}
           <li>
@@ -482,8 +523,11 @@
       </ul>
     {:else}
       <p class="muted">
-        Ollama is not running. Install it from <code>ollama.com</code> and open it; models can then
-        be downloaded here. Without it, guides get plain step names you can edit.
+        Ollama is not running. Install it from <code>ollama.com</code> and open it; its models can
+        then be downloaded here.
+        {ollama?.apple === "available"
+          ? "Until then, Apple's on-device model writes the guides."
+          : "Without a model, guides get plain step names you can edit."}
       </p>
     {/if}
   </div>
@@ -754,6 +798,36 @@
     font-size: 13px;
   }
 
+  .suggested {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 10px 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+  }
+  .suggested-text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .suggested .label {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .suggested button,
+  .suggested .chip,
+  .small-note {
+    flex: none;
+  }
+  .small-note {
+    font-size: 12px;
+  }
+  .models.apple {
+    margin-bottom: 4px;
+  }
   .models li {
     align-items: flex-start;
   }
