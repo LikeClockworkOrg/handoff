@@ -60,6 +60,12 @@ The timer shows active time only: pauses and excluded apps are not counted.
 Scrolling is recorded too: when you scroll down a long page to reach a button, the step says
 "Scroll down to “Confirm payment”" and its screenshot shows where you scrolled to.
 
+So is dragging, which a still picture cannot show: moving a slider, a file into a folder, a
+column wider. While you drag, Handoff takes a quick picture five times a second (for up to four
+seconds), and the step gets a short looping clip under its screenshot in `guide.html` and
+`guide.md`. The PDF and Word file say the animation is in the web guide. Not on Wayland, which
+does not give the pointer's movements.
+
 ### From the menu bar
 
 Handoff's icon in the menu bar (the notification area on Windows and Linux) does the same

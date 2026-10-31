@@ -90,7 +90,7 @@ export interface Frame {
   window_title: string;
   w: number;
   h: number;
-  trigger: "click" | "window" | "heartbeat";
+  trigger: "click" | "window" | "heartbeat" | "clip";
   ocr_text: string | null;
   redacted: boolean;
   deleted: boolean;

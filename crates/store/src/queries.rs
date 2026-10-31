@@ -1071,10 +1071,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         {
             let s = Store::open(dir.path()).unwrap();
-            assert_eq!(s.schema_version().unwrap(), 9);
+            assert_eq!(s.schema_version().unwrap(), 10);
         }
         let s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 9);
+        assert_eq!(s.schema_version().unwrap(), 10);
     }
 
     #[test]
@@ -1516,5 +1516,18 @@ mod tests {
         assert_eq!(s.run_follow(run.id).unwrap(), Some(("/guides/pay".into(), "Pay invoices".into())));
         s.delete_run(run.id).unwrap();
         assert_eq!(s.run_follow(run.id).unwrap(), None, "goes with the run");
+    }
+
+    #[test]
+    fn clip_frames_are_kept() {
+        let (_d, s) = store();
+        let t = s.get_or_create_task("x", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        let mut f = frame(run.id, 5, "Safari", "0001.webp");
+        f.trigger = FrameTrigger::Clip;
+        s.insert_frame(&f).unwrap();
+        assert_eq!(s.frames(run.id).unwrap()[0].trigger, FrameTrigger::Clip);
+        // Other values are still refused by the constraint.
+        assert!(s.conn.execute("UPDATE frame SET trigger = 'other' WHERE path = '0001.webp'", []).is_err());
     }
 }

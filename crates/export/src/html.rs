@@ -83,6 +83,13 @@ pub fn guide(input: &ExportInput, export_dir: &Path) -> String {
                     b64.encode(bytes)
                 ));
             }
+            if let Ok(bytes) = std::fs::read(export_dir.join(crate::clip_name(step.idx))) {
+                h.push_str(&format!(
+                    "<img alt=\"Step {}, as it moves\" src=\"data:image/gif;base64,{}\">\n",
+                    step.idx + 1,
+                    b64.encode(bytes)
+                ));
+            }
         }
         let mut facts = Vec::new();
         if !step.app.is_empty() {

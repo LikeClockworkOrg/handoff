@@ -68,6 +68,9 @@ pub fn guide(input: &ExportInput) -> String {
                 step.idx + 1,
                 image_name(step.idx)
             ));
+            if !crate::clip_frames(input, step).is_empty() {
+                md.push_str(&format!("![Step {}, as it moves]({})\n\n", step.idx + 1, crate::clip_name(step.idx)));
+            }
         }
         let mut facts = Vec::new();
         if !step.app.is_empty() {

@@ -32,6 +32,10 @@ pub enum InputEvent {
     /// A scroll, in points (about 40 per wheel notch): `dy` above zero is up (towards the top of
     /// the page), `dx` above zero is right. The pointer was at `x`, `y` (NaN when unknown).
     Scroll { ts: i64, x: f64, y: f64, dx: f64, dy: f64 },
+    /// The pointer moved with the left button held: a drag, if it goes far enough.
+    Drag { ts: i64, x: f64, y: f64 },
+    /// The left button came up.
+    Release { ts: i64, x: f64, y: f64 },
 }
 
 /// Points per wheel notch, where the platform counts notches rather than points.
@@ -117,6 +121,8 @@ struct Hub {
 struct HubState {
     mouse: (f64, f64),
     modifiers: Modifiers,
+    /// The left button is down: moves are drags.
+    left_down: bool,
 }
 
 static HUB: OnceLock<Hub> = OnceLock::new();
@@ -129,6 +135,7 @@ fn hub() -> &'static Hub {
         state: Mutex::new(HubState {
             mouse: (0.0, 0.0),
             modifiers: Modifiers::default(),
+            left_down: false,
         }),
         events_seen: AtomicU64::new(0),
         started: Mutex::new(false),
@@ -273,6 +280,14 @@ fn emit_click(button: &'static str, x: f64, y: f64) {
     });
 }
 
+fn emit_drag(x: f64, y: f64) {
+    publish(InputEvent::Drag { ts: crate::now_ms(), x, y });
+}
+
+fn emit_release(x: f64, y: f64) {
+    publish(InputEvent::Release { ts: crate::now_ms(), x, y });
+}
+
 fn emit_scroll(x: f64, y: f64, dx: f64, dy: f64) {
     if dx == 0.0 && dy == 0.0 {
         return;
@@ -336,7 +351,7 @@ fn listen() {
 
 #[cfg(target_os = "macos")]
 mod mac_tap {
-    use super::{emit_click, emit_key, emit_scroll, seen, Modifiers};
+    use super::{emit_click, emit_drag, emit_key, emit_release, emit_scroll, seen, Modifiers};
     use std::ffi::c_void;
     use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
@@ -387,6 +402,7 @@ mod mac_tap {
     const LISTEN_ONLY: u32 = 1;
     // CGEventType.
     const LEFT_DOWN: u32 = 1;
+    const LEFT_UP: u32 = 2;
     const RIGHT_DOWN: u32 = 3;
     const MOUSE_MOVED: u32 = 5;
     const LEFT_DRAGGED: u32 = 6;
@@ -411,6 +427,7 @@ mod mac_tap {
     pub fn start() -> Result<(), String> {
         let mask = [
             LEFT_DOWN,
+            LEFT_UP,
             RIGHT_DOWN,
             OTHER_DOWN,
             MOUSE_MOVED,
@@ -483,6 +500,14 @@ mod mac_tap {
                 };
                 emit_click(button, p.x, p.y);
             }
+            LEFT_DRAGGED => {
+                let p = CGEventGetLocation(event);
+                emit_drag(p.x, p.y);
+            }
+            LEFT_UP => {
+                let p = CGEventGetLocation(event);
+                emit_release(p.x, p.y);
+            }
             SCROLL_WHEEL => {
                 let p = CGEventGetLocation(event);
                 let dy = CGEventGetIntegerValueField(event, SCROLL_POINT_DELTA_Y) as f64;
@@ -525,8 +550,23 @@ fn on_event(event: rdev::Event) {
     }
     let mut st = hub().state.lock().unwrap();
     match event.event_type {
-        EventType::MouseMove { x, y } => st.mouse = (x, y),
+        EventType::MouseMove { x, y } => {
+            st.mouse = (x, y);
+            if st.left_down {
+                drop(st);
+                emit_drag(x, y);
+            }
+        }
+        EventType::ButtonRelease(Button::Left) => {
+            st.left_down = false;
+            let (x, y) = st.mouse;
+            drop(st);
+            emit_release(x, y);
+        }
         EventType::ButtonPress(button) => {
+            if matches!(button, Button::Left) {
+                st.left_down = true;
+            }
             let name = match button {
                 Button::Left => "left",
                 Button::Right => "right",
@@ -612,7 +652,8 @@ fn parse_cursorpos(out: &str) -> Option<(f64, f64)> {
 #[cfg(target_os = "linux")]
 mod evdev_hook {
     use super::{
-        active, emit_click, emit_key, emit_scroll, evdev_button, evdev_key, evdev_modifier, hub, parse_cursorpos, seen,
+        active, emit_click, emit_key, emit_release, emit_scroll, evdev_button, evdev_key, evdev_modifier, hub,
+        parse_cursorpos, seen,
         Modifiers, NOTCH,
     };
     use std::os::fd::AsRawFd;
@@ -698,6 +739,10 @@ mod evdev_hook {
                     let (code, value) = (ev.code(), ev.value());
                     if let Some(set) = evdev_modifier(code) {
                         set(&mut mods, value != 0);
+                    } else if value == 0 && code == 0x110 {
+                        // BTN_LEFT up. Wayland gives no pointer moves, so no drags are seen here.
+                        let (x, y) = cursor();
+                        emit_release(x, y);
                     } else if value == 1 {
                         if let Some(button) = evdev_button(code) {
                             let (x, y) = cursor();

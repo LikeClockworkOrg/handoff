@@ -3,7 +3,8 @@
 Status: agreed 31 October 2026 (see Decisions at the end). Built since: M7's password fields and
 click targets for Windows and Linux (checked by type-checking for Windows here and building and
 testing in a Linux container), all of M8 (follow along; testing a guide by following it), and
-M9's shared library. Expands the "Later" part of [plan-next.md](plan-next.md).
+all of M9: the shared library, and short clips (of drags; animated GIF rather than WebP, which
+the image library cannot write; hover menus are not filmed yet). Expands the "Later" part of [plan-next.md](plan-next.md).
 M5 and M6 are built; the notarised release waits on the Apple secrets and on GitHub Actions
 minutes (back in November).
 

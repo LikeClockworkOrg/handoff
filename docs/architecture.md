@@ -86,6 +86,15 @@ heartbeat tick (2 s) ───────────────┘
   or window change comes; under 40 points it is a nudge and dropped. A frame is taken where the
   scroll stopped. Exports pair each scroll with the next click in the step
   (`export::scrolls_in`): "Scroll down to “Confirm payment”".
+- **Drags** come from the tap's left-mouse-dragged and left-up events (rdev: moves with the left
+  button down, and its release; evdev gives no pointer moves, so none on Wayland). A press that
+  moves 40 points becomes a drag: the session takes a `clip` frame every 200 ms (at most 20, no
+  duplicate check) and, on release, keeps one `drag` event (from, to, length). Migration 10 lets
+  the frame table hold the `clip` trigger: SQLite cannot alter a CHECK constraint, so the stored
+  schema is edited in place as SQLite documents for a change no row breaks, after copying the
+  database (`handoff-before-migration-10-v<N>.db`) and followed by an integrity check. On export,
+  a step's first drag with three or more clip frames becomes `images/step-NN-clip.gif`
+  (`annotate::write_clip`: blurred like other screenshots, at most 800 px wide, looping).
 - **Screenshots** are taken on click (120 ms after the press so the UI has reacted, debounced at
   150 ms), on window change, and on the 2 s heartbeat. Heartbeat frames are dropped when their
   16x16 gradient hash is within 10 bits of the last kept frame. Click and window frames are always

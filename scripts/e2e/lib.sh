@@ -313,7 +313,8 @@ check_docx() { # check_docx <label prefix>
   done < <(grep -E '^ *#{1,3} ' "$OUT/guide.md")
   # textutil reads the text but not the pictures: count the pictures inside the file.
   imgs=$(unzip -l "$OUT/guide.docx" | grep -c ' word/media/image')
-  [ "$missing" -eq 0 ] && [ "$imgs" -eq "$(grep -c '^ *!\[' "$OUT/guide.md")" ] \
+  # Clips (.gif) are a note in the Word file, not a picture.
+  [ "$missing" -eq 0 ] && [ "$imgs" -eq "$(grep -E '^ *!\[' "$OUT/guide.md" | grep -vc '\.gif)')" ] \
     && ok "$1 guide.docx has the guide's headings and every screenshot ($imgs)" \
     || bad "$1 guide.docx has the guide's headings and screenshots ($missing headings missing, $imgs images)"
   unzip -l "$OUT/guide-for-notion.zip" | grep -q " guide.md$" \

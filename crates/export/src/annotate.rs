@@ -124,6 +124,50 @@ pub fn apply_markup(img: RgbaImage, markup: &Markup) -> RgbaImage {
     }
 }
 
+/// Width of a clip's frames at most: clips are for seeing the movement, not reading the screen.
+const CLIP_WIDTH: u32 = 800;
+
+/// Write the frames (each with the areas to blur) as a looping GIF, five frames a second, all
+/// at the first frame's size.
+pub fn write_clip(frames: &[(std::path::PathBuf, Vec<(i32, i32, u32, u32)>)], out: &std::path::Path) -> anyhow::Result<()> {
+    use image::codecs::gif::{GifEncoder, Repeat};
+    use image::{Delay, Frame};
+    let mut size: Option<(u32, u32)> = None;
+    let mut done = Vec::new();
+    for (path, blur) in frames {
+        let Ok(img) = image::open(path) else { continue };
+        let mut img = img.to_rgba8();
+        for &(x, y, w, h) in blur {
+            pixelate(&mut img, x, y, w, h);
+        }
+        let (w, h) = *size.get_or_insert_with(|| {
+            let (w, h) = img.dimensions();
+            if w > CLIP_WIDTH { (CLIP_WIDTH, h * CLIP_WIDTH / w) } else { (w, h) }
+        });
+        if img.dimensions() != (w, h) {
+            img = image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle);
+        }
+        // Transparent window corners on white, as in the other exports.
+        for p in img.pixels_mut() {
+            if p.0[3] < 255 {
+                let a = p.0[3] as u16;
+                for c in 0..3 {
+                    p.0[c] = ((p.0[c] as u16 * a + 255 * (255 - a)) / 255) as u8;
+                }
+                p.0[3] = 255;
+            }
+        }
+        done.push(Frame::from_parts(img, 0, 0, Delay::from_numer_denom_ms(200, 1)));
+    }
+    if done.len() < 2 {
+        return Ok(());
+    }
+    let mut enc = GifEncoder::new_with_speed(std::fs::File::create(out)?, 10);
+    enc.set_repeat(Repeat::Infinite)?;
+    enc.encode_frames(done)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,5 +230,28 @@ mod markup_tests {
         assert_eq!(*out.get_pixel(100, 100), Rgba([255, 255, 255, 255]), "inside the box is untouched");
         let none = apply_markup(RgbaImage::new(10, 10), &Markup::default());
         assert_eq!(none.dimensions(), (10, 10));
+    }
+}
+
+#[cfg(test)]
+mod clip_tests {
+    use super::*;
+
+    #[test]
+    fn a_clip_is_a_looping_gif_of_its_frames() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut frames = Vec::new();
+        for i in 0..4u8 {
+            let p = dir.path().join(format!("{i}.webp"));
+            RgbaImage::from_pixel(1000, 600, Rgba([i * 60, 100, 200, 255])).save(&p).unwrap();
+            frames.push((p, vec![(0, 0, 50, 50)]));
+        }
+        let out = dir.path().join("clip.gif");
+        write_clip(&frames, &out).unwrap();
+        let bytes = std::fs::read(&out).unwrap();
+        assert!(bytes.starts_with(b"GIF89a"));
+        // One graphic control block per frame, and the size cut to the clip width.
+        assert_eq!(bytes.windows(2).filter(|w| w == &[0x21, 0xF9]).count(), 4);
+        assert_eq!(u16::from_le_bytes([bytes[6], bytes[7]]), 800);
     }
 }
