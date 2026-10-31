@@ -1,6 +1,6 @@
 #!/bin/bash
 # The whole macOS cohort: the standard end-to-end run, the noisy session, the scenarios, the menu
-# bar, procedures, password fields, automatic blurring, scrolling and following a guide, one after the other, with a summary
+# bar, procedures, password fields, automatic blurring, scrolling, following a guide and the shared library, one after the other, with a summary
 # table. About an hour; keep hands off the Mac.
 #
 #   scripts/mac-cohort.sh

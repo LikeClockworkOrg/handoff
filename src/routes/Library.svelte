@@ -2,15 +2,35 @@
   import { onMount } from "svelte";
   import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
-  import { api, humanize, when, errorText, type TaskSummary, type Run, type PackResult, type SearchResult } from "../lib/api";
+  import { api, humanize, when, errorText, type TaskSummary, type Run, type PackResult, type SearchResult, type SharedGuide } from "../lib/api";
   import { openReview, openProcedure } from "../lib/nav.svelte";
   import ConfirmButton from "../lib/ConfirmButton.svelte";
+  import { chooseExportFolder } from "../lib/folders";
   import StorageNotice from "../lib/StorageNotice.svelte";
 
   let tasks = $state<TaskSummary[]>([]);
   let open = $state<number | null>(null);
   let runs = $state<Run[]>([]);
   let error = $state("");
+
+  // The team's shared library folder, when one is set in Settings.
+  let shared = $state<SharedGuide[]>([]);
+  let sharedError = $state("");
+
+  async function loadShared() {
+    try {
+      shared = await api.sharedGuides();
+      sharedError = "";
+    } catch (e) {
+      sharedError = errorText(e);
+    }
+  }
+
+  const kindText = (g: SharedGuide) =>
+    g.kind === "pack"
+      ? `handover pack, ${g.count} ${g.count === 1 ? "task" : "tasks"}`
+      : `${g.kind === "procedure" ? "procedure" : "guide"}, ${g.count} ${g.count === 1 ? "step" : "steps"}`;
+  const shortDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
   // Follow an exported guide, procedure or pack (this computer's or someone else's).
   async function followSome() {
@@ -47,17 +67,23 @@
 
   // Results by task, in the order found.
   const byTask = $derived.by(() => {
-    const groups: { id: number; name: string; hits: SearchResult[] }[] = [];
+    const groups: { key: string; name: string; shared: boolean; hits: SearchResult[] }[] = [];
     for (const r of results ?? []) {
-      let g = groups.find((x) => x.id === r.task_id);
-      if (!g) groups.push((g = { id: r.task_id, name: r.task_name, hits: [] }));
+      const key = r.path ?? `task:${r.task_id}`;
+      let g = groups.find((x) => x.key === key);
+      if (!g) groups.push((g = { key, name: r.task_name, shared: r.path !== null, hits: [] }));
       if (r.kind !== "task") g.hits.push(r);
     }
     return groups;
   });
 
   const where = (r: SearchResult) =>
-    `${r.date ?? ""}${r.kind === "step" ? ` · step ${r.step}` : r.kind === "note" ? " · note" : " · on screen"}`;
+    `${r.date ?? ""}${r.kind === "step" || r.kind === "shared" ? ` · step ${r.step}` : r.kind === "note" ? " · note" : " · on screen"}`;
+
+  function openResult(r: SearchResult) {
+    if (r.path) api.followGuide(r.path).catch((e) => (error = errorText(e)));
+    else if (r.run_id !== null) openReview(r.run_id);
+  }
 
   // The handover pack: choose the tasks someone is taking over and export them together.
   let packing = $state(false);
@@ -82,7 +108,7 @@
   async function exportPack() {
     error = "";
     try {
-      const dest = await chooseFolder({ directory: true, multiple: false, title: "Where should the handover pack go?" });
+      const dest = await chooseExportFolder("Where should the handover pack go?");
       if (!dest) return;
       exporting = true;
       // In the order the Library lists them.
@@ -127,7 +153,10 @@
     }
   }
 
-  onMount(load);
+  onMount(() => {
+    load();
+    loadShared();
+  });
 </script>
 
 <StorageNotice />
@@ -148,7 +177,7 @@
   {/if}
 </div>
 
-{#if tasks.length > 0 && !packing}
+{#if (tasks.length > 0 || shared.length > 0) && !packing}
   <input
     class="search"
     type="search"
@@ -168,15 +197,15 @@
     {#if byTask.length === 0}
       <p class="muted">Nothing found for “{query.trim()}”.</p>
     {:else}
-      {#each byTask as g (g.id)}
-        <h3 class="result-task">{g.name}</h3>
+      {#each byTask as g (g.key)}
+        <h3 class="result-task">{g.name}{#if g.shared}<span class="chip small shared-chip">Shared</span>{/if}</h3>
         {#if g.hits.length === 0}
           <p class="muted small">The task's name matches.</p>
         {:else}
           <ul class="plain results">
             {#each g.hits as r, k (k)}
               <li>
-                <button class="result" onclick={() => r.run_id !== null && openReview(r.run_id)}>
+                <button class="result" onclick={() => openResult(r)}>
                   <span class="muted small">{where(r)}</span>
                   <span>{r.snippet}</span>
                 </button>
@@ -293,9 +322,37 @@
   </div>
 {/if}
 
+{#if !packing && results === null && (shared.length > 0 || sharedError)}
+  <div class="panel">
+    <h2>Shared library</h2>
+    {#if sharedError}
+      <p class="warn-text">{sharedError}</p>
+    {:else}
+      <ul class="plain">
+        {#each shared as g (g.dir)}
+          <li>
+            <div>
+              <div class="task-name">{g.title}</div>
+              <div class="muted">{kindText(g)} · {shortDate(g.modified)}</div>
+            </div>
+            <div class="actions">
+              <button class="small" onclick={() => api.followGuide(g.dir).catch((e) => (error = errorText(e)))}>Follow</button>
+              <button class="small" onclick={() => revealItemInDir(g.dir)}>Show in Finder</button>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
+{/if}
+
 <style>
   .title {
     margin: 0 0 10px;
+  }
+  .shared-chip {
+    margin-left: 8px;
+    vertical-align: middle;
   }
   .search {
     display: block;

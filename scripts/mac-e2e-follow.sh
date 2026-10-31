@@ -10,7 +10,8 @@
 # Next and Back move through it and hand the focus back to Safari, and with "Move on by itself"
 # on, doing the steps in Safari turns the pages. Then records while following, with a step added
 # and one left out, and checks the guide's check reports both and saves a report for its author.
-# Closing the window stops it.
+# Closing the window stops it. Last, sets the export folder as the shared library and checks the
+# Library lists the guide, search finds it, and a result opens it to follow.
 
 set -u
 cd "$(dirname "$0")/.."
@@ -93,6 +94,7 @@ export_guide
 STEPS=$(python3 -c "import json; print(len(json.load(open('$OUT/playbook.json'))['steps']))")
 log "exported $STEPS steps; targets: $(python3 -c "import json; print([[c['target']['label'] for c in s['clicks'] if c.get('target')] for s in json.load(open('$OUT/playbook.json'))['steps']])")"
 [ "$STEPS" -ge 2 ] && ok "a guide of $STEPS steps to follow" || die "a guide of at least two steps to follow ($STEPS)"
+GUIDE_STEPS=$STEPS   # write_guide sets STEPS again for the follower's recording
 
 # ---- following ------------------------------------------------------------------------------
 
@@ -181,6 +183,33 @@ osascript -e 'tell application "System Events" to tell process "Handoff" to clic
 sleep 1.5
 osascript -e 'tell application "System Events" to get name of windows of process "Handoff"' | grep -q 'Follow the guide' \
   && bad "the follow window closes" || ok "the follow window closes"
+
+# ---- the shared library -----------------------------------------------------------------------
+# Point Handoff at the folder the guide was exported to, as at a team's synced folder: the guide
+# shows in the Library, search finds it, and a result opens it to follow.
+
+front Handoff
+ax press Handoff AXRadioButton Settings >/dev/null; sleep 1.5
+ax show Handoff AXButton "Choose the folder…" >/dev/null
+ax press Handoff AXButton "Choose the folder…" >/dev/null || die "Shared library: Choose the folder"
+sleep 2
+choose_folder "$EXPORT"
+sleep 1
+# The dialog gives the folder's real path (/private/tmp for /tmp).
+[ "$(cd "$(q "select value from setting where key = 'shared_library'")" 2>/dev/null && pwd -P)" = "$(cd "$EXPORT" && pwd -P)" ] \
+  && ok "shared: the folder is kept" || bad "shared: the folder is kept ($(q "select value from setting where key = 'shared_library'"))"
+ax press Handoff AXRadioButton Library >/dev/null; sleep 2
+handoff_text | grep -q "Shared library" && handoff_text | grep -q "guide, $GUIDE_STEPS steps" \
+  && ok "shared: the Library lists the exported guide" || bad "shared: the Library lists the exported guide"
+click_at $(read -r x y w h <<<"$(rect_of Handoff AXTextField Search)"; echo $((x + w / 2)) $((y + h / 2))) "search field"
+type_text "Acme"
+sleep 2
+ax list Handoff 16 2>/dev/null | grep -q '"Shared"' && ok "shared: search finds the shared guide's steps" || bad "shared: search finds the shared guide's steps"
+SHARED_HIT=$(ax list Handoff 16 2>/dev/null | grep AXButton | grep -oE '\[".{0,40}· step [0-9]+' | tail -n 1 | sed 's/^\["//')
+log "shared result: $SHARED_HIT"
+ax press Handoff AXButton "$SHARED_HIT" >/dev/null || die "shared result"
+wait_for 10 sh -c "osascript -e 'tell application \"System Events\" to get name of windows of process \"Handoff\"' | grep -q 'Follow the guide'" \
+  && ok "shared: a result opens the guide to follow" || bad "shared: a result opens the guide to follow"
 
 osascript -e 'tell application "Handoff" to quit' >/dev/null 2>&1
 summary

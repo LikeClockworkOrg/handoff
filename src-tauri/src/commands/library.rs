@@ -79,6 +79,24 @@ pub struct SearchResult {
     /// From 1, for a step.
     pub step: Option<i64>,
     pub snippet: String,
+    /// For a guide in the shared library: its folder, to follow it.
+    pub path: Option<String>,
+}
+
+/// The guides, procedures and packs in the shared library folder, newest first.
+#[tauri::command]
+pub fn shared_guides(app: tauri::AppHandle, state: State<AppState>) -> Result<Vec<handoff_export::follow::SharedGuide>, String> {
+    use tauri::Manager;
+    let Some(root) = state.store.lock().unwrap().setting("shared_library").map_err(err)?.filter(|p| !p.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let root = std::path::PathBuf::from(root);
+    if !root.is_dir() {
+        return Err(format!("The shared library folder is not there: {}. Is the drive connected?", root.display()));
+    }
+    // Their screenshots are shown when they are followed.
+    let _ = app.asset_protocol_scope().allow_directory(&root, true);
+    Ok(handoff_export::follow::list_shared(&root))
 }
 
 /// About this many characters either side of the first word found.
@@ -110,8 +128,32 @@ fn snippet(text: &str, words: &[String]) -> String {
 #[tauri::command]
 pub fn search(state: State<AppState>, query: String) -> Result<Vec<SearchResult>, String> {
     let words: Vec<String> = query.split_whitespace().map(|w| w.to_lowercase()).collect();
-    let hits = state.store.lock().unwrap().search(&query, 30).map_err(err)?;
-    Ok(hits
+    let (hits, shared) = {
+        let store = state.store.lock().unwrap();
+        (store.search(&query, 30).map_err(err)?, store.setting("shared_library").map_err(err)?.filter(|p| !p.is_empty()))
+    };
+    let date = |ms: i64| {
+        chrono::DateTime::from_timestamp_millis(ms).map(|d| d.with_timezone(&chrono::Local).format("%-d %b, %H:%M").to_string())
+    };
+    // The shared library's guides too, after this computer's own.
+    let mut shared_hits = Vec::new();
+    if let Some(root) = shared.map(std::path::PathBuf::from).filter(|r| r.is_dir()) {
+        for g in handoff_export::follow::list_shared(&root).into_iter().filter(|g| g.kind != "pack") {
+            for (step, text) in handoff_export::follow::search_guide(std::path::Path::new(&g.dir), &query).into_iter().take(5) {
+                shared_hits.push(SearchResult {
+                    task_id: -1,
+                    task_name: g.title.clone(),
+                    run_id: None,
+                    date: date(g.modified),
+                    kind: "shared",
+                    step: Some(step as i64),
+                    snippet: snippet(&text, &words),
+                    path: Some(g.dir.clone()),
+                });
+            }
+        }
+    }
+    let mut out: Vec<SearchResult> = hits
         .into_iter()
         .map(|h| SearchResult {
             task_id: h.task_id,
@@ -123,8 +165,11 @@ pub fn search(state: State<AppState>, query: String) -> Result<Vec<SearchResult>
             kind: h.kind,
             step: h.step_idx.map(|i| i + 1),
             snippet: snippet(&h.text, &words),
+            path: None,
         })
-        .collect())
+        .collect();
+    out.extend(shared_hits);
+    Ok(out)
 }
 
 #[cfg(test)]

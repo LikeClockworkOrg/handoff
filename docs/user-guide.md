@@ -256,6 +256,15 @@ or not needed), steps done that the guide does not have, and steps that took muc
 says. **Save the report…** writes it as Markdown and PDF to send to them. Such a recording is a
 test of the guide, so it is never used to build the task's procedure.
 
+## A shared library
+
+Settings → **Shared library** points Handoff at a folder your team already shares: a synced
+SharePoint, OneDrive or Dropbox folder, or a network drive. The guides, procedures and handover
+packs exported there appear in the Library under **Shared library**, with **Follow** and **Show
+in Finder**, and the search box looks through them too. Exports start in that folder, so
+publishing a guide to the team is exporting it there. Handoff only reads and writes files in it;
+nothing goes through a server, because there is none.
+
 ## Finding a task
 
 The search box at the top of the **Library** looks through task names, step titles and

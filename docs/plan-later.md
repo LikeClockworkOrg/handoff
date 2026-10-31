@@ -2,7 +2,8 @@
 
 Status: agreed 31 October 2026 (see Decisions at the end). Built since: M7's password fields and
 click targets for Windows and Linux (checked by type-checking for Windows here and building and
-testing in a Linux container), and all of M8 (follow along; testing a guide by following it). Expands the "Later" part of [plan-next.md](plan-next.md).
+testing in a Linux container), all of M8 (follow along; testing a guide by following it), and
+M9's shared library. Expands the "Later" part of [plan-next.md](plan-next.md).
 M5 and M6 are built; the notarised release waits on the Apple secrets and on GitHub Actions
 minutes (back in November).
 

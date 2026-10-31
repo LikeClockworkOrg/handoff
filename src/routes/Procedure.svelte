@@ -2,7 +2,6 @@
   import { onMount } from "svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
-  import { open } from "@tauri-apps/plugin-dialog";
   import {
     api,
     humanize,
@@ -15,6 +14,7 @@
     type ExportResult,
   } from "../lib/api";
   import NoteComposer from "../lib/NoteComposer.svelte";
+  import { chooseExportFolder } from "../lib/folders";
   import { nav } from "../lib/nav.svelte";
 
   // One procedure from every recording of the task: the steps they share, the ones only some
@@ -150,7 +150,7 @@
   async function exportIt() {
     error = "";
     try {
-      const dest = await open({ directory: true, multiple: false, title: "Where should the procedure go?" });
+      const dest = await chooseExportFolder("Where should the procedure go?");
       if (!dest) return;
       exported = await api.exportProcedure(taskId, dest as string);
     } catch (e) {

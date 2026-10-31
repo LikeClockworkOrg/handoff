@@ -235,6 +235,26 @@
     }
   }
 
+  async function chooseShared() {
+    try {
+      const dir = await open({ directory: true, multiple: false, title: "Pick the folder your team shares guides in" });
+      if (!dir) return;
+      await api.setSetting("shared_library", dir as string);
+      settings = await api.getSettings();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function stopSharing() {
+    try {
+      await api.setSetting("shared_library", "");
+      settings = await api.getSettings();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
   async function setTyped(on: boolean) {
     try {
       await api.setSetting("capture_typed_text", on ? "true" : "false");
@@ -583,6 +603,25 @@
     </div>
   {/if}
 
+  {#if settings}
+    <div class="panel">
+      <h2>Shared library</h2>
+      <p class="muted">
+        A folder your team shares, such as a synced SharePoint, OneDrive or Dropbox folder or a
+        network drive. The guides, procedures and handover packs exported there show in the
+        Library to open, follow and search, and exports start there. Handoff only reads and writes
+        files in it; the sync tool you already use moves them.
+      </p>
+      {#if settings.shared_library}
+        <p>Using <code class="path">{settings.shared_library}</code></p>
+      {/if}
+      <div class="row-actions">
+        <button class="secondary" onclick={chooseShared}>{settings.shared_library ? "Choose another folder…" : "Choose the folder…"}</button>
+        {#if settings.shared_library}<button class="secondary" onclick={stopSharing}>Stop using it</button>{/if}
+      </div>
+    </div>
+  {/if}
+
   <div class="panel">
     <h2>Storage</h2>
     {#if location?.unavailable}
@@ -654,6 +693,10 @@
 {/if}
 
 <style>
+  .row-actions {
+    display: flex;
+    gap: 8px;
+  }
   .head {
     display: flex;
     align-items: center;

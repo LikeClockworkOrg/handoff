@@ -300,6 +300,16 @@ export interface Settings {
   data_dir: string;
   platform: string;
   input: { started: boolean; method: string; events_seen: number; error: string | null };
+  /** A folder the team shares; its exported guides show in the Library. */
+  shared_library: string | null;
+}
+
+export interface SharedGuide {
+  title: string;
+  kind: "guide" | "procedure" | "pack";
+  dir: string;
+  modified: number;
+  count: number;
 }
 
 export type ProcKind = "core" | "conditional" | "alternative";
@@ -357,9 +367,11 @@ export interface SearchResult {
   task_name: string;
   run_id: number | null;
   date: string | null;
-  kind: "task" | "step" | "note" | "screen";
+  kind: "task" | "step" | "note" | "screen" | "shared";
   step: number | null;
   snippet: string;
+  /** For a guide in the shared library: its folder. */
+  path: string | null;
 }
 
 export interface FollowStep {
@@ -429,6 +441,7 @@ export const api = {
   skipQuestion: (taskId: number, key: string) => invoke<void>("skip_question", { taskId, key }),
   exportProcedure: (taskId: number, dest: string) => invoke<ExportResult>("export_procedure", { taskId, dest }),
   search: (query: string) => invoke<SearchResult[]>("search", { query }),
+  sharedGuides: () => invoke<SharedGuide[]>("shared_guides"),
   followGuide: (path: string) => invoke<void>("follow_guide", { path }),
   following: () => invoke<FollowView | null>("following"),
   followPage: (page: number, handBack: boolean) => invoke<void>("follow_page", { page, handBack }),

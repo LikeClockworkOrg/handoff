@@ -18,6 +18,7 @@
   } from "../lib/api";
   import { go, openProcedure } from "../lib/nav.svelte";
   import Steps from "../lib/Steps.svelte";
+  import { chooseExportFolder } from "../lib/folders";
   import ConfirmButton from "../lib/ConfirmButton.svelte";
   import StorageNotice from "../lib/StorageNotice.svelte";
 
@@ -229,7 +230,7 @@
     error = "";
     exporting = true;
     try {
-      const dest = await open({ directory: true, multiple: false, title: "Where should the guide go?" });
+      const dest = await chooseExportFolder("Where should the guide go?");
       if (!dest) return;
       exported = await api.exportRun(runId, dest as string, typedOn);
       if (countRun && !counted) await api.finalizeRun(runId);

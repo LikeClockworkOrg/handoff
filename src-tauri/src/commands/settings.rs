@@ -42,6 +42,8 @@ pub struct Settings {
     pub data_dir: String,
     pub platform: &'static str,
     pub input: InputStatus,
+    /// A folder the team shares (a synced drive): its exported guides show in the Library.
+    pub shared_library: Option<String>,
 }
 
 #[tauri::command]
@@ -101,12 +103,13 @@ pub fn get_settings(state: State<AppState>) -> Result<Settings, String> {
         data_dir: store.data_dir().display().to_string(),
         platform: std::env::consts::OS,
         input: input::status(),
+        shared_library: store.setting("shared_library").map_err(err)?.filter(|p| !p.is_empty()),
     })
 }
 
 #[tauri::command]
 pub fn set_setting(state: State<AppState>, key: String, value: String) -> Result<(), String> {
-    const ALLOWED: &[&str] = &["capture_typed_text", "screenshot_area", "offline", "model", "transcriber"];
+    const ALLOWED: &[&str] = &["capture_typed_text", "screenshot_area", "offline", "model", "transcriber", "shared_library"];
     if !ALLOWED.contains(&key.as_str()) {
         return Err(format!("Unknown setting {key}."));
     }

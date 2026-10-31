@@ -368,3 +368,131 @@ mod report_tests {
         assert!(std::fs::read(pdf).unwrap().starts_with(b"%PDF-"));
     }
 }
+
+/// A guide, procedure or pack found in a shared library folder.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SharedGuide {
+    pub title: String,
+    /// "guide", "procedure" or "pack".
+    pub kind: String,
+    pub dir: String,
+    /// When it was exported (the playbook file's time), milliseconds since the epoch.
+    pub modified: i64,
+    /// Steps in a guide or procedure, guides in a pack.
+    pub count: usize,
+}
+
+/// Exported guides, procedures and packs under `root`, a few folders deep, newest first. A
+/// pack's own guides are listed as the pack. A file that cannot be read yet (still syncing) is
+/// passed over.
+pub fn list_shared(root: &Path) -> Vec<SharedGuide> {
+    fn walk(dir: &Path, depth: usize, out: &mut Vec<SharedGuide>) {
+        let modified = |p: &Path| {
+            std::fs::metadata(p)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0)
+        };
+        let read = |p: &Path| std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+        if let Some(v) = read(&dir.join("pack.json")) {
+            out.push(SharedGuide {
+                title: s(&v["title"]),
+                kind: "pack".into(),
+                dir: dir.display().to_string(),
+                modified: modified(&dir.join("pack.json")),
+                count: v["tasks"].as_array().map(Vec::len).unwrap_or(0),
+            });
+            return;
+        }
+        if let Some(v) = read(&dir.join("playbook.json")) {
+            let procedure = v["procedure"].is_object();
+            let count = if procedure { v["procedure"]["steps"].as_array() } else { v["steps"].as_array() }.map(Vec::len).unwrap_or(0);
+            if !s(&v["task"]).is_empty() && count > 0 {
+                out.push(SharedGuide {
+                    title: s(&v["task"]),
+                    kind: if procedure { "procedure" } else { "guide" }.into(),
+                    dir: dir.display().to_string(),
+                    modified: modified(&dir.join("playbook.json")),
+                    count,
+                });
+            }
+            return;
+        }
+        if depth == 0 {
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for e in entries.flatten() {
+            let p = e.path();
+            let hidden = p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'));
+            if p.is_dir() && !hidden {
+                walk(&p, depth - 1, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, 4, &mut out);
+    out.sort_by_key(|g| std::cmp::Reverse(g.modified));
+    out
+}
+
+/// A step of a shared guide that has every word of `query` in its title, instruction, notes or
+/// screen text: (step number from 1, the text it was found in).
+pub fn search_guide(dir: &Path, query: &str) -> Vec<(usize, String)> {
+    let words: Vec<String> = query.split_whitespace().map(|w| w.to_lowercase()).filter(|w| w.chars().count() >= 2).collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let Some(v) = std::fs::read_to_string(dir.join("playbook.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else {
+        return Vec::new();
+    };
+    let steps = if v["procedure"].is_object() { &v["procedure"]["steps"] } else { &v["steps"] };
+    let mut out = Vec::new();
+    for (i, st) in steps.as_array().into_iter().flatten().enumerate() {
+        let text = [s(&st["title"]), s(&st["detail"]), strings(&st["notes"]).join(" "), s(&st["screen_text"])].join(" ");
+        let lower = text.to_lowercase();
+        if words.iter().all(|w| lower.contains(w.as_str())) {
+            out.push((i + 1, text));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod shared_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_shared_folder_lists_guides_procedures_and_packs() {
+        let root = tempfile::tempdir().unwrap();
+        let write = |rel: &str, v: Value| {
+            let p = root.path().join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, v.to_string()).unwrap();
+        };
+        write("Finance/pay/playbook.json", json!({"task": "Pay invoices", "steps": [{"title": "Approve", "detail": "In the Supplier Portal", "screen_text": "Remittance advice"}]}));
+        write("Finance/pay-procedure/playbook.json", json!({"task": "Pay invoices", "procedure": {"of_runs": 3, "steps": [{"title": "Open"}, {"title": "Record"}]}}));
+        write("Handover/pack.json", json!({"title": "Handover to Sam", "tasks": [{"name": "Payroll", "folder": "payroll"}]}));
+        write("Handover/payroll/playbook.json", json!({"task": "Payroll", "steps": [{"title": "Run payroll"}]}));
+        std::fs::create_dir_all(root.path().join("Finance/syncing")).unwrap();
+        std::fs::write(root.path().join("Finance/syncing/playbook.json"), "{\"task\": \"Half").unwrap();
+        let mut found: Vec<(String, String, usize)> = list_shared(root.path()).into_iter().map(|g| (g.kind, g.title, g.count)).collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                ("guide".to_string(), "Pay invoices".to_string(), 1),
+                ("pack".to_string(), "Handover to Sam".to_string(), 1),
+                ("procedure".to_string(), "Pay invoices".to_string(), 2),
+            ],
+            "the pack's own guide is the pack; a half-synced file is passed over"
+        );
+        let hits = search_guide(&root.path().join("Finance/pay"), "supplier REMITTANCE");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].0, 1);
+        assert!(search_guide(&root.path().join("Finance/pay"), "payroll").is_empty());
+    }
+}

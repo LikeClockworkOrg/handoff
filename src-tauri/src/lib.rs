@@ -141,6 +141,7 @@ pub fn run() {
             commands::analyze::set_step_markup,
             commands::procedure::build_procedure,
             commands::library::search,
+            commands::library::shared_guides,
             commands::follow::open_guide,
             commands::follow::follow_guide,
             commands::follow::following,

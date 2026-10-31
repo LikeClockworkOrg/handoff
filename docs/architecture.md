@@ -328,6 +328,15 @@ follower's as another and builds a procedure of the two: a step only in the guid
 added, and a shared step that took more than three times as long, and a minute longer, is slow.
 `export::follow::check_report` writes it up. These runs are left out of the task's procedure.
 
+## Shared library
+
+The `shared_library` setting names a folder. `export::follow::list_shared` walks it four levels
+deep for export folders (a `playbook.json`) and packs (a `pack.json`, whose own guides are not
+listed again), passing over files that do not parse yet (still syncing); `search_guide` looks for
+every word of a query in each step's title, instruction, notes and screen text. The folder is
+added to the asset scope so followed guides show their screenshots. Export dialogs start there
+(`chooseExportFolder`).
+
 ## Search
 
 `Store::search` looks for every word of the query (case-insensitive `LIKE`, `%` and `_`
