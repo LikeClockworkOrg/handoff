@@ -105,7 +105,11 @@ heartbeat tick (2 s) ───────────────┘
   `target::password_field_focused`, reading only the role), and every key event asks again
   first, so the keys right after the field is clicked are dropped too. While it is, keys are not
   counted, typed or turned into shortcuts. Screenshots (dots only), clicks and time carry on:
-  signing in is a step. Windows and Linux have no check yet.
+  signing in is a step. On Windows the check is UI Automation's `IsPassword` on the focused
+  element; on Linux, the accessibility bus (AT-SPI): a listener follows focus changes while
+  input is read and keeps whether the focused control has the role password text. Where the bus
+  is missing, `target::password_fields_recognised` is false and the session keeps no typed text
+  at all (`SessionConfig::password_fields_recognised`).
 - **A click re-checks the front window** (`SessionConfig::window_probe`) after its 120 ms delay:
   the window poller may not have seen the click bring another window forward yet. A click that
   lands in an excluded window or in Handoff is dropped, and an allowed click is credited to the
@@ -378,8 +382,17 @@ the user's own mail app; Handoff makes no network request of its own.
 - **macOS**: Screen Recording (screenshots and window titles), Accessibility and Input
   Monitoring (input hub). See `permissions-macos.md`.
 - **Windows**: app names come from the process executable (`OUTLOOK.EXE`); exclusion matching
-  strips `.exe` and ignores case.
-- **Linux**: X11 works for screenshots, titles and input. On Wayland:
+  strips `.exe` and ignores case. Click targets, password fields and Handoff's own windows come
+  from UI Automation (the `uiautomation` crate): the element at the point (its control type and
+  name, never its value), the focused element's `IsPassword`, and the element's process.
+  `scripts/windows-check.sh` type-checks the app for Windows on a Mac with MinGW; CI builds and
+  tests it; it has not been run by hand yet.
+- **Linux**: X11 works for screenshots, titles and input. Password fields and click targets come
+  from the accessibility bus (AT-SPI, the `atspi` crate): focus changes for password fields;
+  for a click, the focused app's active window is asked for the control at the point, down to
+  the deepest one, which works where the toolkit answers in screen coordinates (X11; most do not
+  on Wayland). Handoff turns the session's accessibility on when it connects, as screen readers
+  do. `scripts/linux-check.sh` runs the Linux CI job in Docker on a Mac. On Wayland:
   - window tracking (the app and title in front, so exclusions and frame cropping) works on KDE
     Plasma (KWin) and Hyprland through active-win-pos-rs, not on GNOME; Settings warns that
     exclusions cannot pause a recording where it is missing (`window::desktop`);

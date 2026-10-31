@@ -13,16 +13,19 @@ set -eu
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 CACHE=${HANDOFF_LINUX_CACHE:-$([ -d /Volumes/Globx ] && echo /Volumes/Globx/handoff-linux-cache || echo "$HOME/.cache/handoff-linux")}
-mkdir -p "$CACHE/target" "$CACHE/registry" "$CACHE/git" "$CACHE/npm"
+mkdir -p "$CACHE/target" "$CACHE/registry" "$CACHE/git" "$CACHE/npm" "$CACHE/work"
 docker build -q -t handoff-linux-ci -f scripts/linux-ci.Dockerfile scripts >/dev/null
 docker run --rm \
   -v "$ROOT":/src:ro \
   -v "$CACHE/target":/target -v "$CACHE/registry":/usr/local/cargo/registry -v "$CACHE/git":/usr/local/cargo/git \
-  -v "$CACHE/npm":/root/.npm \
+  -v "$CACHE/npm":/root/.npm -v "$CACHE/work":/work \
   -e CARGO_TARGET_DIR=/target \
   handoff-linux-ci bash -c "
     set -e
-    rsync -a --delete --exclude node_modules --exclude target --exclude .git /src/ /work/
+    # The working copy stays between runs. Only files whose content changed are copied, and they
+    # get the time of copying: with their original times, a file changed while an earlier run was
+    # building could look older than that run's build output, and cargo would not rebuild it.
+    rsync -r --checksum --no-times --delete --exclude node_modules --exclude target --exclude .git /src/ /work/
     cd /work
     npm ci --no-audit --no-fund
     npm run check
