@@ -6,6 +6,8 @@
 #   scripts/linux-check.sh [cargo test arguments]
 #
 # Needs Docker. Works on a copy of the source, so this computer's node_modules are not touched.
+# Builds without debug info and with four jobs (HANDOFF_LINUX_JOBS): linking the app's test
+# binaries with debug info ran out of Docker's memory.
 # Caches (cargo registry, build output, npm) go under $HANDOFF_LINUX_CACHE (default: the external
 # drive when it is there).
 
@@ -20,6 +22,7 @@ docker run --rm \
   -v "$CACHE/target":/target -v "$CACHE/registry":/usr/local/cargo/registry -v "$CACHE/git":/usr/local/cargo/git \
   -v "$CACHE/npm":/root/.npm -v "$CACHE/work":/work \
   -e CARGO_TARGET_DIR=/target \
+  -e CARGO_PROFILE_DEV_DEBUG=0 -e CARGO_PROFILE_TEST_DEBUG=0 -e CARGO_BUILD_JOBS="${HANDOFF_LINUX_JOBS:-4}" \
   handoff-linux-ci bash -c "
     set -e
     # The working copy stays between runs. Only files whose content changed are copied, and they
