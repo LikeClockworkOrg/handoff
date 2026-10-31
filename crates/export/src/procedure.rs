@@ -175,6 +175,8 @@ pub fn playbook(input: &ProcedureInput) -> serde_json::Value {
                 "title": s.title,
                 "detail": s.description,
                 "app": s.app,
+                "window_title": handoff_analyze::redact::scrub(&s.window_title),
+                "targets": s.targets.iter().map(|t| handoff_analyze::redact::scrub(t)).collect::<Vec<_>>(),
                 "occurs_in": s.runs.len(),
                 "condition": s.condition,
                 "notes": s.notes,
@@ -246,6 +248,8 @@ mod tests {
             notes: Vec::new(),
             unclear: false,
             wait: None,
+            targets: Vec::new(),
+            window_title: String::new(),
         }
     }
 

@@ -95,6 +95,8 @@ SQLite full-text index, built as guides are written.
 
 ## Later: larger bets
 
+Planned in detail, with an order, in [plan-later.md](plan-later.md).
+
 ### 9. Follow along (3 to 5 days)
 
 The person taking over opens a guide in a small always-on-top window: the current step, its

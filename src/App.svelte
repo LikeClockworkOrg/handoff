@@ -6,19 +6,11 @@
   import Report from "./routes/Report.svelte";
   import ProcedureView from "./routes/Procedure.svelte";
   import { onMount } from "svelte";
-  import { api, onOpenTab, onOpenReview } from "./lib/api";
+  import { onOpenTab, onOpenReview } from "./lib/api";
   import { nav, openReview, type Tab } from "./lib/nav.svelte";
+  import { useSystemAccent } from "./lib/accent";
 
-  // Follow the system accent colour, so buttons match the native checkboxes and focus rings.
-  async function accent() {
-    try {
-      const hex = await api.systemAccent();
-      if (hex) document.documentElement.style.setProperty("--accent", hex);
-    } catch {
-      // keep the stylesheet's accent
-    }
-  }
-  onMount(accent);
+  onMount(useSystemAccent);
 
   // The menu bar's New task…, Settings… and Stop and review.
   onMount(() => {
@@ -50,7 +42,7 @@
   }
 </script>
 
-<svelte:window onfocus={accent} />
+<svelte:window onfocus={useSystemAccent} />
 
 <div class="tabs" role="tablist" aria-label="Sections" tabindex="-1" onkeydown={keys}>
   {#each tabs as t}
@@ -84,11 +76,16 @@
   {:else if nav.tab === "library"}
     <Library />
   {:else if nav.tab === "review" && nav.reviewRunId !== null}
-    <Review runId={nav.reviewRunId} />
+    <!-- A fresh Review for each recording: it loads its run when it opens. -->
+    {#key nav.reviewRunId}
+      <Review runId={nav.reviewRunId} />
+    {/key}
   {:else if nav.tab === "report"}
     <Report />
   {:else if nav.tab === "procedure" && nav.procedureTaskId !== null}
-    <ProcedureView taskId={nav.procedureTaskId} />
+    {#key nav.procedureTaskId}
+      <ProcedureView taskId={nav.procedureTaskId} />
+    {/key}
   {:else}
     <Settings />
   {/if}

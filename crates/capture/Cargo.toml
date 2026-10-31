@@ -30,3 +30,10 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 [target.'cfg(target_os = "linux")'.dependencies]
 evdev = "0.12"
 libc = "0.2"
+# Password fields and click targets through the accessibility bus (AT-SPI over D-Bus).
+atspi = { version = "0.30", default-features = false, features = ["proxies", "connection", "zbus"] }
+futures-lite = "2"
+
+# Password fields and click targets through UI Automation.
+[target.'cfg(target_os = "windows")'.dependencies]
+uiautomation = "0.25"

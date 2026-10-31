@@ -2,6 +2,7 @@
 //! playbook an agent can follow. HTML export follows in M3.
 
 pub mod annotate;
+pub mod follow;
 mod docx;
 pub mod html;
 pub mod json;
@@ -77,6 +78,37 @@ pub fn click_target(e: &Event) -> Option<serde_json::Value> {
 /// Image file name used for a step's screenshot inside the export folder.
 pub fn image_name(step_idx: i64) -> String {
     format!("images/step-{:02}.webp", step_idx + 1)
+}
+
+/// File name of a step's short clip (an animated GIF), when it has one.
+pub fn clip_name(step_idx: i64) -> String {
+    format!("images/step-{:02}-clip.gif", step_idx + 1)
+}
+
+/// The quick frames taken during the step's first drag, in order: a clip when there are three
+/// or more.
+pub fn clip_frames<'a>(input: &'a ExportInput, step: &Step) -> Vec<&'a Frame> {
+    let Some(drag) = input
+        .events
+        .iter()
+        .find(|e| e.kind == "drag" && e.ts >= step.started_at && e.ts <= step.ended_at)
+    else {
+        return Vec::new();
+    };
+    let ms = drag
+        .payload
+        .as_deref()
+        .and_then(|p| serde_json::from_str::<serde_json::Value>(p).ok())
+        .and_then(|v| v["ms"].as_i64())
+        .unwrap_or(4_000);
+    let mut frames: Vec<&Frame> = input
+        .frames
+        .iter()
+        .filter(|f| f.trigger == handoff_store::FrameTrigger::Clip && !f.deleted)
+        .filter(|f| f.ts >= drag.ts - 100 && f.ts <= drag.ts + ms + 500)
+        .collect();
+    frames.sort_by_key(|f| f.ts);
+    if frames.len() >= 3 { frames } else { Vec::new() }
 }
 
 /// Lower-case, hyphenated folder-safe name.
@@ -256,6 +288,17 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
         let out = dir.join(image_name(step.idx));
         img.save(&out)?;
         images += 1;
+        let clip = clip_frames(input, step);
+        if !clip.is_empty() {
+            let frames: Vec<(std::path::PathBuf, Vec<(i32, i32, u32, u32)>)> = clip
+                .iter()
+                .map(|f| {
+                    let blur = input.masks.iter().filter(|m| m.active && m.frame_id == f.id).map(|m| (m.x, m.y, m.w, m.h)).collect();
+                    (input.run_dir.join(&f.path), blur)
+                })
+                .collect();
+            annotate::write_clip(&frames, &dir.join(clip_name(step.idx)))?;
+        }
     }
 
     let guide_path = dir.join("guide.md");

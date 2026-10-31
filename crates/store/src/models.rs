@@ -72,6 +72,8 @@ pub enum FrameTrigger {
     Click,
     Window,
     Heartbeat,
+    /// One of the quick frames taken during a drag, for a short clip of it.
+    Clip,
 }
 
 impl FrameTrigger {
@@ -80,6 +82,7 @@ impl FrameTrigger {
             FrameTrigger::Click => "click",
             FrameTrigger::Window => "window",
             FrameTrigger::Heartbeat => "heartbeat",
+            FrameTrigger::Clip => "clip",
         }
     }
 
@@ -88,6 +91,7 @@ impl FrameTrigger {
             "click" => Some(FrameTrigger::Click),
             "window" => Some(FrameTrigger::Window),
             "heartbeat" => Some(FrameTrigger::Heartbeat),
+            "clip" => Some(FrameTrigger::Clip),
             _ => None,
         }
     }

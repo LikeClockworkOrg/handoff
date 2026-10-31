@@ -235,6 +235,26 @@
     }
   }
 
+  async function chooseShared() {
+    try {
+      const dir = await open({ directory: true, multiple: false, title: "Pick the folder your team shares guides in" });
+      if (!dir) return;
+      await api.setSetting("shared_library", dir as string);
+      settings = await api.getSettings();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function stopSharing() {
+    try {
+      await api.setSetting("shared_library", "");
+      settings = await api.getSettings();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
   async function setTyped(on: boolean) {
     try {
       await api.setSetting("capture_typed_text", on ? "true" : "false");
@@ -404,7 +424,8 @@
     </label>
     <p class="muted">
       When off, Handoff keeps only how many keys were pressed and which shortcuts were used.
-      Nothing typed into a password field is ever kept, on or off. Leave it off when the task
+      Nothing typed into a password field is ever kept, on or off; where a desktop cannot tell a
+      password field from others, typed text is not kept at all. Leave it off when the task
       involves other personal data. Applies to the next recording.
     </p>
   </div>
@@ -509,6 +530,10 @@
           <span>{settings.desktop.window_tracking ? "✓ Seen" : "✗ Not seen"}</span>
         </li>
         <li>
+          <span>Password fields</span>
+          <span>{settings.desktop.password_fields ? "✓ Recognised" : "✗ Not recognised"}</span>
+        </li>
+        <li>
           <span>Mouse and keyboard</span>
           <span>
             {#if settings.input.error}✗ No access
@@ -534,6 +559,13 @@
           Handoff cannot see which window is in front here, so exclusions cannot pause a recording
           and screenshots show the whole screen. It can on X11, and on Wayland in KDE Plasma and
           Hyprland.
+        </p>
+      {/if}
+      {#if !settings.desktop.password_fields}
+        <p class="warn-text">
+          Handoff cannot tell when a password field has the focus here (the accessibility bus,
+          AT-SPI, is not running), so typed text is never kept on this desktop, even with Record
+          what I type on. Keys are still counted.
         </p>
       {/if}
       {#if settings.input.error}<p class="warn-text">{settings.input.error}</p>{/if}
@@ -568,6 +600,25 @@
         Handoff reads the mouse and keyboard only while recording, and for 20 seconds after this tab
         opens, to check the hook works.
       </p>
+    </div>
+  {/if}
+
+  {#if settings}
+    <div class="panel">
+      <h2>Shared library</h2>
+      <p class="muted">
+        A folder your team shares, such as a synced SharePoint, OneDrive or Dropbox folder or a
+        network drive. The guides, procedures and handover packs exported there show in the
+        Library to open, follow and search, and exports start there. Handoff only reads and writes
+        files in it; the sync tool you already use moves them.
+      </p>
+      {#if settings.shared_library}
+        <p>Using <code class="path">{settings.shared_library}</code></p>
+      {/if}
+      <div class="row-actions">
+        <button class="secondary" onclick={chooseShared}>{settings.shared_library ? "Choose another folder…" : "Choose the folder…"}</button>
+        {#if settings.shared_library}<button class="secondary" onclick={stopSharing}>Stop using it</button>{/if}
+      </div>
     </div>
   {/if}
 
@@ -642,6 +693,10 @@
 {/if}
 
 <style>
+  .row-actions {
+    display: flex;
+    gap: 8px;
+  }
   .head {
     display: flex;
     align-items: center;

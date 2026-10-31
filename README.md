@@ -86,7 +86,7 @@ for the tools that were considered first.
 | After M4 | Keys into password fields never kept, personal details blurred in screenshots automatically, PDF export, procedure corrections, handover pack |
 | M5 | Scrolling in guides ("Scroll down to …"), editing the guide (move, merge, split, choose the screenshot, box, arrow, crop), Word and Notion exports for Confluence, SharePoint, Google Docs and Notion; still to do: the notarised release |
 | M6 | Questions about the latest recording, waits and unclear steps; Compare with the procedure; procedure versions and What changed; search across the library |
-| Next | Follow along, testing a guide by following it, short clips, Windows and Linux made real: see [docs/plan-next.md](docs/plan-next.md#later-larger-bets) |
+| Next | M7 Windows and Linux made real (password fields, click targets, hand-run test kits); M8 follow along and testing a guide by following it; M9 short clips and a shared library: see [docs/plan-later.md](docs/plan-later.md) |
 
 ## Installing
 

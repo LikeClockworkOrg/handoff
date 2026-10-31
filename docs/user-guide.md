@@ -60,6 +60,12 @@ The timer shows active time only: pauses and excluded apps are not counted.
 Scrolling is recorded too: when you scroll down a long page to reach a button, the step says
 "Scroll down to “Confirm payment”" and its screenshot shows where you scrolled to.
 
+So is dragging, which a still picture cannot show: moving a slider, a file into a folder, a
+column wider. While you drag, Handoff takes a quick picture five times a second (for up to four
+seconds), and the step gets a short looping clip under its screenshot in `guide.html` and
+`guide.md`. The PDF and Word file say the animation is in the web guide. Not on Wayland, which
+does not give the pointer's movements.
+
 ### From the menu bar
 
 Handoff's icon in the menu bar (the notification area on Windows and Linux) does the same
@@ -230,6 +236,40 @@ correction changes are written again, so it takes seconds.
 
 **Export procedure…** writes a folder like a guide's, with *sometimes* steps and "one of these"
 choices, and a `playbook.json` that tells an agent how often each step occurs and when.
+
+## Following a guide
+
+Handoff can walk someone through a guide step by step, in a small window beside their work. It
+opens any guide, procedure or handover pack Handoff exported, on any computer with Handoff: the
+recordings are not needed.
+
+- **Follow a guide…** in the Library: pick the exported folder. After exporting, **Follow this
+  guide** (Review), **Follow** (Procedure) and **Follow** (a handover pack) do the same.
+- The window shows the step, its why notes, the screenshot with the click marked (click it to
+  see it larger) and any scrolling needed. A step done only sometimes says when; where
+  recordings went different ways it shows "One of these". **Next** and **Back** (or the arrow
+  keys) move through it, and bring the app the step is done in to the front.
+- **Move on by itself**: while it is on, Handoff watches which window is in front and what you
+  click (the name of the button, never your typing) and turns the page when you start the next
+  step. It keeps none of it, and stops when you turn it off or close the window.
+- The window is left out of screen captures, so it never appears in a recording.
+
+**Check a guide by following it.** In the follow window, **Record while I follow** records you
+(or a colleague, or anyone who has never done the task) doing the task from the guide. **Stop**
+there opens the recording's Review; once its guide is written, the **Export** step shows what
+following the guide turned up, for the person who wrote it: steps not done (could not be found,
+or not needed), steps done that the guide does not have, and steps that took much longer than it
+says. **Save the report…** writes it as Markdown and PDF to send to them. Such a recording is a
+test of the guide, so it is never used to build the task's procedure.
+
+## A shared library
+
+Settings → **Shared library** points Handoff at a folder your team already shares: a synced
+SharePoint, OneDrive or Dropbox folder, or a network drive. The guides, procedures and handover
+packs exported there appear in the Library under **Shared library**, with **Follow** and **Show
+in Finder**, and the search box looks through them too. Exports start in that folder, so
+publishing a guide to the team is exporting it there. Handoff only reads and writes files in it;
+nothing goes through a server, because there is none.
 
 ## Finding a task
 

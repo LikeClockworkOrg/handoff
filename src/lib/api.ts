@@ -90,7 +90,7 @@ export interface Frame {
   window_title: string;
   w: number;
   h: number;
-  trigger: "click" | "window" | "heartbeat";
+  trigger: "click" | "window" | "heartbeat" | "clip";
   ocr_text: string | null;
   redacted: boolean;
   deleted: boolean;
@@ -296,10 +296,20 @@ export interface Settings {
   capture_typed_text: boolean;
   screenshot_area: "window" | "screen";
   offline: boolean;
-  desktop: { wayland: boolean; window_tracking: boolean; name: string };
+  desktop: { wayland: boolean; window_tracking: boolean; name: string; password_fields: boolean };
   data_dir: string;
   platform: string;
   input: { started: boolean; method: string; events_seen: number; error: string | null };
+  /** A folder the team shares; its exported guides show in the Library. */
+  shared_library: string | null;
+}
+
+export interface SharedGuide {
+  title: string;
+  kind: "guide" | "procedure" | "pack";
+  dir: string;
+  modified: number;
+  count: number;
 }
 
 export type ProcKind = "core" | "conditional" | "alternative";
@@ -357,9 +367,51 @@ export interface SearchResult {
   task_name: string;
   run_id: number | null;
   date: string | null;
-  kind: "task" | "step" | "note" | "screen";
+  kind: "task" | "step" | "note" | "screen" | "shared";
   step: number | null;
   snippet: string;
+  /** For a guide in the shared library: its folder. */
+  path: string | null;
+}
+
+export interface FollowStep {
+  title: string;
+  detail: string;
+  app: string;
+  window_title: string;
+  image: string | null;
+  notes: string[];
+  scrolls: string[];
+  targets: string[];
+}
+
+export interface FollowPage {
+  kind: "core" | "conditional" | "alternatives";
+  condition: string | null;
+  how_often: string | null;
+  choices: FollowStep[];
+}
+
+export interface Guide {
+  title: string;
+  dir: string;
+  prerequisites: string[];
+  pages: FollowPage[];
+  /** For a handover pack: its guides, to pick one. */
+  pack: { name: string; dir: string }[];
+}
+
+export interface GuideCheck {
+  guide_title: string;
+  guide_dir: string;
+  findings: { kind: "not_found" | "added" | "slow"; step: number | null; title: string; detail: string }[];
+  guide_missing: boolean;
+}
+
+export interface FollowView {
+  guide: Guide;
+  page: number;
+  watching: boolean;
 }
 
 export interface PackResult {
@@ -389,6 +441,16 @@ export const api = {
   skipQuestion: (taskId: number, key: string) => invoke<void>("skip_question", { taskId, key }),
   exportProcedure: (taskId: number, dest: string) => invoke<ExportResult>("export_procedure", { taskId, dest }),
   search: (query: string) => invoke<SearchResult[]>("search", { query }),
+  sharedGuides: () => invoke<SharedGuide[]>("shared_guides"),
+  followGuide: (path: string) => invoke<void>("follow_guide", { path }),
+  following: () => invoke<FollowView | null>("following"),
+  followPage: (page: number, handBack: boolean) => invoke<void>("follow_page", { page, handBack }),
+  followWatch: (on: boolean) => invoke<void>("follow_watch", { on }),
+  followClose: () => invoke<void>("follow_close"),
+  followRecord: () => invoke<void>("follow_record"),
+  followStop: () => invoke<void>("follow_stop"),
+  guideCheck: (runId: number) => invoke<GuideCheck | null>("guide_check", { runId }),
+  saveGuideCheck: (runId: number, dest: string) => invoke<string>("save_guide_check", { runId, dest }),
   exportPack: (taskIds: number[], dest: string, title: string) =>
     invoke<PackResult>("export_pack", { taskIds, dest, title }),
   /** Read the mouse and keyboard for 20 s without recording, so the hook can be checked. */

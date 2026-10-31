@@ -46,6 +46,7 @@
           "offset_ms": { "type": "integer" },
           "duration_ms": { "type": "integer" },
           "image": { "type": ["string", "null"], "description": "Relative path of the annotated screenshot" },
+          "clip": { "type": ["string", "null"], "description": "Relative path of a short looping clip (animated GIF) of the step's drag, when it has one" },
           "image_area": {
             "type": ["object", "null"],
             "description": "The part of the screen the screenshot shows, in the same coordinates as a click's screen point: usually the window being worked in, or a whole display",

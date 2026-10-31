@@ -96,6 +96,11 @@ pub(crate) fn write(md: &str, dir: &Path, out: &Path) -> anyhow::Result<()> {
             Block::Para { text, indent: i } => body.push_str(&para(None, &indent(if i > 0.0 { 360 } else { 0 }), &runs(&text, Style::Plain))),
             Block::Bullet(t) => body.push_str(&para(None, "<w:ind w:left=\"360\" w:hanging=\"240\"/>", &(run("• ", Style::Plain) + &runs(&t, Style::Plain)))),
             Block::Note(t) => body.push_str(&para(Some("Note"), "", &runs(&t, Style::Plain))),
+            Block::Image { src, indent: i } if src.ends_with(".gif") => body.push_str(&para(
+                None,
+                &indent(if i > 0.0 { 360 } else { 0 }),
+                &run("A short animation of this step is in guide.html.", Style::Muted),
+            )),
             Block::Image { src, indent: i } => {
                 let Some((jpeg, w, h)) = print_jpeg(&dir.join(&src)) else { continue };
                 let (mut cx, mut cy) = (w as u64 * EMU_PER_PX, h as u64 * EMU_PER_PX);

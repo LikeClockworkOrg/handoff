@@ -68,6 +68,9 @@ pub struct SessionConfig {
     pub on_handoff: fn(f64, f64) -> bool,
     /// Whether the focused control is a password field: keys are not kept while it is.
     pub password_probe: fn() -> bool,
+    /// Whether this desktop can tell a password field has the focus at all. Where it cannot,
+    /// typed text is not kept, whatever `capture_typed_text` says.
+    pub password_fields_recognised: fn() -> bool,
 }
 
 /// A click outside the window being worked in (a menu, a popover, another window) widens the
@@ -90,6 +93,7 @@ impl SessionConfig {
             window_probe: active_window,
             on_handoff: crate::target::is_handoff_at,
             password_probe: crate::target::password_field_focused,
+            password_fields_recognised: crate::target::password_fields_recognised,
         }
     }
 }
@@ -191,7 +195,25 @@ struct Worker {
     typed: String,
     /// The scroll under way: kept as one event once it pauses.
     scroll: Option<ScrollBurst>,
+    /// Where and when the left button went down, until it comes up.
+    press: Option<(i64, f64, f64)>,
+    /// The drag under way, once the pointer has moved far enough with the button down.
+    drag: Option<DragClip>,
 }
+
+/// A drag being filmed: quick frames while it lasts, for a short clip in the guide.
+struct DragClip {
+    started: i64,
+    from: (f64, f64),
+    frames: u32,
+    last_grab: Option<Instant>,
+}
+
+/// A press that moves this far (points) is a drag, not a click.
+const DRAG_MIN: f64 = 40.0;
+/// Frames during a drag: one this often, at most this many (four seconds).
+const CLIP_EVERY: Duration = Duration::from_millis(200);
+const CLIP_FRAMES: u32 = 20;
 
 /// Scrolling joined into one movement, like a burst of keys.
 struct ScrollBurst {
@@ -219,8 +241,13 @@ fn scroll_direction(dx: f64, dy: f64) -> (&'static str, i64) {
 }
 
 impl Worker {
-    fn new(cfg: SessionConfig, sink: Box<dyn CaptureSink>, shared: Arc<Mutex<StatusEvent>>) -> Self {
+    fn new(mut cfg: SessionConfig, sink: Box<dyn CaptureSink>, shared: Arc<Mutex<StatusEvent>>) -> Self {
         let deduper = Deduper::new(cfg.dedupe_threshold);
+        if cfg.capture_typed_text && !(cfg.password_fields_recognised)() {
+            // A password could not be told from other typing: keep counts, never the text.
+            cfg.capture_typed_text = false;
+            tracing::warn!("typed text is not kept: this desktop cannot tell when a password field has the focus");
+        }
         Worker {
             cfg,
             sink,
@@ -241,6 +268,8 @@ impl Worker {
             key_last: None,
             typed: String::new(),
             scroll: None,
+            press: None,
+            drag: None,
         }
     }
 
@@ -512,9 +541,53 @@ impl Worker {
                 b.dx += dx;
                 b.dy += dy;
             }
+            InputEvent::Drag { x, y, .. } => {
+                if !(x.is_finite() && y.is_finite()) {
+                    return;
+                }
+                let Some((t0, x0, y0)) = self.press else { return };
+                if self.drag.is_none() && ((x - x0).powi(2) + (y - y0).powi(2)).sqrt() >= DRAG_MIN {
+                    self.drag = Some(DragClip { started: t0, from: (x0, y0), frames: 0, last_grab: None });
+                }
+                let due = self
+                    .drag
+                    .as_ref()
+                    .is_some_and(|d| d.frames < CLIP_FRAMES && d.last_grab.is_none_or(|t| t.elapsed() >= CLIP_EVERY));
+                if due {
+                    self.grab_clip_frame((x, y));
+                }
+            }
+            InputEvent::Release { ts, x, y } => {
+                self.press = None;
+                let Some(d) = self.drag.take() else { return };
+                let (x, y) = if x.is_finite() && y.is_finite() { (x, y) } else { d.from };
+                self.record_event(NewEvent {
+                    run_id: self.cfg.run_id,
+                    ts: d.started,
+                    kind: "drag".into(),
+                    x: Some(d.from.0.round() as i32),
+                    y: Some(d.from.1.round() as i32),
+                    button: Some("left".into()),
+                    keys: None,
+                    app: self.window.app.clone(),
+                    window_title: self.window.title.clone(),
+                    payload: Some(
+                        serde_json::json!({ "to": [x.round() as i32, y.round() as i32], "ms": ts - d.started, "frames": d.frames + 1 })
+                            .to_string(),
+                    ),
+                });
+                // Where it ended.
+                self.drag = Some(d);
+                self.grab_clip_frame((x, y));
+                self.drag = None;
+            }
             InputEvent::Click { ts, x, y, button } => {
                 self.flush_keys(true);
                 self.flush_scroll(true);
+                if button == "left" && x.is_finite() && y.is_finite() && !(self.cfg.on_handoff)(x, y) {
+                    self.press = Some((ts, x, y));
+                    self.drag = None;
+                }
                 // Where the click was, when the platform says (Wayland mostly does not).
                 let pos = (x.is_finite() && y.is_finite()).then(|| (x.round() as i32, y.round() as i32));
                 // Handoff's own menu bar icon, menu and windows are not part of the task. The app
@@ -663,6 +736,18 @@ impl Worker {
         self.key_count_started = None;
         self.key_last = None;
         self.typed.clear();
+    }
+
+    /// A frame for the drag's clip, of the window being worked in, taken at once (no click delay,
+    /// never dropped as a duplicate).
+    fn grab_clip_frame(&mut self, at: (f64, f64)) {
+        let win = self.window.clone();
+        let area = self.frame_area(&win, None);
+        self.grab_at(FrameTrigger::Clip, crate::now_ms(), (at.0.round() as i32, at.1.round() as i32), area, area.is_some());
+        if let Some(d) = self.drag.as_mut() {
+            d.frames += 1;
+            d.last_grab = Some(Instant::now());
+        }
     }
 
     /// Keep the scroll under way as one event once it has paused (or `force`), with a frame of
@@ -835,6 +920,7 @@ mod tests {
         cfg.window_probe = || None;
         cfg.on_handoff = |_, _| false;
         cfg.password_probe = || false;
+        cfg.password_fields_recognised = || true;
         let shared = Arc::new(Mutex::new(StatusEvent {
             run_id: 1,
             state: CaptureState::Recording,
@@ -976,6 +1062,39 @@ mod tests {
         assert_eq!(events[0].keys.as_deref(), Some("Ctrl+S"));
         assert_eq!(events[1].kind, "keycount");
         assert_eq!(events[1].payload.as_deref(), Some(r#"{"count":2}"#));
+    }
+
+    #[test]
+    fn no_typed_text_where_password_fields_cannot_be_recognised() {
+        let w = worker(Arc::new(MemSink::default()), ExclusionSet::default());
+        let mut cfg = w.cfg.clone();
+        cfg.capture_typed_text = true;
+        cfg.password_fields_recognised = || false;
+        let w = Worker::new(cfg, Box::new(Arc::new(MemSink::default())), w.shared.clone());
+        assert!(!w.cfg.capture_typed_text);
+    }
+
+    #[test]
+    fn a_drag_is_kept_with_where_it_went_and_a_click_is_not_a_drag() {
+        let sink = Arc::new(MemSink::default());
+        let mut w = worker(sink.clone(), ExclusionSet::default());
+        w.on_input(InputEvent::Click { ts: 1_000, x: 100.0, y: 100.0, button: "left" });
+        w.on_input(InputEvent::Drag { ts: 1_050, x: 110.0, y: 100.0 });
+        assert!(w.drag.is_none(), "not far enough yet");
+        w.on_input(InputEvent::Drag { ts: 1_100, x: 300.0, y: 180.0 });
+        assert!(w.drag.is_some());
+        w.on_input(InputEvent::Release { ts: 1_900, x: 320.0, y: 200.0 });
+        assert!(w.drag.is_none() && w.press.is_none());
+        let events = sink.events.lock().unwrap();
+        let d = events.iter().find(|e| e.kind == "drag").expect("a drag event");
+        assert_eq!((d.ts, d.x, d.y), (1_000, Some(100), Some(100)));
+        let p: serde_json::Value = serde_json::from_str(d.payload.as_deref().unwrap()).unwrap();
+        assert_eq!((p["to"][0].as_i64(), p["ms"].as_i64()), (Some(320), Some(900)));
+        drop(events);
+        // A click and release in place is no drag.
+        w.on_input(InputEvent::Click { ts: 2_000, x: 50.0, y: 50.0, button: "left" });
+        w.on_input(InputEvent::Release { ts: 2_100, x: 51.0, y: 50.0 });
+        assert_eq!(sink.events.lock().unwrap().iter().filter(|e| e.kind == "drag").count(), 1);
     }
 
     #[test]

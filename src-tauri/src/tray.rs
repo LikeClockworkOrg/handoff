@@ -37,7 +37,7 @@ static TICKING: AtomicBool = AtomicBool::new(false);
 static BEFORE_NOTE: Mutex<Option<i32>> = Mutex::new(None);
 
 /// Process id of the app in front, if it is not Handoff.
-fn front_app() -> Option<i32> {
+pub(crate) fn front_app() -> Option<i32> {
     #[cfg(target_os = "macos")]
     {
         let app = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
@@ -46,6 +46,38 @@ fn front_app() -> Option<i32> {
     }
     #[cfg(not(target_os = "macos"))]
     None
+}
+
+/// Process id of the running app with this name ("Safari"), if there is one (macOS).
+pub(crate) fn app_named(name: &str) -> Option<i32> {
+    #[cfg(target_os = "macos")]
+    {
+        let apps = objc2_app_kit::NSWorkspace::sharedWorkspace().runningApplications();
+        apps.iter()
+            .find(|a| a.localizedName().is_some_and(|n| n.to_string().eq_ignore_ascii_case(name)))
+            .map(|a| a.processIdentifier())
+            .filter(|pid| *pid != std::process::id() as i32)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = name;
+        None
+    }
+}
+
+/// Bring the app with this process id to the front (macOS; elsewhere nothing).
+pub(crate) fn activate_app<R: Runtime>(app: &AppHandle<R>, pid: i32) {
+    let _ = app.run_on_main_thread(move || {
+        #[cfg(target_os = "macos")]
+        {
+            use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+            if let Some(prev) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
+                prev.activateWithOptions(NSApplicationActivationOptions::empty());
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = pid;
+    });
 }
 
 /// The note was saved or dismissed: back to the app the person was working in.

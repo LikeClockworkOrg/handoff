@@ -471,6 +471,11 @@ pub(crate) fn write(md: &str, dir: &Path, title: &str, out: &Path) -> anyhow::Re
                 l.text_in(&text, BODY, inset);
                 l.y += pad + 6.0;
             }
+            // A clip plays in the web guide; on paper, say so.
+            Block::Image { src, indent } if src.ends_with(".gif") => {
+                l.text("*A short animation of this step is in guide.html.*", Style::Plain, BODY, INK, indent);
+                l.y += 6.0;
+            }
             Block::Image { src, indent } => l.image(&dir.join(src), indent),
         }
     }

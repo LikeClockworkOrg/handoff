@@ -231,6 +231,9 @@ pub struct Desktop {
     pub window_tracking: bool,
     /// `XDG_CURRENT_DESKTOP` on Linux, for messages and problem reports.
     pub name: String,
+    /// Whether a focused password field can be recognised. Where it cannot, typed text is
+    /// never kept.
+    pub password_fields: bool,
 }
 
 pub fn desktop() -> Desktop {
@@ -241,6 +244,7 @@ pub fn desktop() -> Desktop {
         wayland,
         window_tracking: active_window().is_some_and(|w| !w.app.is_empty()),
         name: var("XDG_CURRENT_DESKTOP"),
+        password_fields: crate::target::password_fields_recognised(),
     }
 }
 

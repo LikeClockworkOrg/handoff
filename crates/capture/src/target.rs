@@ -59,12 +59,23 @@ pub fn plain_role(role: &str) -> String {
     }
 }
 
+/// The control under a point, in the OS's global coordinates.
 #[cfg(target_os = "macos")]
 pub fn target_at(x: f64, y: f64) -> Option<ClickTarget> {
     mac::target_at(x, y)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+pub fn target_at(x: f64, y: f64) -> Option<ClickTarget> {
+    windows::target_at(x, y)
+}
+
+#[cfg(target_os = "linux")]
+pub fn target_at(x: f64, y: f64) -> Option<ClickTarget> {
+    linux::target_at(x, y)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 pub fn target_at(_x: f64, _y: f64) -> Option<ClickTarget> {
     None
 }
@@ -76,9 +87,31 @@ pub fn password_field_focused() -> bool {
     mac::focused_is_secure()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+pub fn password_field_focused() -> bool {
+    windows::focused_is_password()
+}
+
+#[cfg(target_os = "linux")]
+pub fn password_field_focused() -> bool {
+    linux::focused_is_password()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 pub fn password_field_focused() -> bool {
     false
+}
+
+/// Whether this desktop can tell a password field has the focus. Where it cannot (Linux without
+/// the accessibility bus), typed text is not kept at all, so a password can never be.
+#[cfg(target_os = "linux")]
+pub fn password_fields_recognised() -> bool {
+    linux::available()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn password_fields_recognised() -> bool {
+    cfg!(any(target_os = "macos", target_os = "windows"))
 }
 
 /// Whether the point is on Handoff itself: its menu bar icon, its menu or one of its windows.
@@ -88,9 +121,197 @@ pub fn is_handoff_at(x: f64, y: f64) -> bool {
     mac::owner_pid_at(x, y) == Some(std::process::id() as i32)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+pub fn is_handoff_at(x: f64, y: f64) -> bool {
+    windows::owner_pid_at(x, y) == Some(std::process::id())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn is_handoff_at(_x: f64, _y: f64) -> bool {
     false
+}
+
+/// A Windows UI Automation control type or an AT-SPI role, as the guide says it: "button",
+/// "link", "text field". Both name them in CamelCase ("MenuItem", "PushButton").
+pub fn plain_control(name: &str) -> String {
+    match name {
+        "Edit" | "Text" | "Entry" | "PasswordText" | "Document" => "text field".into(),
+        "Hyperlink" | "Link" => "link".into(),
+        "PushButton" | "ToggleButton" | "SplitButton" => "button".into(),
+        "Label" | "Static" => "text".into(),
+        _ => plain_role(name),
+    }
+}
+
+/// Roles with what the person typed in them: only their name is read, never their value.
+#[cfg_attr(not(any(target_os = "windows", target_os = "linux")), allow(dead_code))]
+fn editable(control: &str) -> bool {
+    matches!(control, "Edit" | "Entry" | "Text" | "PasswordText" | "ComboBox" | "Document")
+}
+
+#[cfg(target_os = "windows")]
+mod windows {
+    use super::{choose_label, editable, plain_control, ClickTarget};
+    use uiautomation::types::Point;
+    use uiautomation::UIAutomation;
+
+    thread_local! {
+        // One client per thread: creating one sets the thread up for COM.
+        static UIA: Option<UIAutomation> = UIAutomation::new().ok();
+    }
+
+    fn with<T>(f: impl FnOnce(&UIAutomation) -> Option<T>) -> Option<T> {
+        UIA.with(|u| u.as_ref().and_then(f))
+    }
+
+    pub fn target_at(x: f64, y: f64) -> Option<ClickTarget> {
+        with(|uia| {
+            let el = uia.element_from_point(Point::new(x.round() as i32, y.round() as i32)).ok()?;
+            let control = format!("{:?}", el.get_control_type().ok()?);
+            let name = el.get_name().ok();
+            let help = el.get_help_text().ok();
+            // An edit's name is its label; its value (what was typed) is never read.
+            let label = choose_label(if editable(&control) { "AXTextField" } else { "" }, name.as_deref(), help.as_deref(), None, None);
+            Some(ClickTarget { role: plain_control(&control), label })
+        })
+    }
+
+    pub fn focused_is_password() -> bool {
+        with(|uia| uia.get_focused_element().ok()?.is_password().ok()).unwrap_or(false)
+    }
+
+    pub fn owner_pid_at(x: f64, y: f64) -> Option<u32> {
+        with(|uia| uia.element_from_point(Point::new(x.round() as i32, y.round() as i32)).ok()?.get_process_id().ok())
+    }
+}
+
+/// Linux: the accessibility bus (AT-SPI). Nothing on it says which control has the focus, so a
+/// listener follows focus changes, from the first recording on, and keeps whether the focused
+/// control is a password field. Events that arrive when nothing is being recorded are dropped
+/// unread, as input is. Where the bus is missing, `available` is false and typed text is not kept.
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::{plain_control, ClickTarget};
+    use atspi::proxy::accessible::AccessibleProxy;
+    use atspi::{zbus, AccessibilityConnection, Event, ObjectEvents, Role, State};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, Once, OnceLock};
+
+    static START: Once = Once::new();
+    static AVAILABLE: AtomicBool = AtomicBool::new(false);
+    static PASSWORD: AtomicBool = AtomicBool::new(false);
+    // The bus connection, and the focused control's app (its bus name), for click targets.
+    static CONN: OnceLock<zbus::Connection> = OnceLock::new();
+    static FOCUSED_APP: Mutex<Option<String>> = Mutex::new(None);
+
+    fn start() {
+        START.call_once(|| {
+            let _ = std::thread::Builder::new().name("handoff-atspi".into()).spawn(|| {
+                if let Err(e) = zbus::block_on(listen()) {
+                    tracing::warn!(error = %e, "accessibility bus not available: password fields cannot be recognised");
+                }
+                AVAILABLE.store(false, Ordering::SeqCst);
+            });
+            // Give the connection a moment, so the first recording's first keys are covered.
+            for _ in 0..20 {
+                if AVAILABLE.load(Ordering::SeqCst) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        });
+    }
+
+    async fn accessible(conn: &zbus::Connection, name: &str, path: &str) -> Option<AccessibleProxy<'static>> {
+        AccessibleProxy::builder(conn)
+            .destination(name.to_string())
+            .ok()?
+            .path(path.to_string())
+            .ok()?
+            .build()
+            .await
+            .ok()
+    }
+
+    async fn listen() -> atspi::Result<()> {
+        use futures_lite::StreamExt;
+        // Toolkits expose their controls only when someone asks: GNOME does by default, KDE and
+        // others when a screen reader or a tool like this one asks.
+        let _ = atspi::connection::set_session_accessibility(true).await;
+        let a11y = AccessibilityConnection::new().await?;
+        a11y.register_event::<atspi::events::object::StateChangedEvent>().await?;
+        let conn = a11y.connection().clone();
+        let _ = CONN.set(conn.clone());
+        AVAILABLE.store(true, Ordering::SeqCst);
+        tracing::info!("accessibility bus connected: password fields are recognised");
+        let mut events = std::pin::pin!(a11y.event_stream());
+        while let Some(ev) = events.next().await {
+            let Ok(Event::Object(ObjectEvents::StateChanged(e))) = ev else { continue };
+            if e.state != State::Focused || !e.enabled || !crate::input::listening() {
+                continue;
+            }
+            let (Some(name), path) = (e.item.name_as_str(), e.item.path_as_str()) else { continue };
+            let role = match accessible(&conn, name, path).await {
+                Some(acc) => acc.get_role().await.unwrap_or(Role::Invalid),
+                None => Role::Invalid,
+            };
+            PASSWORD.store(role == Role::PasswordText, Ordering::SeqCst);
+            *FOCUSED_APP.lock().unwrap() = Some(name.to_string());
+        }
+        Ok(())
+    }
+
+    pub fn available() -> bool {
+        start();
+        AVAILABLE.load(Ordering::SeqCst)
+    }
+
+    pub fn focused_is_password() -> bool {
+        start();
+        PASSWORD.load(Ordering::SeqCst)
+    }
+
+    /// The control under a point, asked of the app that has the focus: its active window, then
+    /// down to the deepest control there. Only where the toolkit answers in screen coordinates
+    /// (X11); on Wayland most do not, and the click keeps only its position, as before.
+    pub fn target_at(x: f64, y: f64) -> Option<ClickTarget> {
+        use atspi::proxy::component::ComponentProxy;
+        use atspi::CoordType;
+        let conn = CONN.get()?.clone();
+        let app = FOCUSED_APP.lock().unwrap().clone()?;
+        let (x, y) = (x.round() as i32, y.round() as i32);
+        zbus::block_on(async move {
+            let root = accessible(&conn, &app, "/org/a11y/atspi/accessible/root").await?;
+            // The app's active window.
+            let mut at: Option<(String, String)> = None;
+            for w in root.get_children().await.ok()? {
+                let (Some(n), p) = (w.name_as_str(), w.path_as_str()) else { continue };
+                if let Some(acc) = accessible(&conn, n, p).await {
+                    if acc.get_state().await.is_ok_and(|s| s.contains(State::Active)) {
+                        at = Some((n.to_string(), p.to_string()));
+                        break;
+                    }
+                }
+            }
+            let (mut name, mut path) = at?;
+            for _ in 0..16 {
+                let comp = ComponentProxy::builder(&conn).destination(name.clone()).ok()?.path(path.clone()).ok()?.build().await.ok()?;
+                let hit = comp.get_accessible_at_point(x, y, CoordType::Screen).await.ok()?;
+                match (hit.name_as_str(), hit.path_as_str()) {
+                    (Some(n), p) if !(n == name && p == path) && p != "/org/a11y/atspi/null" => {
+                        name = n.to_string();
+                        path = p.to_string();
+                    }
+                    _ => break,
+                }
+            }
+            let acc = accessible(&conn, &name, &path).await?;
+            let role = format!("{:?}", acc.get_role().await.ok()?);
+            // The control's name only: never the text in it.
+            let label = acc.name().await.ok().map(|n| n.trim().chars().take(80).collect()).unwrap_or_default();
+            Some(ClickTarget { role: plain_control(&role), label })
+        })
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -232,6 +453,23 @@ mod mac {
                 label,
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod platform_tests {
+    use super::*;
+
+    #[test]
+    fn windows_and_linux_controls_read_like_mac_roles() {
+        assert_eq!(plain_control("Button"), "button");
+        assert_eq!(plain_control("PushButton"), "button");
+        assert_eq!(plain_control("Hyperlink"), "link");
+        assert_eq!(plain_control("Edit"), "text field");
+        assert_eq!(plain_control("PasswordText"), "text field");
+        assert_eq!(plain_control("MenuItem"), "menu item");
+        assert_eq!(plain_control("CheckBox"), "check box");
+        assert!(editable("Edit") && !editable("Button"));
     }
 }
 

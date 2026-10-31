@@ -86,6 +86,15 @@ heartbeat tick (2 s) ───────────────┘
   or window change comes; under 40 points it is a nudge and dropped. A frame is taken where the
   scroll stopped. Exports pair each scroll with the next click in the step
   (`export::scrolls_in`): "Scroll down to “Confirm payment”".
+- **Drags** come from the tap's left-mouse-dragged and left-up events (rdev: moves with the left
+  button down, and its release; evdev gives no pointer moves, so none on Wayland). A press that
+  moves 40 points becomes a drag: the session takes a `clip` frame every 200 ms (at most 20, no
+  duplicate check) and, on release, keeps one `drag` event (from, to, length). Migration 10 lets
+  the frame table hold the `clip` trigger: SQLite cannot alter a CHECK constraint, so the stored
+  schema is edited in place as SQLite documents for a change no row breaks, after copying the
+  database (`handoff-before-migration-10-v<N>.db`) and followed by an integrity check. On export,
+  a step's first drag with three or more clip frames becomes `images/step-NN-clip.gif`
+  (`annotate::write_clip`: blurred like other screenshots, at most 800 px wide, looping).
 - **Screenshots** are taken on click (120 ms after the press so the UI has reacted, debounced at
   150 ms), on window change, and on the 2 s heartbeat. Heartbeat frames are dropped when their
   16x16 gradient hash is within 10 bits of the last kept frame. Click and window frames are always
@@ -105,7 +114,11 @@ heartbeat tick (2 s) ───────────────┘
   `target::password_field_focused`, reading only the role), and every key event asks again
   first, so the keys right after the field is clicked are dropped too. While it is, keys are not
   counted, typed or turned into shortcuts. Screenshots (dots only), clicks and time carry on:
-  signing in is a step. Windows and Linux have no check yet.
+  signing in is a step. On Windows the check is UI Automation's `IsPassword` on the focused
+  element; on Linux, the accessibility bus (AT-SPI): a listener follows focus changes while
+  input is read and keeps whether the focused control has the role password text. Where the bus
+  is missing, `target::password_fields_recognised` is false and the session keeps no typed text
+  at all (`SessionConfig::password_fields_recognised`).
 - **A click re-checks the front window** (`SessionConfig::window_probe`) after its 120 ms delay:
   the window poller may not have seen the click bring another window forward yet. A click that
   lands in an excluded window or in Handoff is dropped, and an allowed click is credited to the
@@ -304,6 +317,35 @@ The look follows a native macOS utility: the system font, grouped lists, Mac-siz
 and a segmented tab control. The accent comes from `NSColor.controlAccentColor` through the
 `system_accent` command, so buttons match the native checkboxes and focus rings.
 
+## Following a guide
+
+`export::follow::read_guide` reads an export folder's `playbook.json` (a run's or a procedure's;
+a pack's `pack.json` lists its guides) into pages: one step each, or for a procedure, a group of
+alternatives as one page of choices. Procedure playbooks carry each step's click targets and
+window title for this. The follow window (`index.html?view=follow`, always on top, content
+protected) shows one page; `follow_page` brings the step's app to the front by name, else the
+last app worked in. With **Move on by itself** on, a thread holds an input subscription (so input
+is read only then), names each click's control (`target_at`) and watches the window in front,
+and `next_started` turns to the next page whose step that starts: a click on one of its controls,
+or its window (same app, two thirds of the title's words, numbers left out). It may pass over
+steps done only sometimes, never over one done every time, and never goes back.
+
+A run made with **Record while I follow** is linked to the guide's folder in `run_follow`
+(migration 0009). `analyze::check::compare` treats the guide's steps as one run and the
+follower's as another and builds a procedure of the two: a step only in the guide is not done
+(unless it is only sometimes done or one of several ways), a step only in the follower's run is
+added, and a shared step that took more than three times as long, and a minute longer, is slow.
+`export::follow::check_report` writes it up. These runs are left out of the task's procedure.
+
+## Shared library
+
+The `shared_library` setting names a folder. `export::follow::list_shared` walks it four levels
+deep for export folders (a `playbook.json`) and packs (a `pack.json`, whose own guides are not
+listed again), passing over files that do not parse yet (still syncing); `search_guide` looks for
+every word of a query in each step's title, instruction, notes and screen text. The folder is
+added to the asset scope so followed guides show their screenshots. Export dialogs start there
+(`chooseExportFolder`).
+
 ## Search
 
 `Store::search` looks for every word of the query (case-insensitive `LIKE`, `%` and `_`
@@ -358,8 +400,17 @@ the user's own mail app; Handoff makes no network request of its own.
 - **macOS**: Screen Recording (screenshots and window titles), Accessibility and Input
   Monitoring (input hub). See `permissions-macos.md`.
 - **Windows**: app names come from the process executable (`OUTLOOK.EXE`); exclusion matching
-  strips `.exe` and ignores case.
-- **Linux**: X11 works for screenshots, titles and input. On Wayland:
+  strips `.exe` and ignores case. Click targets, password fields and Handoff's own windows come
+  from UI Automation (the `uiautomation` crate): the element at the point (its control type and
+  name, never its value), the focused element's `IsPassword`, and the element's process.
+  `scripts/windows-check.sh` type-checks the app for Windows on a Mac with MinGW; CI builds and
+  tests it; it has not been run by hand yet.
+- **Linux**: X11 works for screenshots, titles and input. Password fields and click targets come
+  from the accessibility bus (AT-SPI, the `atspi` crate): focus changes for password fields;
+  for a click, the focused app's active window is asked for the control at the point, down to
+  the deepest one, which works where the toolkit answers in screen coordinates (X11; most do not
+  on Wayland). Handoff turns the session's accessibility on when it connects, as screen readers
+  do. `scripts/linux-check.sh` runs the Linux CI job in Docker on a Mac. On Wayland:
   - window tracking (the app and title in front, so exclusions and frame cropping) works on KDE
     Plasma (KWin) and Hyprland through active-win-pos-rs, not on GNOME; Settings warns that
     exclusions cannot pause a recording where it is missing (`window::desktop`);

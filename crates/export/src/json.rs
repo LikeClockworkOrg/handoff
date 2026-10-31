@@ -61,6 +61,7 @@ pub fn playbook(input: &ExportInput) -> Value {
                 "offset_ms": s.started_at - start,
                 "duration_ms": s.ended_at - s.started_at,
                 "image": s.frame_id.map(|_| image_name(s.idx)),
+                "clip": (!crate::clip_frames(input, s).is_empty()).then(|| crate::clip_name(s.idx)),
                 "image_area": frame.map(|f| match crop {
                     Some(c) => {
                         // Screen points per image pixel.

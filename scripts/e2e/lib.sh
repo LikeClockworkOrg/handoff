@@ -313,12 +313,30 @@ check_docx() { # check_docx <label prefix>
   done < <(grep -E '^ *#{1,3} ' "$OUT/guide.md")
   # textutil reads the text but not the pictures: count the pictures inside the file.
   imgs=$(unzip -l "$OUT/guide.docx" | grep -c ' word/media/image')
-  [ "$missing" -eq 0 ] && [ "$imgs" -eq "$(grep -c '^ *!\[' "$OUT/guide.md")" ] \
+  # Clips (.gif) are a note in the Word file, not a picture.
+  [ "$missing" -eq 0 ] && [ "$imgs" -eq "$(grep -E '^ *!\[' "$OUT/guide.md" | grep -vc '\.gif)')" ] \
     && ok "$1 guide.docx has the guide's headings and every screenshot ($imgs)" \
     || bad "$1 guide.docx has the guide's headings and screenshots ($missing headings missing, $imgs images)"
   unzip -l "$OUT/guide-for-notion.zip" | grep -q " guide.md$" \
     && [ "$(unzip -l "$OUT/guide-for-notion.zip" | grep -c ' images/')" -eq "$(grep -c '^ *!\[' "$OUT/guide.md")" ] \
     && ok "$1 guide-for-notion.zip has guide.md and its images" || bad "$1 guide-for-notion.zip has guide.md and its images"
+}
+
+# In the folder dialog that is open: go to <path> and choose it. The path is pasted, not typed:
+# typed keys can be lost when the Mac is busy, and the dialog then picks the folder it remembers.
+choose_folder() { # choose_folder <path>
+  local saved
+  saved=$(pbpaste 2>/dev/null)
+  printf '%s' "$1" | pbcopy
+  osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}' >/dev/null
+  sleep 1
+  osascript -e 'tell application "System Events" to keystroke "a" using command down' \
+    -e 'tell application "System Events" to keystroke "v" using command down' >/dev/null
+  sleep 0.6
+  osascript -e 'tell application "System Events" to key code 36' >/dev/null
+  sleep 1.5
+  osascript -e 'tell application "System Events" to key code 36' >/dev/null
+  printf '%s' "$saved" | pbcopy
 }
 
 # Export the guide on the Review screen into $EXPORT; sets OUT to the export folder.
@@ -329,15 +347,7 @@ export_guide() {
     || die "5. Export guide button"
   sleep 2
   front Handoff
-  osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}' >/dev/null
-  sleep 1
-  # The Go to Folder field remembers the last path: replace it.
-  osascript -e 'tell application "System Events" to keystroke "a" using command down' >/dev/null
-  osascript -e "tell application \"System Events\" to keystroke \"$EXPORT\"" >/dev/null
-  sleep 0.5
-  osascript -e 'tell application "System Events" to key code 36' >/dev/null
-  sleep 1.5
-  osascript -e 'tell application "System Events" to key code 36' >/dev/null
+  choose_folder "$EXPORT"
   wait_for 30 sh -c "ls '$EXPORT'/*/playbook.json" || die "5. export folder with playbook.json"
   OUT=$(dirname "$(ls "$EXPORT"/*/playbook.json | head -n 1)")
   log "exported to $OUT"
