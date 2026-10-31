@@ -918,6 +918,23 @@ impl Store {
         Ok(out)
     }
 
+    /// Mark a run as made while following the guide in `guide_dir`.
+    pub fn set_run_follow(&self, run_id: i64, guide_dir: &str, guide_title: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO run_follow (run_id, guide_dir, guide_title) VALUES (?1, ?2, ?3)",
+            params![run_id, guide_dir, guide_title],
+        )?;
+        Ok(())
+    }
+
+    /// The guide a run was made following, as (folder, title).
+    pub fn run_follow(&self, run_id: i64) -> Result<Option<(String, String)>> {
+        Ok(self
+            .conn
+            .query_row("SELECT guide_dir, guide_title FROM run_follow WHERE run_id = ?1", [run_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?)
+    }
+
     /// Keep a built procedure as a version; the twenty most recent per task are kept.
     pub fn add_procedure_version(&self, task_id: i64, built_at: i64, json: &str) -> Result<()> {
         self.conn.execute(
@@ -1054,10 +1071,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         {
             let s = Store::open(dir.path()).unwrap();
-            assert_eq!(s.schema_version().unwrap(), 8);
+            assert_eq!(s.schema_version().unwrap(), 9);
         }
         let s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 8);
+        assert_eq!(s.schema_version().unwrap(), 9);
     }
 
     #[test]
@@ -1487,5 +1504,17 @@ mod tests {
         assert!(s.search(" a ", 10).unwrap().is_empty(), "too short to search for");
         let hit = &s.search("approve", 10).unwrap()[0];
         assert_eq!((hit.run_id, hit.step_idx, hit.task_name.as_str()), (Some(run.id), Some(0), "Monthly supplier invoices"));
+    }
+
+    #[test]
+    fn a_run_remembers_the_guide_it_followed() {
+        let (_d, s) = store();
+        let t = s.get_or_create_task("x", 0).unwrap();
+        let run = s.start_run(t.id, 0).unwrap();
+        assert_eq!(s.run_follow(run.id).unwrap(), None);
+        s.set_run_follow(run.id, "/guides/pay", "Pay invoices").unwrap();
+        assert_eq!(s.run_follow(run.id).unwrap(), Some(("/guides/pay".into(), "Pay invoices".into())));
+        s.delete_run(run.id).unwrap();
+        assert_eq!(s.run_follow(run.id).unwrap(), None, "goes with the run");
     }
 }

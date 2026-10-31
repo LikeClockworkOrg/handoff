@@ -317,6 +317,13 @@ and `next_started` turns to the next page whose step that starts: a click on one
 or its window (same app, two thirds of the title's words, numbers left out). It may pass over
 steps done only sometimes, never over one done every time, and never goes back.
 
+A run made with **Record while I follow** is linked to the guide's folder in `run_follow`
+(migration 0009). `analyze::check::compare` treats the guide's steps as one run and the
+follower's as another and builds a procedure of the two: a step only in the guide is not done
+(unless it is only sometimes done or one of several ways), a step only in the follower's run is
+added, and a shared step that took more than three times as long, and a minute longer, is slow.
+`export::follow::check_report` writes it up. These runs are left out of the task's procedure.
+
 ## Search
 
 `Store::search` looks for every word of the query (case-insensitive `LIKE`, `%` and `_`

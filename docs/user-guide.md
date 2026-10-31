@@ -248,6 +248,14 @@ recordings are not needed.
   step. It keeps none of it, and stops when you turn it off or close the window.
 - The window is left out of screen captures, so it never appears in a recording.
 
+**Check a guide by following it.** In the follow window, **Record while I follow** records you
+(or a colleague, or anyone who has never done the task) doing the task from the guide. **Stop**
+there opens the recording's Review; once its guide is written, the **Export** step shows what
+following the guide turned up, for the person who wrote it: steps not done (could not be found,
+or not needed), steps done that the guide does not have, and steps that took much longer than it
+says. **Save the report…** writes it as Markdown and PDF to send to them. Such a recording is a
+test of the guide, so it is never used to build the task's procedure.
+
 ## Finding a task
 
 The search box at the top of the **Library** looks through task names, step titles and

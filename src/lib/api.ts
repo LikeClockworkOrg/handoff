@@ -389,6 +389,13 @@ export interface Guide {
   pack: { name: string; dir: string }[];
 }
 
+export interface GuideCheck {
+  guide_title: string;
+  guide_dir: string;
+  findings: { kind: "not_found" | "added" | "slow"; step: number | null; title: string; detail: string }[];
+  guide_missing: boolean;
+}
+
 export interface FollowView {
   guide: Guide;
   page: number;
@@ -427,6 +434,10 @@ export const api = {
   followPage: (page: number, handBack: boolean) => invoke<void>("follow_page", { page, handBack }),
   followWatch: (on: boolean) => invoke<void>("follow_watch", { on }),
   followClose: () => invoke<void>("follow_close"),
+  followRecord: () => invoke<void>("follow_record"),
+  followStop: () => invoke<void>("follow_stop"),
+  guideCheck: (runId: number) => invoke<GuideCheck | null>("guide_check", { runId }),
+  saveGuideCheck: (runId: number, dest: string) => invoke<string>("save_guide_check", { runId, dest }),
   exportPack: (taskIds: number[], dest: string, title: string) =>
     invoke<PackResult>("export_pack", { taskIds, dest, title }),
   /** Read the mouse and keyboard for 20 s without recording, so the hook can be checked. */

@@ -8,7 +8,9 @@
 # Records a three-step task in Safari (open a supplier from a list, approve it, send the
 # confirmation), writes and exports the guide, and follows it: the follow window opens on step 1,
 # Next and Back move through it and hand the focus back to Safari, and with "Move on by itself"
-# on, doing the steps in Safari turns the pages. Closing the window stops it.
+# on, doing the steps in Safari turns the pages. Then records while following, with a step added
+# and one left out, and checks the guide's check reports both and saves a report for its author.
+# Closing the window stops it.
 
 set -u
 cd "$(dirname "$0")/.."
@@ -50,6 +52,17 @@ HTML
 follow_text() { AX_WIN="Follow the guide" osascript -l JavaScript "$E2E/ax.js" text Handoff 2>/dev/null; }
 follow_press() { AX_WIN="Follow the guide" osascript -l JavaScript "$E2E/ax.js" press Handoff "$@" >/dev/null; }
 step_of() { follow_text | grep -oE '^Step [0-9]+ of [0-9]+' | head -n 1; }
+# Click something in Safari that leads to another page, and wait for that page (its <role>
+# <name>); once more if the first click did not take (a click into a window that was not in
+# front only brings it forward).
+click_to() { # click_to <role> <name> <then role> <then name>
+  front Safari
+  click_el Safari "$1" "$2" || return 1
+  wait_for 8 rect_of Safari "$3" "$4" && return 0
+  front Safari
+  click_el Safari "$1" "$2" && wait_for 8 rect_of Safari "$3" "$4"
+}
+open_acme() { click_to AXButton "Open Acme" AXButton "Approve supplier"; }
 
 start_handoff
 front Handoff
@@ -63,7 +76,7 @@ open -a Safari "$WORK/suppliers.html"; sleep 3
 raise_win Safari "Suppliers"
 set_bounds Safari 60 80 1100 760
 sleep 1.5
-click_el Safari AXButton "Open Acme" || die "Open Acme"
+open_acme || die "Open Acme"
 sleep 9
 click_el Safari AXButton "Approve supplier" || die "Approve supplier"
 sleep 9
@@ -103,7 +116,7 @@ open -a Safari "$WORK/suppliers.html"; sleep 3
 raise_win Safari "Suppliers"
 set_bounds Safari 60 80 1100 760
 sleep 1
-click_el Safari AXButton "Open Acme" || die "Open Acme again"
+open_acme || die "Open Acme again"
 sleep 2.5
 AFTER_OPEN=$(step_of)
 click_el Safari AXButton "Approve supplier" || die "Approve again"
@@ -116,7 +129,55 @@ log "moving on by itself: after Open Acme $AFTER_OPEN, at the end $AFTER_ALL"
   || bad "doing the steps in Safari turns the pages to the last one ($AFTER_ALL)"
 grep -q "following: moved on by itself" "$DATA"/logs/*.log && ok "the log says it moved on by itself" || bad "the log says it moved on by itself"
 
-follow_press AXButton Done || follow_press AXButton Close
+# ---- record while following: the guide's check ------------------------------------------------
+# Do a step the guide does not have (connect to the VPN), then the guide without its last step.
+
+cat >"$WORK/vpn.html" <<'HTML'
+<!doctype html><html><head><meta charset="utf-8"><title>Company VPN</title><style>
+body{font:20px -apple-system,sans-serif;margin:60px;color:#1d1d1f}button{font:inherit;padding:10px 22px}</style></head>
+<body><h1>Company VPN</h1><button onclick="st.textContent='Connected'">Connect</button> <span id="st"></span>
+<p><a href="suppliers.html">Supplier list</a></p></body></html>
+HTML
+close_test_tabs
+follow_press AXButton "Record while I follow" || die "Record while I follow"
+wait_for 10 sh -c "[ \$(sqlite3 'file:$DB?mode=ro' 'select count(*) from run_follow') = 1 ]" \
+  && ok "check: recording while following, marked as a check of the guide" || die "check: recording while following"
+open -a Safari "$WORK/vpn.html"; sleep 3
+raise_win Safari "Company VPN"
+set_bounds Safari 60 80 1100 760
+sleep 1
+click_el Safari AXButton "Connect" || die "Connect"
+sleep 9
+# On to the supplier list in the same tab, so there is one Safari window to click in.
+click_to AXLink "Supplier list" AXButton "Open Acme" || die "Supplier list"
+open_acme || die "Open Acme, checking"
+sleep 9
+click_el Safari AXButton "Approve supplier" || die "Approve, checking"
+sleep 3
+follow_press AXButton Stop || die "Stop in the follow window"
+RUN2=$(q "select run_id from run_follow")
+# Stopping there opens the new recording's Review in the main window.
+wait_for 15 sh -c "osascript -l JavaScript '$E2E/ax.js' text Handoff | grep -qiE 'not counted yet|not counting this run yet'" \
+  && ok "check: Stop in the follow window opens the recording's Review" || die "check: Stop opens the recording's Review"
+sleep 1
+write_guide "$RUN2"
+ax press Handoff AXRadioButton "3 Export" >/dev/null; sleep 2
+CHECK=$(handoff_text)
+echo "$CHECK" | grep -E "^(Not done|Added|Slow):" >>"$LOG"
+echo "$CHECK" | grep -q "Checking the guide" && ok "check: Review shows the guide's check" || bad "check: Review shows the guide's check"
+echo "$CHECK" | grep -qE "^Not done:" && ok "check: the step left out is reported as not done" || bad "check: the step left out is reported as not done"
+echo "$CHECK" | grep -qE "^Added:" && ok "check: the step the guide lacks is reported as added" || bad "check: the step the guide lacks is reported as added"
+REPORT=$RUNDIR/report
+mkdir -p "$REPORT"
+ax press Handoff AXButton "Save the report…" >/dev/null || die "Save the report"
+sleep 2
+front Handoff
+choose_folder "$REPORT"
+wait_for 15 sh -c "ls '$REPORT'/check-*.pdf" || die "the report"
+grep -q "Steps not done when following it" "$REPORT"/check-*.md && grep -q "Steps done that the guide does not have" "$REPORT"/check-*.md \
+  && ok "check: the report for the author says what was not done and what was added" || bad "check: the report says what was not done and what was added"
+# Closed with the window's close button, as a person would part-way through.
+osascript -e 'tell application "System Events" to tell process "Handoff" to click (first button of window "Follow the guide" whose subrole is "AXCloseButton")' >/dev/null
 sleep 1.5
 osascript -e 'tell application "System Events" to get name of windows of process "Handoff"' | grep -q 'Follow the guide' \
   && bad "the follow window closes" || ok "the follow window closes"

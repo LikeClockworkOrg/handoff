@@ -80,66 +80,75 @@ fn gather(store: &Store, task_id: i64) -> Result<(Vec<RunSteps>, usize), String>
     let mut runs = Vec::new();
     let mut unwritten = 0;
     for run in store.runs_for_task(task_id).map_err(err)? {
-        if run.ended_at.is_none() {
+        // A recording made to check a guide by following it is a test of the guide, not a way
+        // the task is done.
+        if run.ended_at.is_none() || store.run_follow(run.id).map_err(err)?.is_some() {
             continue;
         }
-        let steps = handoff_export::prepare_steps(store.steps(run.id).map_err(err)?);
-        if steps.is_empty() {
-            unwritten += 1;
-            continue;
+        match run_steps(store, &run)? {
+            Some(r) => runs.push(r),
+            None => unwritten += 1,
         }
-        let frames = store.frames(run.id).map_err(err)?;
-        let events = store.events(run.id).map_err(err)?;
-        let notes: Vec<Note> = store.notes(run.id).map_err(err)?;
-        let titles: HashMap<i64, &str> = frames.iter().map(|f| (f.id, f.window_title.as_str())).collect();
-        // Waits: stretches of one to five minutes without input (longer ones are breaks), each
-        // counted in the step it began in.
-        let mut input_ts: Vec<i64> = events
-            .iter()
-            .filter(|e| matches!(e.kind.as_str(), "click" | "shortcut" | "keycount" | "typed" | "scroll"))
-            .map(|e| e.ts)
-            .collect();
-        input_ts.sort_unstable();
-        let mut waits: HashMap<i64, i64> = HashMap::new();
-        for w in input_ts.windows(2) {
-            let gap = w[1] - w[0];
-            if (procedure::WAIT_FROM_MS..300_000).contains(&gap) {
-                if let Some(s) = steps.iter().find(|s| w[0] >= s.started_at && w[0] <= s.ended_at) {
-                    let e = waits.entry(s.id).or_default();
-                    *e = (*e).max(gap);
-                }
-            }
-        }
-        let steps = steps
-            .iter()
-            .map(|s| {
-                let within = |e: &&handoff_store::Event| e.ts >= s.started_at && e.ts <= s.ended_at;
-                RunStep {
-                    run_id: run.id,
-                    step_id: s.id,
-                    started_at: s.started_at,
-                    ended_at: s.ended_at,
-                    app: s.app.clone(),
-                    window_title: s.frame_id.and_then(|f| titles.get(&f)).unwrap_or(&"").to_string(),
-                    title: s.title.clone(),
-                    description: s.description.clone(),
-                    targets: events
-                        .iter()
-                        .filter(within)
-                        .filter(|e| e.kind == "click")
-                        .filter_map(|e| handoff_export::click_target(e)?.get("label")?.as_str().map(String::from))
-                        .collect(),
-                    shortcuts: events.iter().filter(within).filter(|e| e.kind == "shortcut").filter_map(|e| e.keys.clone()).collect(),
-                    notes: notes.iter().filter(|n| n.covers(s.started_at, s.ended_at)).map(|n| n.text.clone()).collect(),
-                    frame_id: s.frame_id,
-                    confidence: s.confidence,
-                    wait_ms: waits.get(&s.id).copied().unwrap_or(0),
-                }
-            })
-            .collect();
-        runs.push(RunSteps { run_id: run.id, started_at: run.started_at, steps });
     }
     Ok((runs, unwritten))
+}
+
+/// One finished run as the procedure compares it; `None` when its guide is not written yet.
+pub(crate) fn run_steps(store: &Store, run: &handoff_store::Run) -> Result<Option<RunSteps>, String> {
+    let steps = handoff_export::prepare_steps(store.steps(run.id).map_err(err)?);
+    if steps.is_empty() {
+        return Ok(None);
+    }
+    let frames = store.frames(run.id).map_err(err)?;
+    let events = store.events(run.id).map_err(err)?;
+    let notes: Vec<Note> = store.notes(run.id).map_err(err)?;
+    let titles: HashMap<i64, &str> = frames.iter().map(|f| (f.id, f.window_title.as_str())).collect();
+    // Waits: stretches of one to five minutes without input (longer ones are breaks), each
+    // counted in the step it began in.
+    let mut input_ts: Vec<i64> = events
+        .iter()
+        .filter(|e| matches!(e.kind.as_str(), "click" | "shortcut" | "keycount" | "typed" | "scroll"))
+        .map(|e| e.ts)
+        .collect();
+    input_ts.sort_unstable();
+    let mut waits: HashMap<i64, i64> = HashMap::new();
+    for w in input_ts.windows(2) {
+        let gap = w[1] - w[0];
+        if (procedure::WAIT_FROM_MS..300_000).contains(&gap) {
+            if let Some(s) = steps.iter().find(|s| w[0] >= s.started_at && w[0] <= s.ended_at) {
+                let e = waits.entry(s.id).or_default();
+                *e = (*e).max(gap);
+            }
+        }
+    }
+    let steps = steps
+        .iter()
+        .map(|s| {
+            let within = |e: &&handoff_store::Event| e.ts >= s.started_at && e.ts <= s.ended_at;
+            RunStep {
+                run_id: run.id,
+                step_id: s.id,
+                started_at: s.started_at,
+                ended_at: s.ended_at,
+                app: s.app.clone(),
+                window_title: s.frame_id.and_then(|f| titles.get(&f)).unwrap_or(&"").to_string(),
+                title: s.title.clone(),
+                description: s.description.clone(),
+                targets: events
+                    .iter()
+                    .filter(within)
+                    .filter(|e| e.kind == "click")
+                    .filter_map(|e| handoff_export::click_target(e)?.get("label")?.as_str().map(String::from))
+                    .collect(),
+                shortcuts: events.iter().filter(within).filter(|e| e.kind == "shortcut").filter_map(|e| e.keys.clone()).collect(),
+                notes: notes.iter().filter(|n| n.covers(s.started_at, s.ended_at)).map(|n| n.text.clone()).collect(),
+                frame_id: s.frame_id,
+                confidence: s.confidence,
+                wait_ms: waits.get(&s.id).copied().unwrap_or(0),
+            }
+        })
+        .collect();
+    Ok(Some(RunSteps { run_id: run.id, started_at: run.started_at, steps }))
 }
 
 /// The task's corrections, oldest first; one that cannot be read is left out.

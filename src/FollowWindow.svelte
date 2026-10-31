@@ -12,6 +12,31 @@
   let view = $state<FollowView | null>(null);
   let error = $state("");
   let zoomed = $state(false);
+  // Recording while following, to check the guide.
+  let recording = $state(false);
+
+  async function refreshRecording() {
+    recording = (await api.recordingStatus().catch(() => null)) !== null;
+  }
+
+  async function recordWhileFollowing() {
+    error = "";
+    try {
+      await api.followRecord();
+      recording = true;
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function stopRecording() {
+    try {
+      await api.followStop();
+    } catch (e) {
+      error = errorText(e);
+    }
+    recording = false;
+  }
 
   const guide = $derived(view?.guide ?? null);
   const page = $derived(guide && view ? guide.pages[view.page] : null);
@@ -54,6 +79,7 @@
   onMount(() => {
     useSystemAccent();
     load();
+    refreshRecording();
     const loaded = listen("follow-load", load);
     const advanced = listen<number>("follow-advance", (e) => {
       if (view) view = { ...view, page: e.payload };
@@ -84,7 +110,12 @@
   });
 </script>
 
-<svelte:window onfocus={useSystemAccent} />
+<svelte:window
+  onfocus={() => {
+    useSystemAccent();
+    refreshRecording();
+  }}
+/>
 
 <main>
   {#if !guide}
@@ -146,6 +177,14 @@
       </label>
       {#if view.watching}
         <p class="muted tiny">Handoff watches which window is in front and what you click, only while this is on, and keeps none of it.</p>
+      {/if}
+      {#if recording}
+        <div class="rec">
+          <span class="small">Recording while you follow, to check the guide.</span>
+          <button class="small" onclick={stopRecording}>Stop</button>
+        </div>
+      {:else}
+        <button class="small rec-start" onclick={recordWhileFollowing}>Record while I follow</button>
       {/if}
       <div class="buttons">
         <button class="secondary" disabled={view.page === 0} onclick={() => go(view!.page - 1)}>Back</button>
@@ -270,6 +309,15 @@
   }
   footer p {
     margin: 0;
+  }
+  .rec {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .rec-start {
+    justify-self: start;
   }
   .buttons {
     display: flex;

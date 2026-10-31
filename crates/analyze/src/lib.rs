@@ -1,6 +1,7 @@
 //! Analysis of recorded runs: duration statistics, idle gaps, step segmentation, OCR and
 //! model-written step descriptions through Ollama.
 
+pub mod check;
 pub mod duration;
 pub mod idle;
 pub mod llm;

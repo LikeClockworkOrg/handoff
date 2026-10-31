@@ -52,6 +52,8 @@ pub struct FollowStep {
     pub scrolls: Vec<String>,
     /// Names of the controls clicked in the step.
     pub targets: Vec<String>,
+    /// How long the step took when recorded (usually, for a procedure).
+    pub duration_ms: Option<i64>,
 }
 
 fn s(v: &Value) -> String {
@@ -124,6 +126,7 @@ pub fn read_guide(dir: &Path) -> anyhow::Result<Guide> {
                                 .as_array()
                                 .map(|a| a.iter().map(|c| s(&c["target"]["label"])).filter(|l| !l.is_empty()).collect())
                                 .unwrap_or_default(),
+                            duration_ms: st["duration_ms"].as_i64(),
                         }],
                     })
                     .collect()
@@ -153,6 +156,7 @@ fn procedure_pages(dir: &Path, p: &Value) -> Vec<Page> {
             notes: strings(&st["notes"]),
             scrolls: Vec::new(),
             targets: strings(&st["targets"]),
+            duration_ms: st["median_ms"].as_i64(),
         };
         let group = st["group"].as_i64();
         if kind == "alternative" && group.is_some() && group == last_group {
@@ -222,6 +226,7 @@ mod tests {
             notes: Vec::new(),
             scrolls: Vec::new(),
             targets: targets.iter().map(|t| t.to_string()).collect(),
+            duration_ms: None,
         }
     }
 
@@ -297,5 +302,69 @@ mod tests {
         assert_eq!(pack.pack.len(), 1, "only guides that are there");
         assert!(pack.pages.is_empty());
         assert!(read_guide(&dir.path().join("missing")).is_err());
+    }
+}
+
+/// The report of checking a guide by following it, for its author, as Markdown.
+pub fn check_report(guide_title: &str, date: &str, findings: &[handoff_analyze::check::Finding]) -> String {
+    use handoff_analyze::check::FindingKind;
+    let mut md = format!("# Checking “{guide_title}”\n\n");
+    md.push_str(&format!(
+        "Someone followed the guide on {date} while Handoff recorded, and what they did was compared with its steps.\n\n"
+    ));
+    if findings.is_empty() {
+        md.push_str("They did every step of the guide, in about the time it says, and nothing else. Nothing to change.\n");
+        return md;
+    }
+    for (kind, heading) in [
+        (FindingKind::NotFound, "Steps not done when following it"),
+        (FindingKind::Slow, "Steps that took much longer"),
+        (FindingKind::Added, "Steps done that the guide does not have"),
+    ] {
+        let these: Vec<_> = findings.iter().filter(|f| f.kind == kind).collect();
+        if these.is_empty() {
+            continue;
+        }
+        md.push_str(&format!("## {heading}\n\n"));
+        for f in these {
+            let n = f.step.map(|s| format!("Step {s}: ")).unwrap_or_default();
+            md.push_str(&format!("- **{n}{}.** {}\n", f.title.trim_end_matches('.'), f.detail));
+        }
+        md.push('\n');
+    }
+    md.push_str("Each is worth a look: a missing or slow step may need a clearer instruction or screenshot; a step that was added may belong in the guide.\n");
+    md
+}
+
+/// Write the report as `check-<date>.md` and `.pdf` into `dir`; returns the PDF's path.
+pub fn write_check_report(dir: &Path, guide_title: &str, date: &str, findings: &[handoff_analyze::check::Finding]) -> anyhow::Result<std::path::PathBuf> {
+    let md = check_report(guide_title, date, findings);
+    let stem = format!("check-{}-{}", crate::slug(guide_title), crate::slug(date));
+    std::fs::write(dir.join(format!("{stem}.md")), &md)?;
+    let pdf = dir.join(format!("{stem}.pdf"));
+    crate::pdf::write(&md, dir, &format!("Checking {guide_title}"), &pdf)?;
+    Ok(pdf)
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+    use handoff_analyze::check::{Finding, FindingKind};
+
+    #[test]
+    fn the_report_groups_what_was_found() {
+        let f = [
+            Finding { kind: FindingKind::Slow, step: Some(2), title: "Approve the supplier".into(), detail: "Took 6 min, against about 20 s in the guide.".into() },
+            Finding { kind: FindingKind::Added, step: None, title: "Connect to the VPN".into(), detail: "Done when following the guide, but not in it.".into() },
+        ];
+        let md = check_report("Approve a new supplier", "31 Oct 2026", &f);
+        assert!(md.starts_with("# Checking “Approve a new supplier”"));
+        assert!(md.contains("## Steps that took much longer\n\n- **Step 2: Approve the supplier.** Took 6 min"));
+        assert!(md.contains("## Steps done that the guide does not have\n\n- **Connect to the VPN.**"));
+        assert!(!md.contains("Steps not done"));
+        assert!(check_report("X", "today", &[]).contains("Nothing to change"));
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = write_check_report(dir.path(), "Approve a new supplier", "31 Oct 2026", &f).unwrap();
+        assert!(std::fs::read(pdf).unwrap().starts_with(b"%PDF-"));
     }
 }

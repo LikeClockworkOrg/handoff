@@ -177,14 +177,7 @@ print('condition:', s[0]['condition'])" "$PJSON" "$ANSWER"
 ax press Handoff AXButton "Export procedure…" >/dev/null || die "Export procedure button"
 sleep 2
 front Handoff
-osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}' >/dev/null
-sleep 1
-osascript -e 'tell application "System Events" to keystroke "a" using command down' >/dev/null
-osascript -e "tell application \"System Events\" to keystroke \"$EXPORT\"" >/dev/null
-sleep 0.5
-osascript -e 'tell application "System Events" to key code 36' >/dev/null
-sleep 1.5
-osascript -e 'tell application "System Events" to key code 36' >/dev/null
+choose_folder "$EXPORT"
 wait_for 30 sh -c "ls '$EXPORT'/*procedure*/guide.md" || die "export folder"
 OUT=$(dirname "$(ls "$EXPORT"/*procedure*/guide.md | head -n 1)")
 log "exported to $OUT"
@@ -313,14 +306,7 @@ sleep 0.5
 ax press Handoff AXButton "Export 1 task…" >/dev/null || die "Export pack button"
 sleep 2
 front Handoff
-osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}' >/dev/null
-sleep 1
-osascript -e 'tell application "System Events" to keystroke "a" using command down' >/dev/null
-osascript -e "tell application \"System Events\" to keystroke \"$PACK\"" >/dev/null
-sleep 0.5
-osascript -e 'tell application "System Events" to key code 36' >/dev/null
-sleep 1.5
-osascript -e 'tell application "System Events" to key code 36' >/dev/null
+choose_folder "$PACK"
 wait_for 60 sh -c "ls '$PACK'/handover-*/pack.json" || die "pack folder"
 PDIR=$(dirname "$(ls "$PACK"/handover-*/pack.json | head -n 1)")
 log "pack in $PDIR: $(ls "$PDIR" | tr '\n' ' ')"

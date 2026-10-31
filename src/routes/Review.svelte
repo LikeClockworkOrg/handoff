@@ -11,6 +11,7 @@
     errorText,
     type RunDetail,
     type FrameView,
+    type GuideCheck,
     type Step,
     type ExportResult,
     included,
@@ -56,6 +57,34 @@
 
   const counted = $derived(detail?.run.status === "final");
 
+  // A recording made while following a guide: what it found about the guide.
+  let check = $state<GuideCheck | null>(null);
+  let checkSaved = $state<string | null>(null);
+
+  async function loadCheck() {
+    try {
+      check = await api.guideCheck(runId);
+    } catch {
+      check = null; // not written yet: the panel says so below
+    }
+  }
+
+  async function saveCheck() {
+    error = "";
+    try {
+      const dest = await open({ directory: true, multiple: false, title: "Where should the report for the guide's author go?" });
+      if (!dest) return;
+      checkSaved = await api.saveGuideCheck(runId, dest as string);
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  // The guide may have been written since Review opened: check again on reaching Export.
+  $effect(() => {
+    if (stage === "export") loadCheck();
+  });
+
   // The runs the task's procedure was built from, when it has one.
   let procedureRuns = $state<number[] | null>(null);
 
@@ -67,6 +96,7 @@
         api.listSteps(runId),
         api.getSettings().then((s) => s.capture_typed_text),
       ]);
+      await loadCheck();
       const p = (await api.getProcedure(detail.task.id)).procedure;
       procedureRuns = p ? [...p.runs, ...p.excluded] : null;
     } catch (e) {
@@ -457,7 +487,35 @@
         </div>
       {/if}
     </div>
-    {#if procedureRuns !== null && !procedureRuns.includes(runId) && steps.filter(included).length > 0}
+    {#if check}
+      <div class="panel">
+        <h2>Checking the guide</h2>
+        {#if check.guide_missing}
+          <p class="muted">This recording followed “{check.guide_title}”, whose folder is not there any more ({check.guide_dir}).</p>
+        {:else if check.findings.length === 0}
+          <p>Every step of “{check.guide_title}” was done, in about the time it says, and nothing else. Nothing to change.</p>
+        {:else}
+          <p class="muted">What happened when “{check.guide_title}” was followed, for the person who wrote it:</p>
+          <ul class="plain findings">
+            {#each check.findings as f, k (k)}
+              <li>
+                <span>
+                  <strong>{f.kind === "not_found" ? "Not done" : f.kind === "slow" ? "Slow" : "Added"}:</strong>
+                  {f.step ? `step ${f.step}, ` : ""}{f.title}. <span class="muted">{f.detail}</span>
+                </span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if !check.guide_missing}
+          <div class="done-actions">
+            <button class="secondary" onclick={saveCheck}>Save the report…</button>
+            {#if checkSaved}<button class="secondary" onclick={() => revealItemInDir(checkSaved!)}>Show in Finder</button>{/if}
+          </div>
+        {/if}
+      </div>
+    {/if}
+    {#if procedureRuns !== null && !procedureRuns.includes(runId) && steps.filter(included).length > 0 && !check}
       <div class="panel">
         <h2>Procedure</h2>
         <p class="muted">

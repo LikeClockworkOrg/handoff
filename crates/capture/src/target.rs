@@ -233,7 +233,7 @@ mod linux {
             .ok()
     }
 
-    async fn listen() -> atspi::AtspiResult<()> {
+    async fn listen() -> atspi::Result<()> {
         use futures_lite::StreamExt;
         // Toolkits expose their controls only when someone asks: GNOME does by default, KDE and
         // others when a screen reader or a tool like this one asks.

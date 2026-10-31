@@ -208,6 +208,90 @@ pub fn follow_watch(app: AppHandle, on: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Record while following: an ordinary recording of the task, marked as a check of this guide.
+#[tauri::command]
+pub fn follow_record(app: AppHandle) -> Result<(), String> {
+    let (dir, title) = {
+        let guard = FOLLOWING.lock().unwrap();
+        let f = guard.as_ref().ok_or("No guide is being followed.")?;
+        (f.guide.dir.clone(), f.guide.title.clone())
+    };
+    let info = super::record::start_task(&app, &title)?;
+    let state = app.state::<crate::state::AppState>();
+    state.store.lock().unwrap().set_run_follow(info.run_id, &dir, &title).map_err(err)?;
+    tracing::info!(run = info.run_id, "recording while following a guide");
+    Ok(())
+}
+
+/// Stop the recording made while following and open its Review in the main window, as the menu
+/// bar's "Stop and review" does: the guide's check is on its Export step.
+#[tauri::command]
+pub fn follow_stop(app: AppHandle) -> Result<(), String> {
+    let summary = super::record::stop_current(&app)?.ok_or("Nothing is recording.")?;
+    let _ = app.emit("recording-finished", &summary);
+    crate::tray::show_main(&app);
+    let _ = app.emit("open-review", summary.run_id);
+    Ok(())
+}
+
+/// For a run made while following a guide: what the guide's author should look at.
+#[derive(Debug, Clone, Serialize)]
+pub struct GuideCheck {
+    pub guide_title: String,
+    pub guide_dir: String,
+    pub findings: Vec<handoff_analyze::check::Finding>,
+    /// The guide's folder is not there any more (followed from a drive since removed).
+    pub guide_missing: bool,
+}
+
+fn check_of(store: &handoff_store::Store, run_id: i64) -> Result<Option<GuideCheck>, String> {
+    use handoff_analyze::check::{compare, GuideStep};
+    let Some((dir, title)) = store.run_follow(run_id).map_err(err)? else { return Ok(None) };
+    let guide = match read_guide(std::path::Path::new(&dir)) {
+        Ok(g) => g,
+        Err(_) => return Ok(Some(GuideCheck { guide_title: title, guide_dir: dir, findings: Vec::new(), guide_missing: true })),
+    };
+    let run = store.run(run_id).map_err(err)?;
+    let Some(steps) = super::procedure::run_steps(store, &run)? else {
+        return Err("Write the guide for this recording first: the check compares its steps.".into());
+    };
+    let guide_steps: Vec<GuideStep> = guide
+        .pages
+        .iter()
+        .flat_map(|p| {
+            p.choices.iter().map(move |c| GuideStep {
+                title: c.title.clone(),
+                app: c.app.clone(),
+                window_title: c.window_title.clone(),
+                targets: c.targets.clone(),
+                duration_ms: c.duration_ms,
+                optional: p.kind != "core",
+            })
+        })
+        .collect();
+    Ok(Some(GuideCheck { guide_title: title, guide_dir: dir, findings: compare(&guide_steps, &steps), guide_missing: false }))
+}
+
+/// The check of the guide a run followed, if it followed one.
+#[tauri::command]
+pub fn guide_check(state: tauri::State<crate::state::AppState>, run_id: i64) -> Result<Option<GuideCheck>, String> {
+    check_of(&state.store.lock().unwrap(), run_id)
+}
+
+/// Write the check as a report (Markdown and PDF) into `dest`, for the guide's author.
+#[tauri::command]
+pub fn save_guide_check(state: tauri::State<crate::state::AppState>, run_id: i64, dest: String) -> Result<String, String> {
+    let store = state.store.lock().unwrap();
+    let check = check_of(&store, run_id)?.ok_or("This recording did not follow a guide.")?;
+    let run = store.run(run_id).map_err(err)?;
+    let date = chrono::DateTime::from_timestamp_millis(run.started_at)
+        .map(|d| d.with_timezone(&chrono::Local).format("%-d %b %Y").to_string())
+        .unwrap_or_default();
+    let pdf = handoff_export::follow::write_check_report(std::path::Path::new(&dest), &check.guide_title, &date, &check.findings).map_err(err)?;
+    tracing::info!(run = run_id, findings = check.findings.len(), "guide check saved");
+    Ok(pdf.display().to_string())
+}
+
 /// Stop following: the window closes and nothing more is read.
 #[tauri::command]
 pub fn follow_close(app: AppHandle) {
@@ -240,6 +324,7 @@ mod tests {
                 notes: Vec::new(),
                 scrolls: Vec::new(),
                 targets: vec![target.into()],
+                duration_ms: None,
             }],
         }
     }

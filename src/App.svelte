@@ -76,11 +76,16 @@
   {:else if nav.tab === "library"}
     <Library />
   {:else if nav.tab === "review" && nav.reviewRunId !== null}
-    <Review runId={nav.reviewRunId} />
+    <!-- A fresh Review for each recording: it loads its run when it opens. -->
+    {#key nav.reviewRunId}
+      <Review runId={nav.reviewRunId} />
+    {/key}
   {:else if nav.tab === "report"}
     <Report />
   {:else if nav.tab === "procedure" && nav.procedureTaskId !== null}
-    <ProcedureView taskId={nav.procedureTaskId} />
+    {#key nav.procedureTaskId}
+      <ProcedureView taskId={nav.procedureTaskId} />
+    {/key}
   {:else}
     <Settings />
   {/if}
