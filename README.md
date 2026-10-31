@@ -86,7 +86,10 @@ for the tools that were considered first.
 | After M4 | Keys into password fields never kept, personal details blurred in screenshots automatically, PDF export, procedure corrections, handover pack |
 | M5 | Scrolling in guides ("Scroll down to …"), editing the guide (move, merge, split, choose the screenshot, box, arrow, crop), Word and Notion exports for Confluence, SharePoint, Google Docs and Notion; still to do: the notarised release |
 | M6 | Questions about the latest recording, waits and unclear steps; Compare with the procedure; procedure versions and What changed; search across the library |
-| Next | M7 Windows and Linux made real (password fields, click targets, hand-run test kits); M8 follow along and testing a guide by following it; M9 short clips and a shared library: see [docs/plan-later.md](docs/plan-later.md) |
+| M7 | Windows and Linux: password fields recognised (UI Automation, AT-SPI), click targets, Handoff's own windows left out; checked without CI by a Windows type-check and the Linux CI job in Docker. Not yet run by hand on either |
+| M8 | Follow along: walk through any exported guide in a window beside the work, moving on by itself if wanted; check a guide by following it, with a report for its author |
+| M9 | A shared library from a folder the team syncs; short clips of drags |
+| Next | The notarised release (Apple secrets), update checks, Windows and Linux by hand, clips of hover menus: see [docs/plan-later.md](docs/plan-later.md) |
 
 ## Installing
 
