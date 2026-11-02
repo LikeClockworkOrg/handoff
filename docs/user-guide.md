@@ -164,6 +164,24 @@ after the task and the date. Inside:
 Leave **Count this run** ticked so the recording counts toward how long the task usually takes;
 **Count without exporting** does that without writing a guide.
 
+### A video overview
+
+Turn on **Also make a video overview** before exporting (Handoff remembers it), or press **Make
+a video overview** after. Handoff makes `overview.mp4`, about a minute long, in the guide's
+folder, and `guide.html` shows it at the top. It walks through the steps: each screenshot, the
+view moving in to where you clicked, and a short caption ("Open the supplier portal"). Someone
+taking the task over can watch it once to see the shape of the task before following the guide.
+
+- It is made only from the exported guide: blurred and hidden areas stay blurred, and deleted
+  screenshots are not in it.
+- The captions are written by the local model from the steps' own text, in a few seconds. Without
+  a model, or where the model's caption is not good enough, the step's title is used. **Edit
+  captions** lets you change any of them, then **Make again** (the model is not asked again).
+- Long guides are kept to about a minute and a half: steps done only sometimes are left out first
+  (the closing card says how many), then each step is shown a little shorter.
+- Making it takes 10 to 40 seconds and nothing leaves the computer. A guide in the shared
+  library gets its video from the **Video** button in the Library.
+
 Nothing you record leaves the computer. Handoff goes online only to download a model you ask
 for; **Offline mode** in Settings stops even that. It reads the mouse and keyboard only while
 recording (and for 20 seconds after Settings opens, to check they work). [network.md](network.md) lists every

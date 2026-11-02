@@ -16,6 +16,8 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 CACHE=${HANDOFF_LINUX_CACHE:-$([ -d /Volumes/Globx ] && echo /Volumes/Globx/handoff-linux-cache || echo "$HOME/.cache/handoff-linux")}
 mkdir -p "$CACHE/target" "$CACHE/registry" "$CACHE/git" "$CACHE/npm" "$CACHE/work"
+# Tauri checks the bundled ffmpeg is there when it builds.
+scripts/fetch-ffmpeg.sh x86_64-unknown-linux-gnu >/dev/null
 docker build -q -t handoff-linux-ci -f scripts/linux-ci.Dockerfile scripts >/dev/null
 docker run --rm \
   -v "$ROOT":/src:ro \

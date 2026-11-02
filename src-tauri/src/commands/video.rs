@@ -1,0 +1,176 @@
+//! The video overview of an exported guide (docs/plan-video.md): captions from the local model
+//! (or the step titles), then `overview.mp4` made by the bundled ffmpeg.
+
+use super::err;
+use crate::AppState;
+use handoff_export::follow::{read_guide, Guide};
+use handoff_export::video::{self, captions};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Emitter, State};
+
+/// Progress for the export panel: "Writing captions…", then "Making the video: step 4 of 12".
+#[derive(Debug, Clone, Serialize)]
+pub struct VideoProgress {
+    pub dir: String,
+    pub phase: &'static str,
+    pub step: usize,
+    pub steps: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Overview {
+    pub path: String,
+    /// One per step of the guide, as shown in the video.
+    pub captions: Vec<CaptionRow>,
+    /// The model that wrote the captions; `None` when they are the step titles or were edited.
+    pub model: Option<String>,
+    /// How many of the captions the model wrote; the others are step titles.
+    pub from_model: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CaptionRow {
+    pub title: String,
+    pub caption: String,
+}
+
+/// The bundled ffmpeg: Tauri puts it beside the app's own executable.
+fn ffmpeg() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(err)?;
+    let name = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+    let path = exe.parent().map(|d| d.join(name)).ok_or("no folder for the app")?;
+    if !path.exists() {
+        return Err("The video encoder is missing from this copy of Handoff. Reinstall Handoff to make videos.".into());
+    }
+    Ok(path)
+}
+
+fn guide_in(dir: &str) -> Result<Guide, String> {
+    let guide = read_guide(Path::new(dir)).map_err(err)?;
+    if !guide.pack.is_empty() {
+        return Err("This is a handover pack: make a video of each guide in it instead.".into());
+    }
+    Ok(guide)
+}
+
+fn rows(guide: &Guide, caps: &[String]) -> Vec<CaptionRow> {
+    guide
+        .pages
+        .iter()
+        .zip(caps)
+        .map(|(p, c)| CaptionRow { title: p.choices.first().map(|s| s.title.clone()).unwrap_or_default(), caption: c.clone() })
+        .collect()
+}
+
+/// Captions from the local model, checked; `None` for any it did not write well, and all `None`
+/// when there is no model.
+async fn from_model(state: &State<'_, AppState>, guide: &Guide) -> (Vec<Option<String>>, Option<String>, usize) {
+    let preferred = state.store.lock().unwrap().setting("model").ok().flatten();
+    let Some(engine) = handoff_analyze::llm::engine::choose(preferred.as_deref()).await else {
+        return (Vec::new(), None, 0);
+    };
+    let mut out = Vec::with_capacity(guide.pages.len());
+    let mut from = 0;
+    while from < guide.pages.len() {
+        let to = (from + captions::PER_CALL).min(guide.pages.len());
+        let prompt = captions::user_prompt(guide, from, to);
+        match engine.chat_json(captions::SYSTEM, &prompt).await {
+            Ok(v) => out.extend(captions::parse(&v, guide, from, to)),
+            Err(e) => {
+                tracing::warn!(error = %e, "video captions: the model did not answer; using step titles");
+                out.extend((from..to).map(|_| None));
+            }
+        }
+        from = to;
+    }
+    let written = out.iter().filter(|c| c.is_some()).count();
+    tracing::info!(model = %engine.label(), written, steps = guide.pages.len(), "video captions written");
+    (out, (written > 0).then(|| engine.label()), written)
+}
+
+async fn render(app: &AppHandle, guide: Guide, caps: Vec<String>) -> Result<String, String> {
+    let ffmpeg = ffmpeg()?;
+    let dir = guide.dir.clone();
+    let app = app.clone();
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        video::make(&guide, &caps, &ffmpeg, |step, steps| {
+            let _ = app.emit("video-progress", VideoProgress { dir: guide.dir.clone(), phase: "video", step, steps });
+        })
+    })
+    .await
+    .map_err(err)?
+    .map_err(|e| {
+        tracing::warn!(error = %e, dir, "video overview failed");
+        err(e)
+    })?;
+    tracing::info!(path = %path.display(), "video overview made");
+    Ok(path.display().to_string())
+}
+
+/// Make the video overview of the guide exported to `dir`: captions saved with the guide when
+/// they still fit its steps, else written now by the local model (or the step titles).
+#[tauri::command]
+pub async fn make_overview(app: AppHandle, state: State<'_, AppState>, dir: String) -> Result<Overview, String> {
+    let guide = guide_in(&dir)?;
+    let gdir = PathBuf::from(&guide.dir);
+    let (caps, model, from_model) = match captions::load(&gdir, &guide) {
+        Some(saved) => (saved, None, 0),
+        None => {
+            let _ = app.emit("video-progress", VideoProgress { dir: guide.dir.clone(), phase: "captions", step: 0, steps: guide.pages.len() });
+            let (written, model, n) = from_model(&state, &guide).await;
+            (captions::complete(&guide, &written), model, n)
+        }
+    };
+    captions::save(&gdir, &guide, &caps).map_err(err)?;
+    let rows = rows(&guide, &caps);
+    let path = render(&app, guide, caps).await?;
+    Ok(Overview { path, captions: rows, model, from_model })
+}
+
+/// The captions of the guide's video, to edit: saved ones, else the step titles.
+#[tauri::command]
+pub fn overview_captions(dir: String) -> Result<Vec<CaptionRow>, String> {
+    let guide = guide_in(&dir)?;
+    let caps = captions::load(Path::new(&guide.dir), &guide).unwrap_or_else(|| captions::complete(&guide, &[]));
+    Ok(rows(&guide, &caps))
+}
+
+/// Save edited captions and make the video again with them, without the model.
+#[tauri::command]
+pub async fn remake_overview(app: AppHandle, dir: String, edited: Vec<String>) -> Result<Overview, String> {
+    let guide = guide_in(&dir)?;
+    if edited.len() != guide.pages.len() {
+        return Err("The guide's steps have changed: make the video again from the start.".into());
+    }
+    // An emptied caption goes back to the step's title.
+    let caps: Vec<String> = edited
+        .iter()
+        .zip(&guide.pages)
+        .map(|(c, p)| {
+            let c = c.trim();
+            if c.is_empty() { captions::fallback(p.choices.first().map(|s| s.title.as_str()).unwrap_or("")) } else { c.to_string() }
+        })
+        .collect();
+    captions::save(Path::new(&guide.dir), &guide, &caps).map_err(err)?;
+    let rows = rows(&guide, &caps);
+    let path = render(&app, guide, caps).await?;
+    Ok(Overview { path, captions: rows, model: None, from_model: 0 })
+}
+
+/// The guide's video, if it has one.
+#[tauri::command]
+pub fn overview_of(dir: String) -> Option<String> {
+    let p = Path::new(&dir).join(video::FILE);
+    p.exists().then(|| p.display().to_string())
+}
+
+/// Play the guide's video in the computer's own player.
+#[tauri::command]
+pub fn play_overview(dir: String) -> Result<(), String> {
+    let p = Path::new(&dir).join(video::FILE);
+    if !p.exists() {
+        return Err("This guide has no video yet.".into());
+    }
+    tauri_plugin_opener::open_path(&p, None::<&str>).map_err(err)
+}

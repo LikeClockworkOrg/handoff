@@ -34,7 +34,12 @@
               "condition": { "type": ["string", "null"], "description": "When the step is done, only as the person's notes or answers say; null when not known" },
               "notes": { "type": "array", "items": { "type": "string" } },
               "median_ms": { "type": "integer" },
-              "image": { "type": ["string", "null"], "description": "Relative path of the step's screenshot, clicks marked" }
+              "image": { "type": ["string", "null"], "description": "Relative path of the step's screenshot, clicks marked" },
+              "clicks": {
+                "type": "array",
+                "description": "Where the clicks are on the screenshot, in its pixels",
+                "items": { "type": "object", "properties": { "image": { "type": "object", "properties": { "x": { "type": "integer" }, "y": { "type": "integer" } } } } }
+              }
             }
           }
         }

@@ -9,6 +9,16 @@ and Linux and attaches them to a draft release, which is published by hand.
 2. `git tag -a v0.3.0 -m "Handoff 0.3.0" && git push origin v0.3.0`.
 3. When the four builds finish, check the draft on the Releases page and publish it.
 
+## The bundled ffmpeg
+
+The video overview's encoder is not built by the release workflow: `scripts/build-ffmpeg.sh`
+builds all four on a Mac (Docker for Linux, MinGW for Windows) and the binaries, their sources
+and licences go on a GitHub release `ffmpeg-<version>`. The workflows run
+`scripts/fetch-ffmpeg.sh`, which downloads the one each build needs and checks it against the
+sums written in that script. To update ffmpeg: change the versions and sums in
+`build-ffmpeg.sh`, run it, publish the new `ffmpeg-<version>` release, and update `VERSION` and
+`SUMS` in `fetch-ffmpeg.sh`.
+
 ## Signing and notarising the macOS app
 
 Without this, macOS warns that it cannot check Handoff, and people must right-click it and choose

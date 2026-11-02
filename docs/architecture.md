@@ -357,6 +357,28 @@ follower's as another and builds a procedure of the two: a step only in the guid
 added, and a shared step that took more than three times as long, and a minute longer, is slow.
 `export::follow::check_report` writes it up. These runs are left out of the task's procedure.
 
+## Video overview
+
+`export::video` (docs/plan-video.md) makes `overview.mp4` from an exported folder, read with
+`follow::read_guide`, which also returns each step's click points (a procedure's playbook now
+carries them too) and clip. `timeline::plan` decides the shots: an opening card, 2.2 to 4.5 s a
+step by caption length, a closing card, and at most 90 s (sometimes-steps dropped first, then
+every step shortened). `frames::render` draws 1280×720 frames at 30 a second: the screenshot
+fitted above a caption band, the camera easing from the whole picture to the first click (at most
+2×, and not past 1.25× the screenshot's own pixels), a drag's GIF played in its place, 300 ms
+cross-fades; a frame is drawn again only when the camera moves. `encode::Encoder` takes the
+frames; `encode::Ffmpeg` pipes them as raw RGBA to the bundled ffmpeg (Tauri `externalBin`,
+beside the app's executable), which writes H.264 to a `.part` file renamed when complete.
+`captions` holds the prompt, the check (at most nine words, numbers and names only from the
+step's own text) and the fallback (the title, up to twelve words); the model call itself is in
+`src-tauri/src/commands/video.rs`, one call per 40 steps. `video::show_in_html` adds the video
+under `guide.html`'s heading.
+
+The ffmpeg binaries are built by `scripts/build-ffmpeg.sh` (ffmpeg and x264 from signed or
+checksummed sources, everything off but rawvideo in, libx264, the mp4 muxer and the file, pipe and
+fd protocols) and kept on the GitHub release `ffmpeg-<version>` with their sources;
+`scripts/fetch-ffmpeg.sh` puts the one for a target in `src-tauri/binaries/` and checks its sum.
+
 ## Shared library
 
 The `shared_library` setting names a folder. `export::follow::list_shared` walks it four levels
