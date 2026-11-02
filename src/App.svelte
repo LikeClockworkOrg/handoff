@@ -44,6 +44,9 @@
 
 <svelte:window onfocus={useSystemAccent} />
 
+<!-- Pinned to the top of the window, so scrolling (or a click that scrolls a field into view)
+     never takes the tabs away. -->
+<header class="bar">
 <div class="tabs" role="tablist" aria-label="Sections" tabindex="-1" onkeydown={keys}>
   {#each tabs as t}
     <button
@@ -69,6 +72,7 @@
     >
   {/if}
 </div>
+</header>
 
 <main>
   {#if nav.tab === "record"}

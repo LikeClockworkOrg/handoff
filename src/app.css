@@ -95,6 +95,21 @@ textarea {
   outline: none;
 }
 
+/* The bar holding the tabs stays at the top of the window while the page scrolls under it; its
+   negative margins reach the window edges past #app's padding. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin: -12px -16px 16px;
+  padding: 12px 16px 8px;
+  background: var(--bg);
+}
+
+.bar .tabs {
+  margin-bottom: 0;
+}
+
 /* Tabs: a compact segmented control, as in a Mac toolbar. */
 .tabs {
   display: flex;

@@ -107,13 +107,9 @@ pub fn build(app: &App) -> tauri::Result<()> {
         .tooltip("Handoff")
         .on_menu_event(|app, event| on_menu(app, event.id.as_ref()))
         .on_tray_icon_event(|tray, event| {
-            // The menu runs inside the click, holding the main thread until it closes; a task
-            // queued now runs just after. See shortcut::reregister.
             if let tauri::tray::TrayIconEvent::Click { .. } = event {
                 let app = tray.app_handle().clone();
-                std::thread::spawn(move || {
-                    let _ = app.run_on_main_thread(wake_hot_keys);
-                });
+                std::thread::spawn(move || wake_hot_keys_after_menu(app));
             }
         })
         .build(app)?;
@@ -121,17 +117,48 @@ pub fn build(app: &App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Wake the hot keys (see [`wake_hot_keys`]) once the menu has closed. Activating Handoff while
+/// its menu is open closes the menu at once: in 0.3.0 the menu flashed and vanished on every
+/// click. Tasks queued for the main thread run even while a menu is open, in the event-tracking
+/// run loop mode, so each try checks that mode and the next try comes a moment later.
+fn wake_hot_keys_after_menu<R: Runtime>(app: AppHandle<R>) {
+    // The click event can come before the menu opens: give it time to open first.
+    std::thread::sleep(Duration::from_millis(300));
+    // Up to ten minutes with the menu open; after that the hot keys wait for the next click.
+    for _ in 0..2400 {
+        let (tx, rx) = std::sync::mpsc::channel();
+        if app.run_on_main_thread(move || {
+            let _ = tx.send(wake_hot_keys());
+        }).is_err()
+        {
+            return;
+        }
+        if rx.recv_timeout(Duration::from_secs(5)) == Ok(true) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
 /// After the menu bar menu has been open, macOS withholds Handoff's hot keys (the shortcuts)
 /// until the app is next activated. The click on the menu counts as the person turning to
 /// Handoff, so activating it now is allowed: activate and hand straight back to the app that was
-/// in front, without bringing any window forward.
-fn wake_hot_keys() {
+/// in front, without bringing any window forward. Returns false, doing nothing, while a menu is
+/// open (activating would close it), so the caller tries again.
+fn wake_hot_keys() -> bool {
     #[cfg(target_os = "macos")]
     if let Some(mtm) = objc2::MainThreadMarker::new() {
-        use objc2_app_kit::{NSApplication, NSApplicationActivationOptions, NSWorkspace};
+        use objc2_app_kit::{NSApplication, NSApplicationActivationOptions, NSEventTrackingRunLoopMode, NSWorkspace};
+        use objc2_foundation::NSRunLoop;
+        let tracking = NSRunLoop::currentRunLoop()
+            .currentMode()
+            .is_some_and(|mode| &*mode == unsafe { NSEventTrackingRunLoopMode });
+        if tracking {
+            return false;
+        }
         let ns = NSApplication::sharedApplication(mtm);
         if ns.isActive() {
-            return;
+            return true;
         }
         let previous = NSWorkspace::sharedWorkspace().frontmostApplication();
         #[allow(deprecated)]
@@ -140,6 +167,7 @@ fn wake_hot_keys() {
             previous.activateWithOptions(NSApplicationActivationOptions::empty());
         }
     }
+    true
 }
 
 fn shown<R: Runtime>(app: &AppHandle<R>) -> (Shown, Option<StatusEvent>) {

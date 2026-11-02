@@ -200,12 +200,13 @@
 </main>
 
 <style>
-  /* The window is the page: no outer padding, and only the step scrolls. */
-  :global(#app) {
+  /* The window is the page: no outer padding, and only the step scrolls. Scoped to this window:
+     the stylesheet is shared, and these rules in the main window take away its scrolling. */
+  :global(html[data-view="follow"] #app) {
     max-width: none;
     padding: 0;
   }
-  :global(body) {
+  :global(html[data-view="follow"] body) {
     overflow: hidden;
   }
   main {

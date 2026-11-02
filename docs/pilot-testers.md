@@ -6,7 +6,7 @@ need for the pilot; the full [user guide](user-guide.md) has the rest.
 
 ## Before you start
 
-- **A Mac with Apple silicon** (M1 or later), macOS 12 or later.
+- **A Mac** with macOS 12 or later. Apple silicon (M1 or later) is tested most.
 - **Permission to record.** Handoff takes screenshots of the window you are working in. If you
   try it on work systems, check that your employer is happy with that, and during the pilot
   please do not record customers' details, health or payment data.
@@ -14,7 +14,7 @@ need for the pilot; the full [user guide](user-guide.md) has the rest.
 
 ## Installing
 
-1. Open `Handoff_0.3.0_aarch64.dmg` and drag Handoff to Applications.
+1. Open `Handoff_0.3.1_aarch64.dmg` (or `Handoff_0.3.1_x64.dmg` on an Intel Mac) and drag Handoff to Applications.
 2. Open Handoff from Applications. It is signed and checked by Apple, so it opens like any other
    app.
 3. On the **Settings** tab, press **Grant** for Screen Recording, Accessibility and Input
