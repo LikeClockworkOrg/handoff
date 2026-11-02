@@ -52,16 +52,29 @@ jobs:
 
       # With the Apple secrets set (docs/releasing.md), tauri-action signs the macOS app with the
       # Developer ID certificate and has Apple notarise it, so it opens without a warning. Without
-      # them the build is unsigned, as before. Windows and Linux ignore them.
-      - uses: tauri-apps/tauri-action@v0
+      # them the build is unsigned. A secret that is not set reaches a step as an empty string,
+      # which Tauri takes for a certificate and fails on, so only secrets that are set are passed.
+      - name: Apple signing secrets, when set
+        if: runner.os == 'macOS'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            value=$(printenv "$name" || true)
+            if [ -n "$value" ]; then
+              { echo "$name<<END_OF_$name"; echo "$value"; echo "END_OF_$name"; } >> "$GITHUB_ENV"
+            fi
+          done
+          [ -n "${APPLE_CERTIFICATE:-}" ] && echo "Signing and notarising." || echo "No Apple secrets: the app is not signed."
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
           releaseName: "Handoff v__VERSION__"

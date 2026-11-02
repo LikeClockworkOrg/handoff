@@ -54,8 +54,12 @@ xcrun notarytool store-credentials handoff --apple-id <your Apple ID email> --te
 ```
 
 It asks for an app-specific password (appleid.apple.com → Sign-In and Security). Then
-`scripts/mac-release.sh` leaves a ready DMG in `target/release/bundle/dmg/`. Upload it to the
-draft release with `gh release upload v<version> <dmg>`.
+`scripts/mac-release.sh` leaves a ready DMG in `target/release/bundle/dmg/`, and
+`scripts/mac-release.sh x86_64-apple-darwin` one for Intel Macs in
+`target/x86_64-apple-darwin/release/bundle/dmg/`. While the release workflow has no Apple
+secrets its Mac builds are unsigned: replace them in the draft with the notarised ones
+(`gh release upload v<version> <dmg> --clobber`, the names match) and delete its
+`Handoff_*.app.tar.gz` files, which are the same unsigned apps.
 
 Notarisation needs the hardened runtime, which blocks the microphone unless the app asks for it:
 `src-tauri/Entitlements.plist` does, for voice notes. Add any new protected resource there.
