@@ -14,7 +14,7 @@ need for the pilot; the full [user guide](user-guide.md) has the rest.
 
 ## Installing
 
-1. Open `Handoff_0.3.1_aarch64.dmg` (or `Handoff_0.3.1_x64.dmg` on an Intel Mac) and drag Handoff to Applications.
+1. Open `Handoff_0.4.0_aarch64.dmg` (or `Handoff_0.4.0_x64.dmg` on an Intel Mac) and drag Handoff to Applications.
 2. Open Handoff from Applications. It is signed and checked by Apple, so it opens like any other
    app.
 3. On the **Settings** tab, press **Grant** for Screen Recording, Accessibility and Input
@@ -50,6 +50,8 @@ Without a model, Handoff still makes the guide, with plain step names you edit y
    **Follow this guide**, which shows one step at a time beside their work.
 4. If you can, record the same task a second time on another day: Handoff then learns which
    steps are always done and which only sometimes.
+5. When exporting, turn on **Also make a video overview**: a short video of the steps for the
+   person taking over. Tell us whether it helped them, and whether the captions made sense.
 
 ## Telling us what happened
 
