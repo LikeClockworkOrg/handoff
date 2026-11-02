@@ -315,6 +315,30 @@ export interface Settings {
   input: { started: boolean; method: string; events_seen: number; error: string | null };
   /** A folder the team shares; its exported guides show in the Library. */
   shared_library: string | null;
+  /** Make the video overview with every export. */
+  video_overview: boolean;
+}
+
+/** One step's caption in the video overview. */
+export interface CaptionRow {
+  title: string;
+  caption: string;
+}
+
+export interface Overview {
+  path: string;
+  captions: CaptionRow[];
+  /** The model that wrote the captions; null when they are step titles or were edited. */
+  model: string | null;
+  /** How many captions the model wrote; the others are step titles. */
+  from_model: number;
+}
+
+export interface VideoProgress {
+  dir: string;
+  phase: "captions" | "video";
+  step: number;
+  steps: number;
 }
 
 export interface SharedGuide {
@@ -544,7 +568,16 @@ export const api = {
   removeExclusion: (id: number) => invoke<void>("remove_exclusion", { id }),
   getSettings: () => invoke<Settings>("get_settings"),
   setSetting: (key: string, value: string) => invoke<void>("set_setting", { key, value }),
+  makeOverview: (dir: string) => invoke<Overview>("make_overview", { dir }),
+  overviewCaptions: (dir: string) => invoke<CaptionRow[]>("overview_captions", { dir }),
+  remakeOverview: (dir: string, edited: string[]) => invoke<Overview>("remake_overview", { dir, edited }),
+  overviewOf: (dir: string) => invoke<string | null>("overview_of", { dir }),
+  playOverview: (dir: string) => invoke<void>("play_overview", { dir }),
 };
+
+export function onVideoProgress(cb: (p: VideoProgress) => void): Promise<UnlistenFn> {
+  return listen<VideoProgress>("video-progress", (e) => cb(e.payload));
+}
 
 export function onStatus(cb: (s: StatusEvent) => void): Promise<UnlistenFn> {
   return listen<StatusEvent>("capture-status", (e) => cb(e.payload));

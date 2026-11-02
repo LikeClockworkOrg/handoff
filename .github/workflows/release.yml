@@ -50,6 +50,17 @@ jobs:
 
       - run: npm ci
 
+      # The bundled ffmpeg for the target being built (docs/plan-video.md).
+      - name: Bundled ffmpeg
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "${{ runner.os }}" in
+            macOS) scripts/fetch-ffmpeg.sh aarch64-apple-darwin x86_64-apple-darwin ;;
+            *) scripts/fetch-ffmpeg.sh ;;
+          esac
+
       # With the Apple secrets set (docs/releasing.md), tauri-action signs the macOS app with the
       # Developer ID certificate and has Apple notarise it, so it opens without a warning. Without
       # them the build is unsigned. A secret that is not set reaches a step as an empty string,

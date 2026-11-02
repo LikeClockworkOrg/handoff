@@ -21,6 +21,7 @@
   import { chooseExportFolder } from "../lib/folders";
   import ConfirmButton from "../lib/ConfirmButton.svelte";
   import StorageNotice from "../lib/StorageNotice.svelte";
+  import VideoOverview from "../lib/VideoOverview.svelte";
 
   let { runId }: { runId: number } = $props();
 
@@ -54,6 +55,15 @@
   let countRun = $state(true);
   let exporting = $state(false);
   let exported = $state<ExportResult | null>(null);
+  // Each export gets a fresh video panel (the folder name stays the same when exporting again).
+  let exports = $state(0);
+  // Make the video overview with every export (Settings remembers it).
+  let videoOn = $state(false);
+
+  function setVideo(on: boolean) {
+    videoOn = on;
+    api.setSetting("video_overview", String(on)).catch((e) => (error = errorText(e)));
+  }
   let typedOn = $state(false);
 
   const counted = $derived(detail?.run.status === "final");
@@ -233,6 +243,7 @@
       const dest = await chooseExportFolder("Where should the guide go?");
       if (!dest) return;
       exported = await api.exportRun(runId, dest as string, typedOn);
+      exports += 1;
       if (countRun && !counted) await api.finalizeRun(runId);
       detail = await api.runDetail(runId);
     } catch (e) {
@@ -262,6 +273,9 @@
   }
 
   onMount(load);
+  onMount(() => {
+    api.getSettings().then((s) => (videoOn = s.video_overview)).catch(() => {});
+  });
 </script>
 
 <StorageNotice />
@@ -478,6 +492,10 @@
           Count this run toward how long the task usually takes
         </label>
       {/if}
+      <label class="switch">
+        <input type="checkbox" checked={videoOn} onchange={(e) => setVideo((e.currentTarget as HTMLInputElement).checked)} />
+        Also make a video overview, about a minute long
+      </label>
       {#if exported}
         <div class="done" role="status">
           <p><strong>Guide saved.</strong> {plural(exported.images, "screenshot")} in <code class="path">{exported.dir}</code></p>
@@ -486,6 +504,9 @@
             <button class="secondary" onclick={reveal}>Show in Finder</button>
           </span>
         </div>
+        {#key exports}
+          <VideoOverview dir={exported.dir} auto={videoOn} />
+        {/key}
       {/if}
     </div>
     {#if check}

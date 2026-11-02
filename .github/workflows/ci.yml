@@ -42,6 +42,13 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      # The bundled ffmpeg (docs/plan-video.md): Tauri checks it is there when building.
+      - name: Bundled ffmpeg
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/fetch-ffmpeg.sh
       - run: npm run check
       - run: npm run build
       - run: scripts/check-css.sh

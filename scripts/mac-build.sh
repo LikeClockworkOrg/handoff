@@ -30,6 +30,9 @@ if [ -n "$identity" ]; then
   echo "Signing with: $identity"
   export APPLE_SIGNING_IDENTITY="$identity"
 fi
+# The bundled ffmpeg for the target (docs/plan-video.md).
+scripts/fetch-ffmpeg.sh ${HANDOFF_TARGET:-}
+
 target_args=""
 out=target/release
 if [ -n "${HANDOFF_TARGET:-}" ]; then

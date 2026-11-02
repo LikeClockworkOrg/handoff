@@ -9,6 +9,7 @@ pub mod report;
 pub mod review;
 pub mod settings;
 pub mod storage;
+pub mod video;
 pub mod voice;
 
 /// Commands return plain strings as errors so the UI can show them verbatim.

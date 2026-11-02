@@ -325,6 +325,8 @@ mod tests {
                 scrolls: Vec::new(),
                 targets: vec![target.into()],
                 duration_ms: None,
+                clicks: Vec::new(),
+                clip: None,
             }],
         }
     }

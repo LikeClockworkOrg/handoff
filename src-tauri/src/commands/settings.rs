@@ -44,6 +44,8 @@ pub struct Settings {
     pub input: InputStatus,
     /// A folder the team shares (a synced drive): its exported guides show in the Library.
     pub shared_library: Option<String>,
+    /// Make the video overview with every export.
+    pub video_overview: bool,
 }
 
 #[tauri::command]
@@ -104,12 +106,13 @@ pub fn get_settings(state: State<AppState>) -> Result<Settings, String> {
         platform: std::env::consts::OS,
         input: input::status(),
         shared_library: store.setting("shared_library").map_err(err)?.filter(|p| !p.is_empty()),
+        video_overview: store.setting("video_overview").map_err(err)?.as_deref() == Some("true"),
     })
 }
 
 #[tauri::command]
 pub fn set_setting(state: State<AppState>, key: String, value: String) -> Result<(), String> {
-    const ALLOWED: &[&str] = &["capture_typed_text", "screenshot_area", "offline", "model", "transcriber", "shared_library"];
+    const ALLOWED: &[&str] = &["capture_typed_text", "screenshot_area", "offline", "model", "transcriber", "shared_library", "video_overview"];
     if !ALLOWED.contains(&key.as_str()) {
         return Err(format!("Unknown setting {key}."));
     }

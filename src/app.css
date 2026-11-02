@@ -27,7 +27,9 @@
   color: var(--text);
   background: var(--bg);
   color-scheme: light dark;
-  scrollbar-gutter: stable;
+  /* Room for the scroll bar on both sides: the margins stay even, and nothing moves when the
+     page becomes long enough to scroll. */
+  scrollbar-gutter: stable both-edges;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -58,6 +60,12 @@
     --muted: -apple-system-secondary-label;
     --line: -apple-system-separator;
   }
+}
+
+/* The note and follow windows do not scroll as a page: no room kept for a scroll bar. */
+html[data-view="note"],
+html[data-view="follow"] {
+  scrollbar-gutter: auto;
 }
 
 * {

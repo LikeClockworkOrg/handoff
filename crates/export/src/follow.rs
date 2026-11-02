@@ -54,6 +54,10 @@ pub struct FollowStep {
     pub targets: Vec<String>,
     /// How long the step took when recorded (usually, for a procedure).
     pub duration_ms: Option<i64>,
+    /// Where the clicks were, in the screenshot's pixels (for the video overview's camera).
+    pub clicks: Vec<[f32; 2]>,
+    /// Absolute path of the step's short clip (an animated GIF), when it has one.
+    pub clip: Option<String>,
 }
 
 fn s(v: &Value) -> String {
@@ -62,6 +66,17 @@ fn s(v: &Value) -> String {
 
 fn strings(v: &Value) -> Vec<String> {
     v.as_array().map(|a| a.iter().map(s).filter(|x| !x.is_empty()).collect()).unwrap_or_default()
+}
+
+/// The clicks' points on the screenshot, from a step's `clicks` list.
+fn click_points(v: &Value) -> Vec<[f32; 2]> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|c| Some([c["image"]["x"].as_f64()? as f32, c["image"]["y"].as_f64()? as f32]))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn image(dir: &Path, v: &Value) -> Option<String> {
@@ -127,6 +142,8 @@ pub fn read_guide(dir: &Path) -> anyhow::Result<Guide> {
                                 .map(|a| a.iter().map(|c| s(&c["target"]["label"])).filter(|l| !l.is_empty()).collect())
                                 .unwrap_or_default(),
                             duration_ms: st["duration_ms"].as_i64(),
+                            clicks: click_points(&st["clicks"]),
+                            clip: image(dir, &st["clip"]),
                         }],
                     })
                     .collect()
@@ -157,6 +174,8 @@ fn procedure_pages(dir: &Path, p: &Value) -> Vec<Page> {
             scrolls: Vec::new(),
             targets: strings(&st["targets"]),
             duration_ms: st["median_ms"].as_i64(),
+            clicks: click_points(&st["clicks"]),
+            clip: image(dir, &st["clip"]),
         };
         let group = st["group"].as_i64();
         if kind == "alternative" && group.is_some() && group == last_group {
@@ -227,6 +246,8 @@ mod tests {
             scrolls: Vec::new(),
             targets: targets.iter().map(|t| t.to_string()).collect(),
             duration_ms: None,
+            clicks: Vec::new(),
+            clip: None,
         }
     }
 

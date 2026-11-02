@@ -15,7 +15,8 @@ serde_json.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 image.workspace = true
-imageproc = { version = "0.27", default-features = false }
+imageproc = { version = "0.27", default-features = false, features = ["text"] }
+ab_glyph = "0.2"
 base64 = "0.22"
 krilla = "0.8"
 ttf-parser = "0.25"

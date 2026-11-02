@@ -10,6 +10,7 @@ pub mod markdown;
 pub mod pack;
 mod pdf;
 pub mod procedure;
+pub mod video;
 
 use handoff_analyze::DurationStats;
 use handoff_store::{Event, Frame, Note, Run, Step, Task};

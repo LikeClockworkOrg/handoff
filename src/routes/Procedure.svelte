@@ -16,6 +16,7 @@
   import NoteComposer from "../lib/NoteComposer.svelte";
   import { chooseExportFolder } from "../lib/folders";
   import { nav } from "../lib/nav.svelte";
+  import VideoOverview from "../lib/VideoOverview.svelte";
 
   // One procedure from every recording of the task: the steps they share, the ones only some
   // have and when, and the alternatives. Questions ask about what nobody has explained yet.
@@ -29,6 +30,14 @@
   let building = $state(false);
   let progress = $state<{ done: number; total: number } | null>(null);
   let exported = $state<ExportResult | null>(null);
+  let exports = $state(0);
+  let videoOn = $state(false);
+  api.getSettings().then((s) => (videoOn = s.video_overview)).catch(() => {});
+
+  function setVideo(on: boolean) {
+    videoOn = on;
+    api.setSetting("video_overview", String(on)).catch((e) => (error = errorText(e)));
+  }
   // What changed since an earlier version.
   let since = $state<number | null>(null);
   let changed = $state<ProcChange[] | null>(null);
@@ -153,6 +162,7 @@
       const dest = await chooseExportFolder("Where should the procedure go?");
       if (!dest) return;
       exported = await api.exportProcedure(taskId, dest as string);
+      exports += 1;
     } catch (e) {
       error = errorText(e);
     }
@@ -434,12 +444,19 @@
       <code>guide.docx</code> (for Confluence, SharePoint or Google Docs), a Notion import zip and
       <code>guide.md</code>, a screenshot for each step and <code>playbook.json</code> with how often each step occurs and when.
     </p>
+    <label class="switch">
+      <input type="checkbox" checked={videoOn} onchange={(e) => setVideo((e.currentTarget as HTMLInputElement).checked)} />
+      Also make a video overview, about a minute long
+    </label>
     <button class="secondary primary" onclick={exportIt}>Export procedure…</button>
     {#if exported}
       <div class="saved">
         <p class="ok-text">Saved in {exported.dir}</p>
         <button class="small" onclick={() => api.followGuide(exported!.dir)}>Follow</button>
       </div>
+      {#key exports}
+        <VideoOverview dir={exported.dir} auto={videoOn} />
+      {/key}
     {/if}
   </div>
 {/if}

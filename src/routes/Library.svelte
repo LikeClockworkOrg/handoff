@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import VideoOverview from "../lib/VideoOverview.svelte";
   import { api, humanize, when, errorText, type TaskSummary, type Run, type PackResult, type SearchResult, type SharedGuide } from "../lib/api";
   import { openReview, openProcedure } from "../lib/nav.svelte";
   import ConfirmButton from "../lib/ConfirmButton.svelte";
@@ -16,6 +17,8 @@
   // The team's shared library folder, when one is set in Settings.
   let shared = $state<SharedGuide[]>([]);
   let sharedError = $state("");
+  // The shared guide whose video panel is open.
+  let videoFor = $state<string | null>(null);
 
   async function loadShared() {
     try {
@@ -337,9 +340,15 @@
             </div>
             <div class="actions">
               <button class="small" onclick={() => api.followGuide(g.dir).catch((e) => (error = errorText(e)))}>Follow</button>
+              {#if g.kind !== "pack"}
+                <button class="small" aria-expanded={videoFor === g.dir} onclick={() => (videoFor = videoFor === g.dir ? null : g.dir)}>Video</button>
+              {/if}
               <button class="small" onclick={() => revealItemInDir(g.dir)}>Show in Finder</button>
             </div>
           </li>
+          {#if videoFor === g.dir}
+            <li class="video-row"><VideoOverview dir={g.dir} /></li>
+          {/if}
         {/each}
       </ul>
     {/if}
@@ -349,6 +358,9 @@
 <style>
   .title {
     margin: 0 0 10px;
+  }
+  .video-row {
+    display: block;
   }
   .shared-chip {
     margin-left: 8px;

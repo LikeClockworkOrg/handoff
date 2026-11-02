@@ -182,6 +182,8 @@ pub fn playbook(input: &ProcedureInput) -> serde_json::Value {
                 "notes": s.notes,
                 "median_ms": s.median_ms,
                 "image": input.images[i].as_ref().map(|_| image_name(i)),
+                // Where the clicks are on that screenshot, as in a recording's playbook.
+                "clicks": input.images[i].as_ref().map(|im| im.points.iter().map(|&(x, y)| json!({ "image": { "x": x, "y": y } })).collect::<Vec<_>>()).unwrap_or_default(),
             })).collect::<Vec<_>>(),
         },
     })

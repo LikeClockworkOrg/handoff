@@ -24,6 +24,9 @@ That is the complete list. Some things that might look like network use, and are
 - **Apple's on-device model** (macOS 26 and later) runs inside macOS on this Mac through the
   FoundationModels framework, which has no network fallback: prompts never leave the computer.
   The model itself is installed and updated by macOS with Apple Intelligence, not by Handoff.
+- **The video encoder** (`ffmpeg`, bundled for the video overview) is built without any network
+  protocol (`--disable-network`, only the file and pipe protocols; `scripts/build-ffmpeg.sh`), so
+  it cannot connect anywhere. Handoff starts it with fixed arguments and hands it frames.
 - **Ollama itself** is a separate program with its own behaviour, such as checking for updates.
   Generating text with a local model does not use the network.
 
