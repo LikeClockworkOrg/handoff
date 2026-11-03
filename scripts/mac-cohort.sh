@@ -1,6 +1,6 @@
 #!/bin/bash
 # The whole macOS cohort: the standard end-to-end run, the noisy session, the scenarios, the menu
-# bar, procedures, password fields, automatic blurring, scrolling, following a guide, the shared library and clips, one after the other, with a summary
+# bar, procedures, password fields, automatic blurring, scrolling, following a guide, the shared library, clips and the video overview, one after the other, with a summary
 # table. About an hour; keep hands off the Mac.
 #
 #   scripts/mac-cohort.sh
@@ -14,7 +14,7 @@ OUT=${HANDOFF_E2E_DIR:-/tmp/handoff-e2e}/cohort-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$OUT"
 status=0
 rows=()
-for suite in mac-e2e mac-e2e-noisy mac-e2e-scenarios mac-e2e-menubar mac-e2e-procedure mac-e2e-password mac-e2e-blur mac-e2e-scroll mac-e2e-follow mac-e2e-clip; do
+for suite in mac-e2e mac-e2e-noisy mac-e2e-scenarios mac-e2e-menubar mac-e2e-procedure mac-e2e-password mac-e2e-blur mac-e2e-scroll mac-e2e-follow mac-e2e-clip mac-e2e-video; do
   start=$(date +%s)
   scripts/$suite.sh >"$OUT/$suite.txt" 2>&1
   code=$?

@@ -3,7 +3,17 @@
 Status: agreed 2 November 2026; built the same day on macOS: the ffmpeg builds and release
 (M10a), the timeline, frames, encoder, Export switch and shared-library button (M10b), and the
 captions with the editor (M10c). Left of M10d: running the video on Windows and Linux by hand
-and the GIF fallback; the end-to-end suite (`scripts/mac-e2e-video.sh`) is still to write.
+and the GIF fallback.
+
+`scripts/mac-e2e-video.sh` (21 checks, 3 November) records a task in Safari, exports it with the
+video on and reads the video back: format, length against the timeline, each step's number and
+caption read off its frame, guide.html, the caption editor and Make again. Its first runs changed
+the design: the model's rewrites of already short step titles were worse than the titles ("Open
+invoices in Acme supplier portal" became "Scroll down to Open invoices. Click button 'Open
+invoices'"), so titles of up to seven words are now the captions as they are and only longer ones
+go to the model; and the caption editor's fields were squeezed inside the shared library's list
+and hidden behind the Review screen's action bar, so it now starts with the first caption centred
+and selected.
 
 A short MP4, about a minute, that flies through an exported guide: each step's screenshot, the
 camera easing in to where the click was, a short caption over it, and the next step. Someone

@@ -1,6 +1,9 @@
-//! The video's captions: up to seven words a step, written by the local model in one call from
-//! the guide's own step text, checked here, and the step's title (shortened) wherever there is
-//! no model or a caption fails its check (docs/plan-video.md, "Captions").
+//! The video's captions, one per step. A step title of up to seven words is the caption as it
+//! is: titles are already short instructions, written by the model and checked by the person,
+//! and a second rewrite only made them worse (a real run turned "Open invoices in Acme supplier
+//! portal" into "Scroll down to Open invoices. Click button 'Open invoices'"). Longer titles are
+//! shortened by the local model in one call, checked here, and the title itself (up to twelve
+//! words) stands in wherever there is no model or a caption fails (docs/plan-video.md).
 
 use crate::follow::Guide;
 use serde::{Deserialize, Serialize};
@@ -18,23 +21,26 @@ pub const MAX_TITLE_WORDS: usize = 12;
 /// Steps per call to the model; longer guides take several.
 pub const PER_CALL: usize = 40;
 
-pub const SYSTEM: &str = "You write captions for a short video that shows the steps of an office \
-task, one caption per step. Each caption is an instruction of at most seven words, starting with \
-a verb, like \"Open the supplier portal\" or \"Export March invoices as CSV\". Use only what the \
-step says: no names of people or companies, numbers, amounts or file names that are not in it, \
-and nothing about how long it takes. Reply with JSON only: \
-{\"captions\": [{\"step\": 1, \"text\": \"...\"}]}, one entry for every step you are given.";
+pub const SYSTEM: &str = "You shorten the step titles of an office task's guide into captions \
+for a short video. For each step you are given, write one instruction of at most seven words that \
+keeps the title's meaning, starting with a verb, like \"Open the supplier portal\" or \"Export \
+March invoices as CSV\". One sentence, no quotation marks. Use only what the title says: no \
+names, numbers, amounts or file names that are not in it, nothing it does not say, and nothing \
+about how long it takes. Reply with JSON only: {\"captions\": [{\"step\": 1, \"text\": \"...\"}]}, \
+one entry for every step you are given.";
 
-/// The steps `from..to` of `guide` for the model: number, title and detail.
-pub fn user_prompt(guide: &Guide, from: usize, to: usize) -> String {
-    let steps: Vec<Value> = guide.pages[from..to]
-        .iter()
-        .enumerate()
-        .filter_map(|(i, p)| {
-            let s = p.choices.first()?;
-            Some(json!({ "step": from + i + 1, "title": s.title, "detail": s.detail }))
-        })
-        .collect();
+fn title_of(guide: &Guide, i: usize) -> &str {
+    guide.pages[i].choices.first().map(|s| s.title.as_str()).unwrap_or("")
+}
+
+/// The pages whose titles are too long to be captions as they are: the ones for the model.
+pub fn to_shorten(guide: &Guide) -> Vec<usize> {
+    (0..guide.pages.len()).filter(|&i| title_of(guide, i).split_whitespace().count() > MAX_WORDS).collect()
+}
+
+/// The steps `pages` of `guide` for the model: number and title.
+pub fn user_prompt(guide: &Guide, pages: &[usize]) -> String {
+    let steps: Vec<Value> = pages.iter().map(|&i| json!({ "step": i + 1, "title": title_of(guide, i) })).collect();
     format!("Task: {}\nSteps:\n{}", guide.title, serde_json::to_string_pretty(&steps).unwrap_or_default())
 }
 
@@ -42,11 +48,18 @@ fn words(t: &str) -> Vec<String> {
     t.split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '’').filter(|w| !w.is_empty()).map(|w| w.to_lowercase()).collect()
 }
 
-/// A caption from the model, cleaned, if it passes: one line, at most seven words, and no
-/// number or name that the step's own text does not have.
+/// A caption from the model, cleaned, if it passes: one sentence on one line, at most nine
+/// words, and no number or name that the step's own text does not have. Quotation marks around
+/// words are dropped.
 pub fn check(caption: &str, title: &str, detail: &str) -> Option<String> {
-    let c = caption.trim().trim_matches(|ch: char| ch == '"' || ch == '“' || ch == '”').trim().trim_end_matches('.').trim();
-    if c.is_empty() || c.contains('\n') || c.split_whitespace().count() > ACCEPT_WORDS {
+    const QUOTES: [char; 6] = ['"', '“', '”', '\'', '‘', '’'];
+    let c = caption.trim().trim_end_matches('.').trim();
+    if c.is_empty() || c.contains('\n') || c.contains(';') || [". ", "? ", "! "].iter().any(|s| c.contains(s)) {
+        return None;
+    }
+    let c = c.split_whitespace().map(|w| w.trim_matches(QUOTES)).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    let c = c.as_str();
+    if c.is_empty() || c.split_whitespace().count() > ACCEPT_WORDS {
         return None;
     }
     let source: HashSet<String> = words(&format!("{title} {detail}")).into_iter().collect();
@@ -81,21 +94,24 @@ pub fn fallback(title: &str) -> String {
     t
 }
 
-/// The model's reply for steps `from..to`, checked: a caption for each step, `None` where the
-/// reply has none or it fails.
-pub fn parse(v: &Value, guide: &Guide, from: usize, to: usize) -> Vec<Option<String>> {
+/// The model's reply for `pages`, checked: each page with its caption, `None` where the reply
+/// has none or it fails.
+pub fn parse(v: &Value, guide: &Guide, pages: &[usize]) -> Vec<(usize, Option<String>)> {
     let list = v["captions"].as_array().cloned().unwrap_or_default();
-    (from..to)
-        .map(|i| {
-            let page = &guide.pages[i];
-            let s = page.choices.first()?;
-            let item = list.iter().find(|c| c["step"].as_u64() == Some(i as u64 + 1))?;
-            check(item["text"].as_str()?, &s.title, &s.detail)
+    pages
+        .iter()
+        .map(|&i| {
+            let caption = guide.pages[i].choices.first().and_then(|s| {
+                let item = list.iter().find(|c| c["step"].as_u64() == Some(i as u64 + 1))?;
+                check(item["text"].as_str()?, &s.title, &s.detail)
+            });
+            (i, caption)
         })
         .collect()
 }
 
-/// Captions for every page, filling gaps (no model, or a failed caption) with the shortened title.
+/// Captions for every page: the model's where it shortened a title, else the title itself (cut at
+/// twelve words). `from_model` is indexed by page and may be shorter than the guide.
 pub fn complete(guide: &Guide, from_model: &[Option<String>]) -> Vec<String> {
     guide
         .pages
@@ -177,6 +193,8 @@ mod tests {
         assert_eq!(check("Email Sarah the totals", t, d), None, "a name the step does not have");
         assert!(check("Check the menu stays open while Finder is front", t, d).is_none(), "a name the step does not have");
         assert!(check("Open the portal and check that every line is there", t, d).is_none(), "too long");
+        assert_eq!(check("Scroll down to Open invoices. Click button 'Open invoices'", t, d), None, "two sentences");
+        assert_eq!(check("Open the 'Acme' supplier portal", t, d).as_deref(), Some("Open the Acme supplier portal"));
         assert_eq!(check("Open the portal and check every line is there", t, d).as_deref(), Some("Open the portal and check every line is there"));
         assert_eq!(check("  ", t, d), None);
     }
@@ -191,17 +209,20 @@ mod tests {
         );
         let g = guide(&["Open the supplier portal", "Download the invoices"]);
         let reply = json!({ "captions": [{ "step": 2, "text": "Download all invoices" }, { "step": 1, "text": "Phone Bob" }] });
-        let parsed = parse(&reply, &g, 0, 2);
-        assert_eq!(parsed, vec![None, Some("Download all invoices".to_string())]);
-        assert_eq!(complete(&g, &parsed), vec!["Open the supplier portal", "Download all invoices"]);
+        let parsed = parse(&reply, &g, &[0, 1]);
+        assert_eq!(parsed, vec![(0, None), (1, Some("Download all invoices".to_string()))]);
+        let by_page: Vec<Option<String>> = parsed.into_iter().map(|(_, c)| c).collect();
+        assert_eq!(complete(&g, &by_page), vec!["Open the supplier portal", "Download all invoices"]);
         assert_eq!(complete(&g, &[]), vec!["Open the supplier portal", "Download the invoices"]);
     }
 
     #[test]
-    fn the_prompt_has_the_steps_text_only() {
-        let g = guide(&["Open the supplier portal", "Download the invoices"]);
-        let p = user_prompt(&g, 1, 2);
-        assert!(p.contains("\"step\": 2") && p.contains("Download the invoices") && !p.contains("Open the supplier portal"));
+    fn only_long_titles_go_to_the_model() {
+        let g = guide(&["Open invoices in Acme supplier portal", "Copy the total from the summary row into the monthly spreadsheet"]);
+        assert_eq!(to_shorten(&g), vec![1]);
+        let p = user_prompt(&g, &to_shorten(&g));
+        assert!(p.contains("\"step\": 2") && p.contains("monthly spreadsheet") && !p.contains("Open invoices"));
+        assert!(!p.contains("invoice 1042"), "the detail stays out: {p}");
     }
 
     #[test]

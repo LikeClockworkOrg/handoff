@@ -174,9 +174,10 @@ taking the task over can watch it once to see the shape of the task before follo
 
 - It is made only from the exported guide: blurred and hidden areas stay blurred, and deleted
   screenshots are not in it.
-- The captions are written by the local model from the steps' own text, in a few seconds. Without
-  a model, or where the model's caption is not good enough, the step's title is used. **Edit
-  captions** lets you change any of them, then **Make again** (the model is not asked again).
+- The captions are the steps' titles. A title longer than seven words is shortened by the local
+  model, in a few seconds; without a model, or where its caption is not good enough, the title is
+  used. **Edit captions** lets you change any of them, then **Make again** (the model is not
+  asked again).
 - Long guides are kept to about a minute and a half: steps done only sometimes are left out first
   (the closing card says how many), then each step is shown a little shorter.
 - Making it takes 10 to 40 seconds and nothing leaves the computer. A guide in the shared

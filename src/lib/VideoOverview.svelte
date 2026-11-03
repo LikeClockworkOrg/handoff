@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { api, errorText, onVideoProgress, type CaptionRow, type VideoProgress } from "./api";
 
@@ -15,6 +15,7 @@
   let error = $state("");
   let editing = $state<CaptionRow[] | null>(null);
   let captionCount = $state(0);
+  let box: HTMLDivElement;
 
   async function make() {
     error = "";
@@ -37,6 +38,13 @@
     error = "";
     try {
       editing = await api.overviewCaptions(dir);
+      // Start on the first caption, in the middle of the window: at the bottom it would sit
+      // behind the Review screen's action bar.
+      await tick();
+      const first = box.querySelector("input");
+      first?.scrollIntoView({ block: "center" });
+      first?.focus();
+      first?.select();
     } catch (e) {
       error = errorText(e);
     }
@@ -81,7 +89,7 @@
   );
 </script>
 
-<div class="video">
+<div class="video" bind:this={box}>
   {#if making}
     <p class="small" role="status">{status}</p>
     <progress max={progress?.steps || 1} value={progress?.phase === "video" ? progress.step : undefined}></progress>
@@ -162,12 +170,23 @@
     display: grid;
     gap: 8px;
   }
+  /* The panel can sit inside a list (the shared library's): its row style must not reach
+     these items, or the fields shrink to their text. */
+  .captions li {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    border: none;
+  }
   .captions label {
     display: grid;
     gap: 2px;
+    margin: 0;
+    font-weight: 400;
   }
   .captions input {
     width: 100%;
+    font-weight: 400;
   }
   .small {
     font-size: 12px;
