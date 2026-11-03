@@ -23,4 +23,6 @@ ttf-parser = "0.25"
 zip = { version = "2.6", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+# For the caption comparison example, which asks the models.
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 tempfile = "3"

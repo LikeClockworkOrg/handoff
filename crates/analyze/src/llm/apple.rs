@@ -133,16 +133,77 @@ async fn on_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) ->
     Wait(shared).await
 }
 
-/// The JSON object in a reply: the model may wrap it in a code fence or a sentence.
+/// The JSON object in a reply: the model may wrap it in a code fence or a sentence, and it
+/// sometimes closes a list with the wrong bracket (`[{…}, {…}}` for `[{…}, {…}]}`), so a reply
+/// that does not parse is mended with [`mend_brackets`] and tried again.
 pub fn json_in(text: &str) -> anyhow::Result<serde_json::Value> {
     let start = text.find('{').ok_or_else(|| anyhow::anyhow!("no JSON in the reply"))?;
     let end = text.rfind('}').ok_or_else(|| anyhow::anyhow!("no JSON in the reply"))?;
-    Ok(serde_json::from_str(&text[start..=end])?)
+    let body = &text[start..=end];
+    match serde_json::from_str(body) {
+        Ok(v) => Ok(v),
+        Err(e) => serde_json::from_str(&mend_brackets(body)).map_err(|_| e.into()),
+    }
+}
+
+/// Closing brackets put right: a closer that does not match the innermost open bracket gets the
+/// missing closers before it, and any still open at the end are closed. Strings are left alone.
+pub fn mend_brackets(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 4);
+    let mut open: Vec<char> = Vec::new();
+    let (mut in_string, mut escaped) = (false, false);
+    for c in text.chars() {
+        if in_string {
+            out.push(c);
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => in_string = true,
+            '{' => open.push('}'),
+            '[' => open.push(']'),
+            '}' | ']' => {
+                // Close what is open inside the bracket this one closes.
+                if open.contains(&c) {
+                    while let Some(top) = open.pop() {
+                        if top == c {
+                            break;
+                        }
+                        out.push(top);
+                    }
+                } else {
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        out.push(c);
+    }
+    while let Some(top) = open.pop() {
+        out.push(top);
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_closed_with_the_wrong_bracket_is_mended() {
+        // As Apple's model wrote it, twice in a row.
+        let reply = r#"{"captions": [{"step": 1, "text": "Open portal"}, {"step": 2, "text": "Pay bills {now}"}}"#;
+        let v = json_in(reply).unwrap();
+        assert_eq!(v["captions"][1]["text"], "Pay bills {now}", "brackets inside strings are left alone");
+        assert_eq!(v["captions"].as_array().unwrap().len(), 2);
+        assert_eq!(mend_brackets(r#"{"a": [1, 2"#), r#"{"a": [1, 2]}"#);
+        assert_eq!(mend_brackets(r#"{"a": "x]"}"#), r#"{"a": "x]"}"#);
+    }
 
     #[test]
     fn json_is_found_in_a_wrapped_reply() {
