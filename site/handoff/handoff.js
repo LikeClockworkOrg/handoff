@@ -1,7 +1,8 @@
 // Handoff's page on likeclockwork.org (page.html). Without this script the page still reads in
 // full: every stage of "How it works" shows, and the download buttons go to the latest release.
-// With it: the download for this computer, the recording window's crossfade, the stage slider,
-// entrances, and the video playing while it is on screen.
+// With it: the download for this computer, the recording window's crossfade, "How it works"
+// held in place while scrolling moves through its stages, entrances, and the video playing
+// while it is on screen.
 // A file of its own because WordPress turns "&&" in a page's inline script into "&#038;&#038;".
 (function () {
   var root = document.querySelector('.ho');
@@ -51,28 +52,61 @@
     run();
   }
 
-  // How it works: the slider swaps the stage.
+  // How it works: on a large enough screen the section holds still while the page scrolls
+  // through its four stages, then moves on. The slider follows, and scrolls to the stage chosen.
   var how = root.querySelector('[data-how]'), track = root.querySelector('[data-how-track]');
   if (how && track) {
+    var section = how.closest('.ho-how'), pin = section.querySelector('.ho-how__pin');
     var stages = all('.ho-how__stage', how), names = all('.ho-how__names li', track);
     var input = track.querySelector('input');
     var fill = el('span', { class: 'ho-how__fill', 'aria-hidden': 'true' });
     track.insertBefore(fill, input);
     var labels = ['Record', 'Check', 'Write', 'Export'];
+    var wide = window.matchMedia('(min-width: 901px) and (min-height: 600px)');
+    var pinned = false, current = -1, target = null, targetTimer = null, queued = false;
     function show(n) {
+      current = n;
       stages.forEach(function (s, i) { s.classList.toggle('is-on', i === n); });
       names.forEach(function (s, i) { s.classList.toggle('is-on', i === n); });
+      input.value = n;
       input.setAttribute('aria-valuetext', labels[n]);
-      track.style.setProperty('--p', (n / 3 * 100) + '%');
-      fill.style.width = 'calc(' + (n / 3) + ' * (100% - 32px))';
+      fill.style.transform = 'scaleX(' + (n / 3) + ')';
     }
-    input.addEventListener('input', function () { show(+input.value); });
-    names.forEach(function (li, i) {
-      li.style.cursor = 'pointer';
-      li.addEventListener('click', function () { input.value = i; show(i); });
-    });
-    track.hidden = false;
+    // How far through the held part of the section the page is, 0 to 1.
+    function travel() {
+      var top = parseFloat(getComputedStyle(pin).top) || 0;
+      var dist = section.offsetHeight - pin.offsetHeight;
+      return { top: top, dist: dist, p: dist > 0 ? Math.min(1, Math.max(0, (top - section.getBoundingClientRect().top) / dist)) : 0 };
+    }
+    function onScroll() {
+      queued = false;
+      if (!pinned) return;
+      var n = Math.min(3, Math.floor(travel().p * 4));
+      if (target !== null) { if (n !== target) return; target = null; }
+      if (n !== current) show(n);
+    }
+    function go(n) {
+      show(n);
+      if (!pinned) return;
+      var t = travel();
+      target = n;
+      clearTimeout(targetTimer);
+      targetTimer = setTimeout(function () { target = null; onScroll(); }, 1200);
+      window.scrollTo({ top: window.scrollY + section.getBoundingClientRect().top - t.top + (n + 0.5) / 4 * t.dist, behavior: reduce ? 'auto' : 'smooth' });
+    }
+    function mode() {
+      pinned = wide.matches;
+      section.classList.toggle('ho-how--pinned', pinned);
+      track.hidden = !pinned;
+      if (pinned) onScroll(); else show(0);
+    }
+    window.addEventListener('scroll', function () { if (!queued) { queued = true; requestAnimationFrame(onScroll); } }, { passive: true });
+    window.addEventListener('resize', onScroll);
+    if (wide.addEventListener) wide.addEventListener('change', mode); else wide.addListener(mode);
+    input.addEventListener('input', function () { go(+input.value); });
+    names.forEach(function (li, i) { li.addEventListener('click', function () { go(i); }); });
     show(0);
+    mode();
   }
 
   // The video overview plays while it is on screen.

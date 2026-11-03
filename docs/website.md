@@ -33,6 +33,10 @@ repository and the site say the same thing:
   published. The workflow needs the repository secret `RELEASES_TOKEN`: a fine-grained token with
   Contents read and write on `handoff-releases` only. Without it the job warns and the script can
   be run by hand: `scripts/mirror-release.sh v0.5.0`.
+- **How it works.** On a screen at least 901 by 600 pixels, with the script, the section holds
+  still while scrolling moves through its four stages (Record, Check, Write, Export), then lets
+  the page move on; the slider under the words follows, and choosing a stage scrolls to it. On a
+  phone, or without the script, the stages simply follow one another.
 - **The download buttons** ask GitHub for the mirror's latest release when the page opens: the
   file for the visitor's computer (both Mac builds; only Chromium browsers can tell an Apple
   silicon Mac from an Intel one), every file with its size, and the SHA-256 checksums. Without
