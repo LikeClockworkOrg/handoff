@@ -4,7 +4,7 @@
 
 .ho {
   --ground: #ffffff;
-  --paper: #edf2f6;
+  --paper: rgba(222, 231, 239, 0.55);   /* #edf2f6 on white, the network faint through it (net.js) */
   --paper-2: #e2e9ef;
   --ink: #13202a;
   --soft: #4b5661;

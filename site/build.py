@@ -11,7 +11,7 @@ Handoff's page and docs from site/handoff/ and docs/.
 Needs markdown-it-py and mdit-py-plugins (scripts/deploy-site.sh makes a virtual environment with
 them): CommonMark, so the docs read as they do on GitHub.
 LikeClockwork's home page is site/likeclockwork/page.html and its Products page products.html,
-sharing home.css and home.js; {{a}} in them is where their files are served.
+sharing home.css and home.js; net.js there draws the network behind every page, these and Handoff's; {{a}} in them is where their files are served.
 The product page is site/handoff/page.html; {{a}} in it is where its files are served and {{d}}
 where the docs are. Each doc is a Markdown file from docs/, so the repository and the site say
 the same thing; links between them are pointed at the site's pages, and links to anything else
@@ -139,7 +139,12 @@ def home_links(assets):
 
 def home_script(assets):
     v = version(HOME / "home.css", HOME / "home.js")
-    return f'<script src="{assets}/home.js?v={v}"></script>\n'
+    return f'<script src="{assets}/home.js?v={v}"></script>\n' + net_script(assets)
+
+
+def net_script(assets):
+    """The network behind every page (site/likeclockwork/net.js), from the home page's files."""
+    return f'<script src="{assets}/net.js?v={version(HOME / "net.js")}"></script>\n'
 
 
 def head_links(assets, v):
@@ -153,6 +158,7 @@ def preview(out):
     out.mkdir(parents=True, exist_ok=True)
     for f in ["handoff.css", "handoff.js"]:
         shutil.copy(SRC / f, out / f)
+    shutil.copy(HOME / "net.js", out / "net.js")
     shutil.copytree(SRC / "img", out / "img", dirs_exist_ok=True)
     v = version(SRC / "handoff.css", SRC / "handoff.js")
 
@@ -164,6 +170,7 @@ def preview(out):
             "<style>body{margin:0}</style></head><body>"
             + body
             + (f'<script src="{assets}/handoff.js?v={v}"></script>' if script else "")
+            + net_script(assets)
             + "</body></html>"
         )
 
@@ -175,7 +182,7 @@ def preview(out):
         (d / "index.html").write_text(doc(f"{title} – Handoff", docs_page(slug, body, "..", "../../index.html"), "../..", False))
     home = out / "home"
     (home / "products").mkdir(parents=True, exist_ok=True)
-    for f in ["home.css", "home.js"]:
+    for f in ["home.css", "home.js", "net.js"]:
         shutil.copy(HOME / f, home / f)
     shutil.copytree(HOME / "img", home / "img", dirs_exist_ok=True)
 
@@ -199,14 +206,15 @@ def wp(out):
     out.mkdir(parents=True, exist_ok=True)
     v = version(SRC / "handoff.css", SRC / "handoff.js")
     links = head_links(LIVE_ASSETS, v)
-    script = f'<script src="{LIVE_ASSETS}/handoff.js?v={v}"></script>\n'
+    net = net_script(LIVE_HOME_ASSETS)
+    script = f'<script src="{LIVE_ASSETS}/handoff.js?v={v}"></script>\n' + net
     wrap = lambda s: "<!-- wp:html -->\n" + s + "<!-- /wp:html -->\n"
     (out / "page.html").write_text(wrap(links + page(LIVE_ASSETS, LIVE_DOCS) + script))
     (out / "docs").mkdir(exist_ok=True)
     titles = []
     for slug, src, _, _ in DOCS:
         title, body = doc_html(src, LIVE_DOCS)
-        (out / "docs" / f"{slug}.html").write_text(wrap(links + docs_page(slug, body, LIVE_DOCS, LIVE_DOCS + "/")))
+        (out / "docs" / f"{slug}.html").write_text(wrap(links + docs_page(slug, body, LIVE_DOCS, LIVE_DOCS + "/") + net))
         titles.append(f"{slug}\t{title}")
     (out / "docs" / "titles.tsv").write_text("\n".join(titles) + "\n")
     for name, page_file in [("home.html", "page.html"), ("products.html", "products.html")]:
