@@ -29,9 +29,19 @@ pub struct FontChoice {
     pub family: String,
 }
 
+/// A brand file in the shared library folder, offered to import.
+#[derive(Debug, Clone, Serialize)]
+pub struct SharedBrand {
+    pub path: String,
+    pub name: String,
+    /// A preset of the same name is here already.
+    pub imported: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Brands {
     pub presets: Vec<Preset>,
+    pub shared: Vec<SharedBrand>,
     /// The preset exports use unless another is chosen; `None` is Handoff's own look.
     pub default_id: Option<i64>,
     pub fonts: Vec<FontChoice>,
@@ -59,9 +69,28 @@ pub(crate) fn resolve(store: &Store, chosen: Option<i64>) -> Brand {
 #[tauri::command]
 pub fn brands(state: State<AppState>) -> Result<Brands, String> {
     let store = state.store.lock().unwrap();
-    let presets = store.brands().map_err(err)?.into_iter().map(|r| preset(r.id, r.name, &r.settings)).collect();
+    let presets: Vec<Preset> = store.brands().map_err(err)?.into_iter().map(|r| preset(r.id, r.name, &r.settings)).collect();
+    // Brand files at the top of the shared library, so a team uses one brand.
+    let mut shared = Vec::new();
+    if let Some(dir) = store.setting("shared_library").ok().flatten().filter(|d| !d.is_empty()) {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some(brand::FILE_EXT) {
+                continue;
+            }
+            let name = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                .and_then(|v| v["brand"]["name"].as_str().map(String::from))
+                .unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+            let imported = presets.iter().any(|p| p.name.eq_ignore_ascii_case(&name));
+            shared.push(SharedBrand { path: path.display().to_string(), name, imported });
+        }
+        shared.sort_by(|a, b| a.name.cmp(&b.name));
+    }
     Ok(Brands {
         presets,
+        shared,
         default_id: default_id(&store),
         fonts: FONTS.iter().map(|f| FontChoice { id: f.id.into(), family: f.family.into() }).collect(),
     })
@@ -172,4 +201,53 @@ pub fn brand_sample_pdf(state: State<AppState>, request: SampleRequest) -> Resul
     let path = handoff_export::brand_sample(&dir, &request.brand).map_err(err)?;
     tauri_plugin_opener::open_path(&path, None::<&str>).map_err(err)?;
     Ok(path.display().to_string())
+}
+
+/// Save a preset as a `.handoff-brand` file at `dest`, its logo and imported fonts inside it.
+#[tauri::command]
+pub fn export_brand_file(state: State<AppState>, id: i64, dest: String) -> Result<String, String> {
+    let store = state.store.lock().unwrap();
+    let row = store.brand(id).map_err(err)?.ok_or("This brand is not there any more.")?;
+    let b = preset(row.id, row.name, &row.settings).brand;
+    let mut dest = PathBuf::from(dest);
+    if dest.extension().and_then(|e| e.to_str()) != Some(brand::FILE_EXT) {
+        dest.set_extension(brand::FILE_EXT);
+    }
+    std::fs::write(&dest, b.to_file().map_err(err)?).map_err(err)?;
+    tracing::info!(id, "brand file saved");
+    Ok(dest.display().to_string())
+}
+
+/// Add the brand in a `.handoff-brand` file as a preset (replacing one of the same name).
+#[tauri::command]
+pub fn import_brand_file(state: State<AppState>, path: String) -> Result<Preset, String> {
+    let store = state.store.lock().unwrap();
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("Could not read the brand file: {e}"))?;
+    let staging = store.data_dir().join("brands").join("importing");
+    let _ = std::fs::remove_dir_all(&staging);
+    let mut b = Brand::from_file(&text, &staging).map_err(err)?;
+    if b.name.trim().is_empty() {
+        b.name = Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Imported brand".into());
+    }
+    let existing = store.brands().map_err(err)?.into_iter().find(|r| r.name.eq_ignore_ascii_case(b.name.trim())).map(|r| r.id);
+    let id = match existing {
+        Some(id) => id,
+        None => store.add_brand(&b.name, "{}").map_err(err)?,
+    };
+    // Its files move from the staging folder into the preset's own.
+    let dir = store.data_dir().join("brands").join(id.to_string());
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    for spec in [&mut b.logo, &mut b.heading_font, &mut b.body_font] {
+        if let Some(p) = spec.clone().filter(|p| Path::new(p).starts_with(&staging)) {
+            let dest = dir.join(Path::new(&p).file_name().unwrap_or_default());
+            std::fs::rename(&p, &dest).map_err(err)?;
+            *spec = Some(dest.display().to_string());
+        }
+    }
+    let _ = std::fs::remove_dir_all(&staging);
+    let settings = serde_json::to_string(&b).map_err(err)?;
+    store.update_brand(id, &b.name, &settings).map_err(err)?;
+    tracing::info!(id, "brand imported");
+    Ok(preset(id, b.name.trim().to_string(), &settings))
 }

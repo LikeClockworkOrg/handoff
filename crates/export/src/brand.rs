@@ -317,6 +317,72 @@ impl Brand {
     }
 }
 
+/// The extension of a brand file, to share a brand between computers.
+pub const FILE_EXT: &str = "handoff-brand";
+
+/// A brand as one file: its settings, and its logo and imported fonts embedded.
+#[derive(Debug, Serialize, Deserialize)]
+struct BrandFile {
+    format: String,
+    version: u32,
+    brand: Brand,
+    /// File name to base64 contents: `logo.png`, `heading-font.ttf`, `body-font.otf`.
+    files: std::collections::BTreeMap<String, String>,
+}
+
+impl Brand {
+    /// This brand as the text of a `.handoff-brand` file.
+    pub fn to_file(&self) -> anyhow::Result<String> {
+        use base64::Engine;
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let mut files = std::collections::BTreeMap::new();
+        let mut brand = self.clone();
+        let mut embed = |spec: &mut Option<String>, name: &str| -> anyhow::Result<()> {
+            if let Some(p) = spec.clone().filter(|p| bundled(p).is_none()) {
+                let ext = Path::new(&p).extension().and_then(|e| e.to_str()).unwrap_or("bin").to_lowercase();
+                let file = format!("{name}.{ext}");
+                files.insert(file.clone(), b64.encode(std::fs::read(&p)?));
+                *spec = Some(file);
+            }
+            Ok(())
+        };
+        embed(&mut brand.logo, "logo")?;
+        embed(&mut brand.heading_font, "heading-font")?;
+        embed(&mut brand.body_font, "body-font")?;
+        Ok(serde_json::to_string_pretty(&BrandFile { format: FILE_EXT.into(), version: 1, brand, files })?)
+    }
+
+    /// The brand in a `.handoff-brand` file's text, its files written into `dir`.
+    pub fn from_file(text: &str, dir: &Path) -> anyhow::Result<Brand> {
+        use base64::Engine;
+        let f: BrandFile = serde_json::from_str(text).map_err(|_| anyhow::anyhow!("This is not a Handoff brand file."))?;
+        anyhow::ensure!(f.format == FILE_EXT, "This is not a Handoff brand file.");
+        let mut brand = f.brand;
+        std::fs::create_dir_all(dir)?;
+        for spec in [&mut brand.logo, &mut brand.heading_font, &mut brand.body_font] {
+            if let Some(name) = spec.clone().filter(|n| bundled(n).is_none()) {
+                // Only a plain file name from the brand file's own list.
+                let data = f.files.get(&name).filter(|_| !name.contains(['/', '\\']) && !name.starts_with('.'));
+                *spec = match data {
+                    Some(data) => {
+                        let path = dir.join(&name);
+                        std::fs::write(&path, base64::engine::general_purpose::STANDARD.decode(data)?)?;
+                        Some(path.display().to_string())
+                    }
+                    None => None,
+                };
+            }
+        }
+        if let Some(logo) = &brand.logo {
+            check_logo(Path::new(logo)).map_err(|e| anyhow::anyhow!(e))?;
+        }
+        for font in [&brand.heading_font, &brand.body_font].into_iter().flatten().filter(|f| bundled(f).is_none()) {
+            check_font(Path::new(font)).map_err(|e| anyhow::anyhow!(e))?;
+        }
+        Ok(brand)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,6 +472,34 @@ mod tests {
         Brand::default().write_into(&out).unwrap();
         assert!(!out.join(FILE).exists() && !out.join(LOGO).exists());
         assert_eq!(Brand::read_from(&out), Brand::default());
+    }
+
+    #[test]
+    fn a_brand_file_carries_its_logo_and_fonts() {
+        let dir = tempfile::tempdir().unwrap();
+        let logo = dir.path().join("acme.png");
+        image::RgbaImage::from_pixel(40, 20, Rgba([10, 124, 62, 255])).save(&logo).unwrap();
+        let font = dir.path().join("Brand.ttf");
+        std::fs::write(&font, FONTS[2].bold).unwrap();
+        let b = Brand {
+            name: "Acme".into(),
+            accent: Some("#0a7c3e".into()),
+            heading_font: Some(font.display().to_string()),
+            body_font: Some("noto-serif".into()),
+            logo: Some(logo.display().to_string()),
+            ..Brand::default()
+        };
+        let text = b.to_file().unwrap();
+        assert!(!text.contains(&dir.path().display().to_string()), "no paths of this computer in the file");
+        let other = tempfile::tempdir().unwrap();
+        let back = Brand::from_file(&text, other.path()).unwrap();
+        assert_eq!((back.name.as_str(), back.accent.as_deref(), back.body_font.as_deref()), ("Acme", Some("#0a7c3e"), Some("noto-serif")));
+        assert_eq!(std::fs::read(back.heading_font.unwrap()).unwrap(), FONTS[2].bold);
+        assert!(check_logo(Path::new(&back.logo.unwrap())).is_ok());
+        assert!(Brand::from_file("{}", other.path()).is_err());
+        // A file naming a path outside its own list is not followed.
+        let sneaky = text.replace("\"logo.png\"", "\"../logo.png\"");
+        assert!(Brand::from_file(&sneaky, other.path()).map(|b| b.logo.is_none()).unwrap_or(true));
     }
 
     #[test]

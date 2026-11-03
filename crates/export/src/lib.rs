@@ -761,6 +761,8 @@ mod brand_tests {
         assert!(md.starts_with("![Logo](images/logo.png)\n\n# Pay supplier invoices"));
         assert!(md.contains("by Acme Ltd"));
         assert!(dir.join(brand::LOGO).exists());
+        let notion = zip::ZipArchive::new(std::fs::File::open(dir.join("guide-for-notion.zip")).unwrap()).unwrap();
+        assert!(notion.file_names().any(|n| n == brand::LOGO), "the Notion zip has the logo its Markdown shows");
 
         // PDF: the brand's fonts are embedded.
         let pdf = std::fs::read(&r.pdf_path).unwrap();

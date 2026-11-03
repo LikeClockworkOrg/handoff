@@ -211,6 +211,30 @@ or `#`, where sign-in links, session ids and search terms go, is replaced, as ar
 mixed letters and digits. The screenshots themselves still show what was on screen: use
 **Hide area** on the Check screen for an address bar or anything else private.
 
+### Your organisation's look
+
+Settings → **Branding** makes exports look like your organisation's own documents: an accent
+colour (headings, step numbers, the note box), text colours, the click marker's colour, fonts for
+headings and text, a logo, your organisation's name ("Recorded 3 Nov by Acme Ltd") and a footer
+line. Press **New brand…**, fill in what you want (anything left as Handoff's stays as it is),
+check the preview and **Export a sample PDF**, then **Save**. Settings warns when a colour will be
+hard to read.
+
+- Brands are saved, so you can keep one per client. The ticked one is used for every export; the
+  **Brand** menu next to Export picks another for one export.
+- It applies to the web page, the PDF and the Word file, the Markdown (the logo), the video
+  overview, the screenshots' click marker, procedures and handover packs, and the Follow window
+  (the logo and accent of the guide being followed). Handoff's own window keeps its look.
+- Fonts: four are built in (Noto Sans, Noto Serif, Inter and Source Serif 4), or **Import a
+  font…** for your own `.ttf` or `.otf`. Imported fonts are embedded in the PDF and the web page,
+  so make sure their licence allows that (Handoff refuses fonts marked as not embeddable). Word
+  files name the font, and Word uses it where it is installed.
+- To use one brand across a team: **Share…** saves it as a `.handoff-brand` file (with its logo
+  and fonts inside). Saved in the shared library folder, it appears in everyone's Settings under
+  **In the shared library**, ready to **Import**; or send the file and use **Import a brand
+  file…**.
+- "Made with Handoff" stays at the end of every export.
+
 ## Getting "usually takes"
 
 Record the same task name on several days. The **Library** tab then shows, for each task,

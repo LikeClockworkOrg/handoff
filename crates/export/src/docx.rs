@@ -223,7 +223,8 @@ pub(crate) fn write_markdown_zip(dir: &Path, out: &Path) -> anyhow::Result<()> {
     z.start_file("guide.md", opts)?;
     z.write_all(md.as_bytes())?;
     for b in blocks(&md) {
-        if let Block::Image { src, .. } = b {
+        // Screenshots, and the brand's logo, which the Markdown shows too.
+        if let Block::Image { src, .. } | Block::Logo(src) = b {
             if let Ok(bytes) = std::fs::read(dir.join(&src)) {
                 // Screenshots are already compressed: stored as they are.
                 z.start_file(src.as_str(), SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored))?;

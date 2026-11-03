@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { open } from "@tauri-apps/plugin-dialog";
+  import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
   import ConfirmButton from "./ConfirmButton.svelte";
   import { api, errorText, type Brand, type BrandPreset, type Brands } from "./api";
 
@@ -83,6 +83,44 @@
       error = errorText(e);
     } finally {
       saving = false;
+    }
+  }
+
+  let note = $state("");
+
+  /** Save a preset as a .handoff-brand file, by default into the shared library. */
+  async function share(p: BrandPreset) {
+    error = "";
+    note = "";
+    const shared = (await api.getSettings().catch(() => null))?.shared_library;
+    const dest = await saveDialog({
+      title: "Save the brand file",
+      defaultPath: `${shared ? shared + "/" : ""}${p.name}.handoff-brand`,
+      filters: [{ name: "Handoff brand", extensions: ["handoff-brand"] }],
+    });
+    if (!dest) return;
+    try {
+      const path = await api.exportBrandFile(p.id, dest);
+      note = shared && path.startsWith(shared) ? `Saved in the shared library: your team can import it from Settings.` : `Saved as ${path}.`;
+      await load();
+    } catch (e) {
+      error = errorText(e);
+    }
+  }
+
+  async function importFile(path?: string) {
+    error = "";
+    note = "";
+    const chosen =
+      path ??
+      (await open({ multiple: false, title: "Choose a brand file", filters: [{ name: "Handoff brand", extensions: ["handoff-brand"] }] }));
+    if (typeof chosen !== "string") return;
+    try {
+      const p = await api.importBrandFile(chosen);
+      note = `Imported “${p.name}”.`;
+      await load();
+    } catch (e) {
+      error = errorText(e);
     }
   }
 
@@ -204,15 +242,31 @@
           </label>
           <span class="actions">
             <button class="small secondary" onclick={() => edit(p)}>Edit</button>
+            <button class="small secondary" onclick={() => share(p)}>Share…</button>
             <ConfirmButton size="small" label="Delete" confirm="Delete this brand" onconfirm={() => remove(p.id)} />
           </span>
         </li>
       {/each}
     </ul>
     <p class="muted small">The ticked brand is used for exports unless another is chosen when exporting.</p>
-    {#if !editing}
-      <div class="row-actions"><button class="secondary" onclick={() => edit(null)}>New brand…</button></div>
+    {#if data.shared.length > 0}
+      <p class="small"><strong>In the shared library</strong></p>
+      <ul class="plain presets">
+        {#each data.shared as f (f.path)}
+          <li>
+            <span>{f.name}{#if f.imported}<span class="muted small"> · imported</span>{/if}</span>
+            <button class="small secondary" onclick={() => importFile(f.path)}>{f.imported ? "Update" : "Import"}</button>
+          </li>
+        {/each}
+      </ul>
     {/if}
+    {#if !editing}
+      <div class="row-actions">
+        <button class="secondary" onclick={() => edit(null)}>New brand…</button>
+        <button class="secondary" onclick={() => importFile()}>Import a brand file…</button>
+      </div>
+    {/if}
+    {#if note}<p class="ok-text small" role="status">{note}</p>{/if}
   {/if}
 
   {#if editing}

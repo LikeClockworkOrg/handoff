@@ -1,6 +1,9 @@
 # Plan: branding (M11)
 
-Status: agreed 3 November 2026 (decisions below), being built.
+Status: agreed and built 3 November 2026 (decisions below). Built as planned, except: the logo is
+a PNG or JPEG (no SVG), Word gets the logo at the top of its first page rather than in a page
+header, and the Brand menu on Export starts at the default brand each time rather than remembering
+one per task. Bundled fonts add about 2.8 MB. `scripts/mac-e2e-brand.sh` checks it end to end.
 
 A **brand** is a saved set of colours, fonts, a logo and a few words, applied to everything
 Handoff exports, so a guide looks like the organisation's own document rather than Handoff's.

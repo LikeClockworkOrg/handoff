@@ -139,7 +139,7 @@
     </ul>
   {:else if page && view}
     <header>
-      {#if guide.brand?.logo}<img class="brand-logo" src={convertFileSrc(guide.brand.logo)} alt="" />{/if}
+      {#if guide.brand?.logo}<img class="brand-logo" src={convertFileSrc(guide.brand.logo)} alt={guide.brand.organisation ?? "Logo"} />{/if}
       <h1>{guide.title}</h1>
       <div class="where">
         <span class="muted">Step {view.page + 1} of {total}</span>

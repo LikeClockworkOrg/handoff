@@ -29,11 +29,13 @@ pub struct GuideBrand {
     pub accent: Option<String>,
     /// Absolute path of the logo.
     pub logo: Option<String>,
+    /// Whose logo it is, for its alternative text.
+    pub organisation: Option<String>,
 }
 
 fn guide_brand(dir: &Path) -> GuideBrand {
     let b = crate::brand::Brand::read_from(dir);
-    GuideBrand { accent: b.accent().map(crate::brand::hex), logo: b.logo_path().map(|p| p.display().to_string()) }
+    GuideBrand { accent: b.accent().map(crate::brand::hex), logo: b.logo_path().map(|p| p.display().to_string()), organisation: b.organisation.clone() }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]

@@ -163,6 +163,8 @@ pub fn run() {
             commands::brand::check_brand_font,
             commands::brand::brand_logo_preview,
             commands::brand::brand_sample_pdf,
+            commands::brand::export_brand_file,
+            commands::brand::import_brand_file,
             commands::video::overview_estimate,
             commands::follow::save_guide_check,
             commands::procedure::correct_procedure,

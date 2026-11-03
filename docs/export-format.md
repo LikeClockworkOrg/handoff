@@ -45,6 +45,12 @@ Step titles were written by a local AI model from what was on screen, then check
 edited by the recorder. Where a step says "Work in Safari: Supplier portal" the model was not
 available and the recorder left the plain name; the screenshot still shows what happened.
 
+A guide exported in a brand (Settings → Branding) also has `brand.json`: the brand's colours,
+fonts, organisation and footer, and `images/logo.png`. The video overview and the Follow window
+read it, so a guide made later from the folder, or followed on another computer, keeps the look
+it was exported in. Imported fonts are named by their path on the computer that exported it and
+are not copied; elsewhere the video uses Handoff's font instead.
+
 ## For an agent
 
 `playbook.json` follows `playbook-schema.json` in this folder of the Handoff repository. The

@@ -384,6 +384,24 @@ checksummed sources, everything off but rawvideo in, libx264, the mp4 muxer and 
 fd protocols) and kept on the GitHub release `ffmpeg-<version>` with their sources;
 `scripts/fetch-ffmpeg.sh` puts the one for a target in `src-tauri/binaries/` and checks its sum.
 
+## Branding
+
+`export::brand::Brand` (docs/plan-branding.md) holds a brand's colours, fonts (a bundled family's
+id or an imported file's path), logo, organisation and footer, every part optional: unset parts
+leave each export exactly as before, which `brand_tests::the_default_brand_exports_as_before`
+pins. `ExportInput`, `ProcedureInput`, `write_pack` and `write_check_report` take one; `export`
+writes it into the folder (`Brand::write_into`: `brand.json` and `images/logo.png`). The writers
+take their colours and fonts from it: `html::style` appends CSS variables, a dark-mode accent and
+`@font-face` rules to the unchanged stylesheet; `pdf::Palette` and `Fonts::load(brand)` (font
+bytes kept for the program's life, as krilla's measuring needs `'static`); `docx::styles` edits
+the style XML; the Markdown starts with `![Logo](images/logo.png)`, which the PDF and Word file
+draw small (`Block::Logo`). The video (`frames::Fonts::of`) and the Follow window
+(`follow::GuideBrand`) read `brand.json` back. Presets are rows of the `brand` table (migration
+11) with settings as JSON; `src-tauri/src/commands/brand.rs` copies a preset's logo and imported
+fonts into `brands/<id>/`, resolves the brand for an export (chosen, else the `brand` setting,
+else Handoff's), and reads and writes `.handoff-brand` files (`Brand::to_file`/`from_file`: the
+settings with the logo and fonts embedded as base64, file names checked on the way in).
+
 ## Shared library
 
 The `shared_library` setting names a folder. `export::follow::list_shared` walks it four levels

@@ -89,7 +89,9 @@ for the tools that were considered first.
 | M7 | Windows and Linux: password fields recognised (UI Automation, AT-SPI), click targets, Handoff's own windows left out; checked without CI by a Windows type-check and the Linux CI job in Docker. Not yet run by hand on either |
 | M8 | Follow along: walk through any exported guide in a window beside the work, moving on by itself if wanted; check a guide by following it, with a report for its author |
 | M9 | A shared library from a folder the team syncs; short clips of drags |
-| Next | The notarised release (Apple secrets), update checks, Windows and Linux by hand, clips of hover menus: see [docs/plan-later.md](docs/plan-later.md) |
+| M10 | Video overview: a short MP4 that walks through a guide, in three lengths, captions from the local model, ffmpeg bundled ([docs/plan-video.md](docs/plan-video.md)) |
+| M11 | Branding: saved brands of colours, fonts, logo and words for every export and the Follow window, shared as files ([docs/plan-branding.md](docs/plan-branding.md)) |
+| Next | Update checks, Windows and Linux by hand, clips of hover menus: see [docs/plan-later.md](docs/plan-later.md) |
 
 ## Installing
 

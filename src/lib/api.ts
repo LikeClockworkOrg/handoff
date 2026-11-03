@@ -357,6 +357,8 @@ export interface BrandPreset {
 
 export interface Brands {
   presets: BrandPreset[];
+  /** Brand files in the shared library folder. */
+  shared: { path: string; name: string; imported: boolean }[];
   default_id: number | null;
   fonts: { id: string; family: string }[];
 }
@@ -481,7 +483,7 @@ export interface Guide {
   /** For a handover pack: its guides, to pick one. */
   pack: { name: string; dir: string }[];
   /** The brand it was exported in: the Follow window shows its logo and accent. */
-  brand: { accent: string | null; logo: string | null };
+  brand: { accent: string | null; logo: string | null; organisation: string | null };
 }
 
 export interface GuideCheck {
@@ -597,6 +599,8 @@ export const api = {
   checkBrandFont: (path: string) => invoke<string>("check_brand_font", { path }),
   brandLogoPreview: (path: string) => invoke<string>("brand_logo_preview", { path }),
   brandSamplePdf: (brand: Brand) => invoke<string>("brand_sample_pdf", { request: { brand } }),
+  exportBrandFile: (id: number, dest: string) => invoke<string>("export_brand_file", { id, dest }),
+  importBrandFile: (path: string) => invoke<BrandPreset>("import_brand_file", { path }),
   setMaskActive: (runId: number, maskId: number, active: boolean) =>
     invoke<RunDetail>("set_mask_active", { runId, maskId, active }),
   blurFrameRegion: (runId: number, frameId: number, x: number, y: number, w: number, h: number) =>
