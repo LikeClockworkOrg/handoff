@@ -84,7 +84,9 @@ without the window in the way:
   **Add a note…**, **Pause** or **Resume**, **Stop**, and **Stop and review**.
 - **Control-Option-N** (Ctrl+Alt+N on Windows and Linux) opens a small note window from
   anywhere while recording. Type or speak the note and press **Save note** (or Cmd-Return);
-  Escape closes it, and you are back in the app you were using. Like Handoff's main window, it
+  Escape closes it, and you are back in the app you were using. Just after you have used the
+  menu bar menu, macOS holds the shortcut back from Handoff for a moment: the note window still
+  opens, and asks you to click in the box before typing. Like Handoff's main window, it
   never appears in the screenshots, and clicks on Handoff's icon and menus are not recorded.
 
 ## Reviewing

@@ -5,8 +5,10 @@ click targets for Windows and Linux (checked by type-checking for Windows here a
 testing in a Linux container), all of M8 (follow along; testing a guide by following it), and
 all of M9: the shared library, and short clips (of drags; animated GIF rather than WebP, which
 the image library cannot write; hover menus are not filmed yet). Expands the "Later" part of [plan-next.md](plan-next.md).
-M5 and M6 are built; the notarised release waits on the Apple secrets and on GitHub Actions
-minutes (back in November).
+M5 and M6 are built. Since: notarised macOS releases built on a Mac (`scripts/mac-release.sh`;
+0.3.0 to 0.5.0 published), Apple's on-device model, the video overview ([plan-video.md](plan-video.md))
+and branding ([plan-branding.md](plan-branding.md)). Still to do from here: update checks (agreed:
+opt-in, weekly, notify only), Windows and Linux by hand, clips of hover menus.
 
 The rules stay the same: nothing leaves the computer unless the person asks for that one thing;
 input is read only while recording (and, new here, while following a guide, when the person
