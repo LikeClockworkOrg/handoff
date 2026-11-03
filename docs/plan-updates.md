@@ -43,7 +43,7 @@ testers on old versions are the bigger risk now.
   (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) and this Mac's keychain
   for `mac-release.sh`. If it leaks, someone with it and a way into the download path could ship
   an update, so the same care as the Apple certificate.
-- **Where it looks:** the public mirror (see [download-page.md](download-page.md)),
+- **Where it looks:** the public mirror (see [website.md](website.md)),
   `https://github.com/LikeClockworkOrg/handoff-releases/releases/latest/download/latest.json`.
   The private repository cannot be read by the app any more than by a web page.
   `scripts/mirror-release.sh` writes `latest.json` itself, from the signature files, with the

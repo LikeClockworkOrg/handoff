@@ -2,7 +2,7 @@
 # Copies a published Handoff release to the public repository LikeClockworkOrg/handoff-releases:
 # its installers, the what's-new video, the update files when it has them, and its notes. The
 # download page on likeclockwork.org (site/download.html) and, later, the app's update check read
-# that repository, so this one, with the code, can stay private (docs/download-page.md).
+# that repository, so this one, with the code, can stay private (docs/website.md).
 #
 #   scripts/mirror-release.sh v0.5.0
 #

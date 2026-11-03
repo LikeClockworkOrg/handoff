@@ -11,7 +11,7 @@ and Linux and attaches them to a draft release, which is published by hand.
 4. Publishing copies the installers and notes to the public repository
    LikeClockworkOrg/handoff-releases (`.github/workflows/mirror.yml`, or by hand
    `scripts/mirror-release.sh v0.3.0`), where the download page finds them
-   ([download-page.md](download-page.md)).
+   ([website.md](website.md)).
 
 ## The bundled ffmpeg
 

@@ -1,0 +1,57 @@
+# Handoff's pages on likeclockwork.org
+
+[likeclockwork.org/handoff](https://likeclockwork.org/handoff/) is Handoff's page: what it does,
+how it works, privacy, what it exports, that it is free, questions, and the download for the
+visitor's computer. The docs are pages under it, made from the Markdown in this folder, so the
+repository and the site say the same thing:
+
+| Page | From |
+|---|---|
+| [/handoff/getting-started/](https://likeclockwork.org/handoff/getting-started/) | [getting-started.md](getting-started.md) |
+| [/handoff/guide/](https://likeclockwork.org/handoff/guide/) | [user-guide.md](user-guide.md) |
+| [/handoff/privacy/](https://likeclockwork.org/handoff/privacy/) | [network.md](network.md) |
+| [/handoff/handover-folder/](https://likeclockwork.org/handoff/handover-folder/) | [export-format.md](export-format.md) |
+| [/handoff/mac-permissions/](https://likeclockwork.org/handoff/mac-permissions/) | [permissions-macos.md](permissions-macos.md), without its developer sections |
+
+## How it fits together
+
+- **The files.** `site/handoff/page.html` is the product page's content; `handoff.css` and
+  `handoff.js` are its styles and script (the docs pages use the same styles); `img/` holds its
+  pictures, all of them Handoff itself (`site/handoff/CREDITS.md`). `site/build.py` assembles the
+  pages: links between docs point at the site's pages, links to anything else in this private
+  repository become plain text.
+- **WordPress.** The site runs in Docker on the media server (`ssh media`; WordPress in
+  `wordpress-wordpress-1`, with WP-CLI as `wp`; files in `/opt/apps/wordpress`). The pages use
+  Elementor's Canvas template, as the home page does, so they draw their own bar and footer. Their
+  styles, script and pictures live in `/wp-content/uploads/handoff/`, because WordPress turns
+  `&&` in a page's own script into `&#038;&#038;`.
+- **Downloads.** The repository is private, so a web page cannot read its releases. Each published
+  release is copied to the public repository
+  [LikeClockworkOrg/handoff-releases](https://github.com/LikeClockworkOrg/handoff-releases)
+  (installers, the what's-new video, update files once there are any, the notes; no code) by
+  `scripts/mirror-release.sh`, which `.github/workflows/mirror.yml` runs when a release is
+  published. The workflow needs the repository secret `RELEASES_TOKEN`: a fine-grained token with
+  Contents read and write on `handoff-releases` only. Without it the job warns and the script can
+  be run by hand: `scripts/mirror-release.sh v0.5.0`.
+- **The download buttons** ask GitHub for the mirror's latest release when the page opens: the
+  file for the visitor's computer (both Mac builds; only Chromium browsers can tell an Apple
+  silicon Mac from an Intel one), every file with its size, and the SHA-256 checksums. Without
+  JavaScript, or when GitHub cannot be reached or the visitor's address has used its 60 GitHub
+  requests for the hour, they go to the mirror's latest release. A new release needs no change to
+  the page.
+
+## Changing the pages
+
+1. Edit `site/handoff/` or the docs, then look at it locally:
+   `target/site-venv/bin/python site/build.py preview target/site-preview` and open
+   `target/site-preview/index.html` (the venv is made by the deploy script, or
+   `python3 -m venv target/site-venv && target/site-venv/bin/pip install markdown-it-py==3.0.0 mdit-py-plugins==0.4.2`).
+2. `scripts/deploy-site.sh` publishes the page and the docs, creating any that are missing, and
+   clears WP Fastest Cache including its combined stylesheets (otherwise it keeps serving an old
+   copy after the new one).
+
+What the page says about each platform ("Every download, and what you need") is written in the
+page, not read from the release: update it when that changes, for example when Windows builds
+are signed.
+
+Database backups taken before changes are in `/opt/apps/wordpress/backups/` on the server.
