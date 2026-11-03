@@ -58,6 +58,10 @@ pub struct SessionConfig {
     pub click_delay: Duration,
     pub click_debounce: Duration,
     pub window_poll: Duration,
+    /// How long a window that has just come to the front is given to name itself before its
+    /// first screenshot: a new browser tab shows its page while still called "Untitled", so a
+    /// title exclusion could not match it yet.
+    pub window_settle: Duration,
     pub dedupe_threshold: u32,
     pub capture_typed_text: bool,
     /// Keep whole screens instead of cropping each frame to the window being worked in.
@@ -87,6 +91,7 @@ impl SessionConfig {
             click_delay: Duration::from_millis(120),
             click_debounce: Duration::from_millis(150),
             window_poll: Duration::from_millis(250),
+            window_settle: Duration::from_millis(400),
             dedupe_threshold: 10,
             capture_typed_text: false,
             whole_screen: false,
@@ -440,6 +445,9 @@ impl Worker {
         self.window_tracking = w.is_some();
         self.window = w.unwrap_or_default();
         self.apply_exclusions(now);
+        if self.recording() && !self.ignoring() {
+            self.settle_window(now);
+        }
 
         if self.recording() && !self.ignoring() {
             self.record_event(NewEvent {
@@ -466,6 +474,22 @@ impl Worker {
         if focused != self.password_field {
             self.flush_keys(true);
             self.password_field = focused;
+        }
+    }
+
+    /// Give a window that has just come to the front a moment to name itself, then judge it by
+    /// the name it has now: Safari shows a page in a new tab while the tab is still "Untitled",
+    /// and only the later title matches an exclusion such as "payslip".
+    fn settle_window(&mut self, now: i64) {
+        if self.cfg.window_settle.is_zero() || !self.window_tracking {
+            return;
+        }
+        std::thread::sleep(self.cfg.window_settle);
+        if let Some(w) = (self.cfg.window_probe)() {
+            if w.app != self.window.app || w.title != self.window.title {
+                self.window = w;
+                self.apply_exclusions(now);
+            }
         }
     }
 
@@ -821,6 +845,15 @@ impl Worker {
                 return;
             }
         };
+        // The window in front may have changed, or named itself, while the screenshot was taken:
+        // never keep one of a window that is excluded now.
+        if self.window_tracking {
+            if let Some(w) = (self.cfg.window_probe)() {
+                if crate::exclusions::is_ignored_app(&w.app) || self.cfg.exclusions.matches(&w.app, &w.title).is_some() {
+                    return;
+                }
+            }
+        }
         let hash = self.deduper.hash(&shot.image);
         if trigger == FrameTrigger::Heartbeat && self.deduper.is_duplicate(&hash) {
             return;
@@ -918,6 +951,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("handoff-test-{}", std::process::id()));
         let mut cfg = SessionConfig::new(1, dir, exclusions);
         cfg.window_probe = || None;
+        cfg.window_settle = Duration::ZERO;
         cfg.on_handoff = |_, _| false;
         cfg.password_probe = || false;
         cfg.password_fields_recognised = || true;
@@ -975,6 +1009,25 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, "window_change");
         assert_eq!(events[0].app, "Safari");
+    }
+
+    #[test]
+    fn a_new_tab_that_names_itself_late_is_still_excluded() {
+        let sink = Arc::new(MemSink::default());
+        let set = ExclusionSet::new(vec![crate::exclusions::Rule::new(
+            handoff_store::ExclusionKind::TitleRegex,
+            "payslip",
+            handoff_store::ExclusionMode::Pause,
+        )]);
+        let mut w = worker(sink.clone(), set);
+        // The poller sees the new tab while it is still "Untitled"; a moment later it has its
+        // page's title.
+        w.cfg.window_settle = Duration::from_millis(1);
+        w.cfg.window_probe = || Some(at("Safari", "payslip-october-2026.pdf", 0, 0, 400, 300));
+        w.on_window(win("Safari", "Untitled"));
+        assert_eq!(w.state(), CaptureState::PausedByExclusion);
+        assert!(sink.events.lock().unwrap().is_empty(), "nothing kept of the untitled tab");
+        assert_eq!(sink.pauses.lock().unwrap().len(), 1);
     }
 
     #[test]

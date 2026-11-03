@@ -242,7 +242,11 @@ pub fn desktop() -> Desktop {
         && (var("XDG_SESSION_TYPE").eq_ignore_ascii_case("wayland") || !var("WAYLAND_DISPLAY").is_empty());
     Desktop {
         wayland,
-        window_tracking: active_window().is_some_and(|w| !w.app.is_empty()),
+        // macOS and Windows always name the window in front. Probing here asks about whatever is
+        // in front when Settings opens, which is Handoff itself, and on a Mac that probe came
+        // back empty, so Settings said exclusions could not work there. Only a Linux desktop
+        // may really not say.
+        window_tracking: !cfg!(target_os = "linux") || active_window().is_some_and(|w| !w.app.is_empty()),
         name: var("XDG_CURRENT_DESKTOP"),
         password_fields: crate::target::password_fields_recognised(),
     }
