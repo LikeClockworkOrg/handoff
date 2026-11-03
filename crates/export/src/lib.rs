@@ -750,6 +750,9 @@ mod brand_tests {
         // HTML: colours, embedded fonts, the logo, the words.
         let html = read(&r.html_path);
         assert!(html.contains("--accent:#0a7c3e;") && html.contains("--text:#222222;"));
+        // Dark mode keeps light text: the brand's dark text would vanish on the dark page.
+        let dark = html.rsplit("@media (prefers-color-scheme: dark)").next().unwrap();
+        assert!(dark.contains("--text:#eef0f3;") && dark.contains("--muted:#a0a7b3;"), "{dark}");
         assert!(html.contains("font-family:\"BrandHeading\"") && html.contains("font-family:\"BrandBody\""));
         assert!(html.contains("<img class=\"brand-logo\" alt=\"Acme Ltd\" src=\"data:image/png;base64,"));
         assert!(html.contains("Recorded 14 November 2023 by Acme Ltd:"));

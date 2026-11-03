@@ -44,8 +44,20 @@ pub(crate) fn style(brand: &crate::brand::Brand) -> String {
     if !root.is_empty() {
         css.push_str(&format!(":root {{ {root} }}\n"));
     }
+    // In dark mode the brand's text colours, chosen for white paper, would be dark on dark: the
+    // page keeps its own light text there, and the accent is lightened.
+    let mut dark = String::new();
+    if brand.text().is_some() {
+        dark.push_str("--text:#eef0f3;");
+    }
+    if brand.muted().is_some() {
+        dark.push_str("--muted:#a0a7b3;");
+    }
     if let Some(c) = brand.dark_accent() {
-        css.push_str(&format!("@media (prefers-color-scheme: dark) {{ :root {{ --accent:{}; }} }}\n", hex(c)));
+        dark.push_str(&format!("--accent:{};", hex(c)));
+    }
+    if !dark.is_empty() {
+        css.push_str(&format!("@media (prefers-color-scheme: dark) {{ :root {{ {dark} }} }}\n"));
     }
     let b64 = base64::engine::general_purpose::STANDARD;
     let stack = r#"-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif"#;
