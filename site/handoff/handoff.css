@@ -140,7 +140,7 @@
 /* Hero card. */
 .ho-card { background: var(--paper); }
 .ho-hero {
-  min-height: calc(100svh - 68px - var(--gap));
+  min-height: min(calc(100svh - 68px - var(--gap)), 820px);
   display: flex;
   flex-direction: column;
 }
@@ -150,22 +150,14 @@
   flex-direction: column;
   justify-content: center;
   gap: 0;
-  padding: 56px clamp(24px, 5vw, 72px);
+  padding: clamp(28px, 6svh, 64px) clamp(24px, 5vw, 72px);
 }
-.ho-name { font: 600 var(--t-mid)/1 var(--display); color: var(--soft); margin-bottom: 20px; }
+.ho-name { font: 600 var(--t-mid)/1 var(--display); color: var(--soft); margin-bottom: clamp(12px, 2svh, 20px); }
 .ho-hero h1 { font-size: var(--t-display); line-height: 1.1; letter-spacing: -0.025em; max-width: 12ch; }
-.ho-lede { margin-top: 36px; max-width: 40ch; font-size: var(--t-body); }
-.ho-get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 36px; }
+.ho-lede { margin-top: clamp(20px, 3.5svh, 32px); max-width: 42ch; font-size: var(--t-body); }
+.ho-get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: clamp(20px, 3.5svh, 32px); }
 .ho-get__alt { font-size: var(--t-small); }
 .ho-hero .ho-small { margin-top: 14px; }
-.ho-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 28px;
-  padding: 0 clamp(24px, 5vw, 72px) 28px;
-  font-size: var(--t-small);
-}
-
 /* Privacy: small proofs beside text. */
 .ho-private { padding: var(--section) clamp(0px, 3vw, 48px) 0; }
 .ho-private h2 { font-size: var(--t-mid); line-height: 1.15; }
@@ -196,10 +188,9 @@
 .ho-how__words {
   background: var(--paper);
   padding: clamp(32px, 5vw, 72px);
-  padding-bottom: 120px;
 }
 .ho-how__words h3 { font-size: var(--t-display); line-height: 1.1; letter-spacing: -0.025em; max-width: 11ch; }
-.ho-how__words p { margin-top: 28px; max-width: 38ch; }
+.ho-how__words p { margin-top: 28px; max-width: 34ch; font-size: clamp(18px, 1.5vw, 22px); line-height: 1.5; }
 .ho-how__pic {
   background: var(--accent);
   display: flex;
@@ -212,13 +203,19 @@
 /* With the script on a large enough screen, the section holds still while the page scrolls
    through its four stages, then lets go. The slider under the words shows where you are and
    scrolls to a stage. */
-.ho-how--pinned { height: calc(100svh + 3 * 85svh); }
+.ho-how--pinned { --pin: min(calc(100svh - 2 * var(--gap)), 900px); height: calc(var(--pin) + 3 * 80svh); }
 .ho-how--pinned .ho-how__pin {
   position: sticky;
-  top: var(--gap);
-  height: calc(100svh - 2 * var(--gap));
+  top: max(var(--gap), calc((100svh - var(--pin)) / 2));
+  height: var(--pin);
   min-height: 560px;
   display: grid;
+}
+.ho-how--pinned .ho-how__words {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: calc(clamp(28px, 4svh, 48px) + 96px);
 }
 .ho-how--pinned .ho-how__stages { display: grid; min-height: 0; }
 .ho-how--pinned .ho-how__stage {
@@ -230,8 +227,15 @@
   transition: opacity 200ms ease, visibility 0s 200ms;
 }
 .ho-how--pinned .ho-how__stage.is-on { opacity: 1; visibility: visible; transition: opacity 200ms ease; }
-.ho-how--pinned .ho-how__pic { min-height: 0; overflow: hidden; }
-.ho-how--pinned .ho-how__pic img { width: auto; height: auto; max-width: min(440px, 100%); max-height: 100%; }
+.ho-how--pinned .ho-how__pic { position: relative; min-height: 0; overflow: hidden; }
+.ho-how--pinned .ho-how__pic img {
+  position: absolute;
+  inset: clamp(20px, 4svh, 40px) 24px;
+  width: calc(100% - 48px);
+  height: calc(100% - 2 * clamp(20px, 4svh, 40px));
+  max-width: none;
+  object-fit: contain;
+}
 .ho-how__track {
   position: absolute;
   left: clamp(32px, 5vw, 72px);
@@ -345,7 +349,7 @@
   letter-spacing: -0.03em;
   text-transform: uppercase;
 }
-.ho-gets .ho-giant { font-size: 25cqw; line-height: 0.9; text-transform: none; }
+.ho-gets .ho-giant { font-size: 25cqw; line-height: 0.9; text-transform: none; padding-top: 0.06em; }
 .ho-gets__lede { margin: 28px 0 24px; max-width: 46ch; }
 .ho-gets details { background: var(--paper); margin-top: 6px; }
 .ho-gets summary {
@@ -373,16 +377,15 @@
   display: grid;
   grid-template-columns: 5fr 7fr;
   margin-top: var(--section);
-  min-height: min(80svh, 640px);
 }
-.ho-free > div { display: flex; flex-direction: column; padding: 40px clamp(24px, 4vw, 56px); }
+.ho-free > div { display: flex; flex-direction: column; padding: clamp(32px, 4vw, 56px) clamp(24px, 4vw, 56px); }
 .ho-free__you { background: var(--paper); }
 .ho-free__team { background: var(--accent); }
 .ho-free h3 { font-size: var(--t-display); line-height: 1.1; letter-spacing: -0.025em; }
 .ho-free__who { margin-top: 20px; font-size: var(--t-mid); line-height: 1.25; max-width: 26ch; }
 .ho-free__what { margin-top: 20px; max-width: 46ch; }
-.ho-free__foot { margin-top: auto; padding-top: 48px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.ho-free__price { font: 600 var(--t-giant)/0.8 var(--display); letter-spacing: -0.04em; }
+.ho-free__foot { margin-top: auto; padding-top: 40px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.ho-free__price { font: 600 clamp(72px, 9vw, 144px)/0.85 var(--display); letter-spacing: -0.04em; }
 
 /* Questions, as reading text. */
 .ho-faq {
@@ -392,17 +395,24 @@
   margin-top: var(--section);
   padding: 0 var(--m);
 }
-.ho-faq h2 { grid-column: 1 / 4; align-self: start; position: sticky; top: calc(var(--gap) + 68px); font-size: var(--t-mid); line-height: 1.15; }
-.ho-faq__text { grid-column: 5 / 13; columns: 2; column-gap: 56px; }
+.ho-faq h2 { grid-column: 1 / -1; margin-bottom: 40px; padding-top: 0.06em; font-size: var(--t-display); line-height: 1.05; letter-spacing: -0.025em; }
+.ho-faq__text { grid-column: 1 / -1; columns: 3 320px; column-gap: 48px; }
 .ho-faq__text p { break-inside: avoid; margin-bottom: 22px; }
 .ho-faq__text strong { font-weight: 500; }
 
 /* The close: one sentence, one action, then every file. */
-.ho-cta { padding: var(--section) var(--m) var(--section) max(var(--m), 33.33vw); }
-.ho-cta__line { font-size: var(--t-mid); line-height: 1.25; max-width: 30ch; letter-spacing: -0.01em; }
-.ho-cta .ho-get { margin-top: 24px; }
-.ho-cta > .ho-small { margin-top: 12px; max-width: 60ch; }
-.ho-files { margin-top: 56px; max-width: 760px; }
+.ho-cta {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 32px clamp(32px, 5vw, 80px);
+  align-items: start;
+  padding: var(--section) calc(var(--m) + clamp(0px, 3vw, 48px));
+}
+.ho-cta__h { font-size: var(--t-display); line-height: 1.05; letter-spacing: -0.025em; max-width: 16ch; padding-top: 0.06em; }
+.ho-cta__line { margin-top: 24px; font: 600 var(--t-mid)/1.25 var(--display); letter-spacing: -0.01em; max-width: 30ch; }
+.ho-cta .ho-get { margin-top: 0; }
+.ho-cta__get > .ho-small { margin-top: 12px; max-width: 60ch; }
+.ho-files { margin-top: 40px; }
 .ho-files > summary { cursor: pointer; font-weight: 500; }
 .ho-files__table { width: 100%; margin-top: 16px; border-collapse: collapse; }
 .ho-files__table th, .ho-files__table td { padding: 10px 8px; text-align: left; vertical-align: top; border: 0; background: transparent; }
@@ -416,23 +426,35 @@
 .ho-sums pre { margin-top: 8px; overflow-x: auto; font: 12.5px/1.7 ui-monospace, Menlo, Consolas, monospace; color: var(--soft); }
 .ho-files .ho-small { margin-top: 20px; }
 
-/* Footer: the guide, close up, and the docs set large. */
-.ho-foot__split { display: grid; grid-template-columns: 1fr 1fr; min-height: min(100svh, 860px); }
-.ho-foot__pic { overflow: hidden; background: var(--paper-2); }
-.ho-foot__pic { position: relative; }
-.ho-foot__pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 30%; }
-.ho-foot__pic figcaption { position: absolute; left: 0; bottom: 0; margin: 0 0 var(--m) var(--m); padding: 10px 14px; background: var(--ink); color: var(--on-dark); font-size: var(--t-small); }
-.ho-foot__menu { background: var(--paper); padding: 48px clamp(24px, 5vw, 80px) 28px; display: flex; flex-direction: column; }
-.ho-foot__name { font-size: var(--t-small); color: var(--soft); }
-.ho-foot__name a:first-child { color: var(--ink); font-weight: 500; text-decoration: none; }
-.ho-foot__h { font: 600 var(--t-small)/1 var(--text); color: var(--soft); margin-top: 56px; letter-spacing: 0; }
-.ho-foot__menu ul { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 22px; }
-.ho-foot__menu li a { font: 600 var(--t-mid)/1.1 var(--display); text-decoration: none; display: inline-block; transition: transform 200ms var(--ease), color 160ms ease; }
-.ho-foot__menu ul:hover a { color: var(--soft); }
-.ho-foot__menu ul li a:hover { color: var(--ink); transform: translateX(12px); }
-.ho-foot__blocks { display: flex; flex-wrap: wrap; gap: 24px 64px; margin-top: 64px; font-size: var(--t-small); color: var(--soft); }
+/* Footer: the docs set large, then the name across the whole width. */
+.ho-foot__in {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0 24px;
+  background: var(--paper);
+  padding: 48px calc(var(--m) + clamp(0px, 3vw, 48px)) 28px;
+  overflow: hidden;
+}
+.ho-foot__docs { grid-column: 1 / 7; }
+.ho-foot__h { font: 600 var(--t-small)/1 var(--text); color: var(--soft); letter-spacing: 0; }
+.ho-foot__docs ul { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 18px; }
+.ho-foot__docs li a { font: 600 var(--t-mid)/1.1 var(--display); text-decoration: none; display: inline-block; transition: transform 200ms var(--ease), color 160ms ease; }
+.ho-foot__blocks { grid-column: 7 / 13; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 28px 40px; align-content: start; font-size: var(--t-small); color: var(--soft); padding-top: 34px; }
 .ho-foot__blocks a { color: var(--ink); }
-.ho-foot__legal { margin-top: auto; padding-top: 48px; font-size: var(--t-small); color: var(--soft); }
+.ho-foot__word {
+  grid-column: 1 / -1;
+  margin-top: clamp(40px, 6vw, 88px);
+  font: 600 clamp(88px, 21vw, 340px)/0.78 var(--display);
+  letter-spacing: -0.045em;
+  color: var(--ink);
+  user-select: none;
+}
+.ho-foot__legal { grid-column: 1 / -1; margin-top: 28px; font-size: var(--t-small); color: var(--soft); }
+.ho-foot__legal a:first-child { color: var(--ink); font-weight: 500; text-decoration: none; }
+@media (hover: hover) and (pointer: fine) {
+  .ho-foot__docs ul:hover a { color: var(--soft); }
+  .ho-foot__docs ul li a:hover { color: var(--ink); transform: translateX(12px); }
+}
 
 /* Entrances: only with the script, so nothing stays hidden without it. */
 .ho.js .ho-reveal { opacity: 0; transform: translateY(24px); transition: opacity 700ms var(--ease), transform 700ms var(--ease); transition-delay: calc(var(--i, 0) * 80ms); }
@@ -442,15 +464,13 @@
   .ho.js .ho-reveal { transform: none; transition: opacity 300ms ease; }
   .ho-stage__window img { transition: none; }
   .ho .ho-btn:active { transform: none; }
-  .ho-foot__menu ul li a:hover { transform: none; }
+  .ho-foot__docs ul li a:hover { transform: none; }
 }
 
 /* Tablet: the split keeps going, the 12-column parts loosen. */
 @media (max-width: 1080px) {
   .ho-proof { grid-template-columns: 1fr; max-width: 420px; }
-  .ho-faq h2 { grid-column: 1 / -1; margin-bottom: 32px; position: static; }
-  .ho-faq__text { grid-column: 1 / -1; }
-  .ho-cta { padding-left: var(--m); }
+  .ho-cta { grid-template-columns: 1fr; }
   .ho-gets { grid-template-columns: 1fr; }
   .ho-gets__video { position: static; }
 }
@@ -466,7 +486,6 @@
   .ho-hero { min-height: 0; margin-top: -24px; position: relative; }
   .ho-hero__body { padding: 40px 20px; }
   .ho-hero h1 { font-size: min(11vw, 64px); }
-  .ho-links { padding: 0 20px 24px; }
   .ho-private { padding: var(--section) 4px 0; }
   .ho-proof { margin-top: 56px; gap: 14px; }
   .ho-how__stage { grid-template-columns: 1fr; min-height: 0; }
@@ -489,11 +508,12 @@
   .ho-free__price { font-size: min(24vw, 160px); }
   .ho-free__foot .ho-btn { width: 100%; justify-content: center; }
   .ho-faq__text { columns: 1; }
-  .ho-cta { padding: var(--section) var(--m); }
+  .ho-cta { padding: var(--section) calc(var(--m) + 4px); }
+  .ho-cta__h { font-size: min(10vw, 56px); }
   .ho-files__table th { white-space: normal; }
-  .ho-foot__split { grid-template-columns: 1fr; min-height: 0; }
-  .ho-foot__pic { height: 50svh; }
-  .ho-foot__pic { height: 50svh; }
+  .ho-foot__in { padding: 40px calc(var(--m) + 4px) 24px; }
+  .ho-foot__docs, .ho-foot__blocks { grid-column: 1 / -1; }
+  .ho-foot__blocks { padding-top: 40px; }
 }
 
 /* The docs pages: the bar, a list of the docs, and the text. */

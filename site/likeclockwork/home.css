@@ -1,4 +1,5 @@
-/* LikeClockwork's home page on likeclockwork.org (page.html). Scoped to .lc so the WordPress
+/* LikeClockwork's home page (page.html) and Products page (products.html) on likeclockwork.org;
+   home.js draws the network behind their first screens. Scoped to .lc so the WordPress
    theme and these styles leave each other alone. The same blue, faces and square corners as
    Handoff's page (site/handoff/handoff.css). */
 
@@ -19,7 +20,9 @@
   --t-small: 14px;
   --t-body: 18px;
   --t-mid: clamp(24px, 2.1vw, 32px);
-  --t-display: clamp(40px, 5.2vw, 84px);
+  --t-display: clamp(40px, 4.4vw, 68px);
+  --t-hero: clamp(44px, min(6.4vw, 11svh), 104px);
+  --t-lede: clamp(18px, 1.4vw, 21px);
 
   --m: clamp(16px, 2.2vw, 32px);
   --gap: 12px;
@@ -64,52 +67,95 @@
 .lc-bar__nav { display: flex; gap: 28px; margin-left: auto; font-size: var(--t-small); }
 .lc-bar__nav a { text-decoration: none; }
 
-/* Hero: the words on paper, the three tools on the blue. */
+/* Hero: the network across the whole first screen, the words on it, the free tools along its foot. */
 .lc-hero {
-  display: grid;
-  grid-template-columns: 7fr 5fr;
-  gap: var(--gap);
-  padding: 0 var(--m);
-  min-height: min(calc(100svh - 68px - var(--gap)), 860px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: min(calc(100svh - 68px), 920px);
+  padding: 0 var(--m) var(--m);
+  overflow: hidden;
 }
+.lc-hero > :not(.lc-net), .lc-head > :not(.lc-net) { position: relative; }
+.lc-net {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 1200ms ease;
+}
+.lc-net.is-on { opacity: 1; }
 .lc-hero__words {
-  background: var(--paper);
-  padding: clamp(32px, 5vw, 72px);
+  flex: 1;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  padding: clamp(20px, 4svh, 56px) clamp(0px, 3vw, 48px);
 }
 .lc-hero__tag { font: 600 var(--t-mid)/1.1 var(--display); color: var(--soft); }
-.lc-hero h1 { margin-top: 20px; font-size: var(--t-display); line-height: 1.05; letter-spacing: -0.03em; max-width: 15ch; }
-.lc-lede { margin-top: 32px; max-width: 40ch; }
-.lc-get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 36px; }
+.lc-hero h1 { margin-top: clamp(8px, 1.6svh, 20px); font-size: var(--t-hero); line-height: 1; letter-spacing: -0.035em; max-width: 16ch; }
+.lc-lede { margin-top: clamp(16px, 3svh, 32px); max-width: 52ch; font-size: var(--t-lede); }
+.lc-get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin-top: clamp(16px, 3svh, 36px); }
 .lc-get__alt { font-size: var(--t-small); }
-.lc-hero__desk { position: relative; background: var(--accent); overflow: hidden; min-height: 480px; }
-.lc-hero__desk img { position: absolute; background: #fff; }
-.lc-hero__a { width: 86%; left: 4%; top: 10%; }
-.lc-hero__b { width: 80%; left: 14%; top: 52%; }
-.lc-hero__c { width: 34%; right: 4%; top: 20%; }
 
-/* Free tools: one band each, words and the tool itself. */
-.lc-tools { margin-top: var(--section); padding: 0 var(--m); }
-.lc-tools__head { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-items: end; padding: 0 clamp(0px, 3vw, 48px) 48px; }
-.lc-tools__head h2 { font-size: var(--t-display); line-height: 1.05; letter-spacing: -0.03em; max-width: 12ch; }
-.lc-tools__head p { max-width: 44ch; }
-.lc-tool { display: grid; grid-template-columns: 5fr 7fr; gap: var(--gap); }
-.lc-tool + .lc-tool { margin-top: var(--gap); }
-.lc-tool__words { background: var(--paper); padding: clamp(28px, 4vw, 56px); display: flex; flex-direction: column; align-items: flex-start; }
-.lc-tool__where { margin-top: 12px; font-size: var(--t-small); color: var(--soft); }
-.lc-tool h3 { font-size: clamp(32px, 3.4vw, 52px); line-height: 1.1; letter-spacing: -0.02em; }
-.lc-tool__line { margin-top: 16px; font-size: var(--t-mid); line-height: 1.3; font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; max-width: 24ch; }
-.lc-tool ul { margin: 24px 0 32px; padding-left: 1.1em; display: grid; gap: 8px; max-width: 46ch; }
-.lc-tool .lc-btn { margin-top: auto; }
-.lc-tool__pic { background: var(--accent); padding: clamp(20px, 3.5vw, 56px); display: flex; flex-direction: column; justify-content: center; }
-.lc-tool--pdf .lc-tool__pic { background: var(--dark); }
-.lc-tool__pic img { width: 100%; }
-.lc-tool__pic figcaption { margin-top: 14px; font-size: var(--t-small); color: var(--ink); }
-.lc-tool--pdf .lc-tool__pic figcaption { color: var(--on-dark-soft); }
-.lc-tool--pdf .lc-tool__words { order: 2; }
-.lc-tool--pdf { grid-template-columns: 7fr 5fr; }
+/* The free tools along the foot of the first screen: each one's name and its job. */
+.lc-strip {
+  display: grid;
+  gap: 16px;
+  background: var(--paper);
+  padding: clamp(16px, 2.6svh, 28px) clamp(20px, 2.4vw, 32px);
+}
+.lc-strip__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
+.lc-strip__head h2 { font-size: var(--t-mid); line-height: 1.1; }
+.lc-strip__head a { font-size: var(--t-small); }
+.lc-strip ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px clamp(16px, 2vw, 32px); }
+.lc-strip li a { display: block; text-decoration: none; }
+.lc-strip__job { display: block; font-size: 16px; line-height: 1.45; max-width: 30ch; }
+.lc-strip__name { display: block; margin-bottom: 4px; font: 600 clamp(22px, 1.8vw, 28px)/1.15 var(--display); letter-spacing: -0.01em; }
+@media (hover: hover) and (pointer: fine) {
+  .lc-strip li a:hover .lc-strip__name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+}
+
+/* Products: the network behind the title, then one row for each tool, then what comes next. */
+.lc-head {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px var(--gap);
+  align-items: end;
+  padding: clamp(48px, 9svh, 112px) calc(var(--m) + clamp(0px, 3vw, 48px)) clamp(40px, 6svh, 72px);
+}
+.lc-head h1 { font-size: var(--t-hero); line-height: 0.95; letter-spacing: -0.04em; }
+.lc-head .lc-lede { margin: 0; }
+.lc-products { padding: 0 var(--m); display: grid; gap: var(--gap); }
+.lc-product { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--gap); }
+.lc-product__pic { margin: 0; background: var(--accent); padding: clamp(20px, 3vw, 48px); display: flex; align-items: center; justify-content: center; }
+.lc-product--dark .lc-product__pic { background: var(--dark); }
+.lc-product__pic img { width: 100%; }
+.lc-product__words { background: var(--paper); padding: clamp(28px, 3.5vw, 56px); display: flex; flex-direction: column; align-items: flex-start; }
+.lc-product h2 { font-size: var(--t-display); line-height: 1; letter-spacing: -0.03em; }
+.lc-product__line { margin-top: 16px; font: 600 var(--t-mid)/1.25 var(--display); letter-spacing: -0.01em; max-width: 24ch; }
+.lc-product__line + p { margin-top: 20px; max-width: 46ch; }
+.lc-product__where { margin-top: 16px; font-size: var(--t-small); color: var(--soft); }
+.lc-product__go { margin-top: auto; padding-top: 32px; }
+.lc-more {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 24px var(--gap);
+  align-items: end;
+  background: var(--paper);
+  padding: clamp(56px, 7vw, 112px) clamp(24px, 4vw, 56px);
+}
+.lc-more > :not(.lc-net) { position: relative; }
+.lc-more__words p { max-width: 44ch; }
+.lc-more h2 { font-size: var(--t-display); line-height: 1; letter-spacing: -0.03em; }
+.lc-more__mail { margin-top: 16px; font: 600 clamp(24px, 2.8vw, 44px)/1.1 var(--display); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.lc-more__mail a:hover { color: var(--accent-down); }
+.lc-bar__nav a[aria-current="page"] { color: var(--ink); font-weight: 500; }
 
 /* What we do: six services set as a list in two columns of type. */
 .lc-work {
@@ -119,8 +165,9 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 0 24px;
 }
-.lc-work h2 { grid-column: 1 / 4; font-size: var(--t-mid); line-height: 1.15; align-self: start; }
-.lc-work__list { grid-column: 5 / 13; list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 40px 56px; counter-reset: lc-work; }
+.lc-work__side { grid-column: 1 / 5; align-self: start; }
+.lc-work h2 { font-size: var(--t-display); line-height: 1; letter-spacing: -0.03em; }
+.lc-work__list { grid-column: 5 / 13; align-self: start; list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 40px 56px; counter-reset: lc-work; }
 .lc-work__list li { counter-increment: lc-work; }
 .lc-work__list h3 { font-size: var(--t-mid); line-height: 1.2; }
 .lc-work__list p { margin-top: 8px; max-width: 38ch; }
@@ -135,18 +182,19 @@
 .lc-contact__alt a:hover { color: var(--ground); }
 
 .lc-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 28px; padding: 28px var(--m) 32px; font-size: var(--t-small); color: var(--soft); }
+.lc-foot > p { max-width: 70ch; }
 .lc-foot nav { display: flex; flex-wrap: wrap; gap: 8px 28px; }
 
-/* Entrances, driven by the scroll where the browser can: each tool's picture rises into place. */
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .lc-tool__pic img { animation: lc-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
-    @keyframes lc-rise { from { transform: translateY(40px) scale(0.97); } to { transform: none; } }
-  }
+/* Entrances: with the script, the parts of each section rise into place in turn as it arrives.
+   Movement only, so nothing is ever hidden. */
+@media (prefers-reduced-motion: no-preference) {
+  .lc.js .lc-reveal { transform: translateY(28px); transition: transform 800ms var(--ease); transition-delay: calc(var(--i, 0) * 70ms); }
+  .lc.js .lc-reveal.is-in { transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .lc .lc-btn:active { transform: none; }
+  .lc-net { transition: none; }
 }
 
 @media (max-width: 560px) {
@@ -154,23 +202,33 @@
 }
 
 @media (max-width: 1080px) {
-  .lc-work h2 { grid-column: 1 / -1; margin-bottom: 32px; }
+  .lc-work__side { grid-column: 1 / -1; margin-bottom: 40px; }
   .lc-work__list { grid-column: 1 / -1; }
+}
+
+@media (max-width: 1080px) {
+  .lc-product { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 
 @media (max-width: 900px) {
   .lc-bar { gap: 16px; }
   .lc-bar__nav { display: none; }
   .lc-bar .lc-btn--bar { margin-left: auto; }
-  .lc-hero { grid-template-columns: 1fr; min-height: 0; }
-  .lc-hero__words { padding: 40px 20px; }
-  .lc-hero__desk { min-height: 0; aspect-ratio: 4 / 3.4; order: 2; }
-  .lc-tools__head { grid-template-columns: 1fr; gap: 16px; padding: 0 4px 32px; }
-  .lc-tool, .lc-tool--pdf { grid-template-columns: 1fr; }
-  .lc-tool--pdf .lc-tool__words { order: 0; }
-  .lc-tool__words { padding: 32px 20px; }
-  .lc-tool__pic { padding: 16px; }
+  .lc-hero { min-height: 0; }
+  .lc-hero__words { padding: 48px 4px 40px; }
+  .lc-strip { padding: 20px 16px; }
+  .lc-head { grid-template-columns: 1fr; padding: 48px calc(var(--m) + 4px) 40px; }
+  .lc-product, .lc-more { grid-template-columns: 1fr; }
+  .lc-product__pic { padding: 16px; }
+  .lc-product__words { padding: 32px 20px; }
+  .lc-more { padding: 48px 20px; }
+  .lc-hero h1 { font-size: min(9.6vw, 64px); }
   .lc-work { padding: 0 calc(var(--m) + 4px); }
   .lc-work__list { gap: 32px 28px; }
-  .lc-contact { padding: 40px 20px; grid-template-columns: 1fr; }
+  .lc-contact { padding: 40px 20px; }
+}
+
+@media (max-width: 640px) {
+  .lc-strip ul { grid-template-columns: 1fr; }
+  .lc-contact { grid-template-columns: 1fr; }
 }

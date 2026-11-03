@@ -1,6 +1,6 @@
 #!/bin/sh
 # Publishes the pages on likeclockwork.org: LikeClockwork's home page (site/likeclockwork/), set as
-# the site's front page, and Handoff's product page at /handoff/ with the docs under it
+# the site's front page, its Products page at /products/, and Handoff's product page at /handoff/ with the docs under it
 # (/handoff/getting-started/, /handoff/guide/, ...), built by site/build.py from site/handoff/ and
 # docs/. The site is WordPress in Docker on the media server (`ssh media`, container
 # wordpress-wordpress-1, with WP-CLI as `wp`). The page's styles, script and pictures go to
@@ -23,7 +23,7 @@ mkdir "$tmp/assets"
 cp site/handoff/handoff.css site/handoff/handoff.js "$tmp/assets/"
 cp -R site/handoff/img "$tmp/assets/img"
 mkdir "$tmp/home-assets"
-cp site/likeclockwork/home.css "$tmp/home-assets/"
+cp site/likeclockwork/home.css site/likeclockwork/home.js "$tmp/home-assets/"
 cp -R site/likeclockwork/img "$tmp/home-assets/img"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$tmp" -czf "$tmp/site.tgz" wp assets home-assets
 
@@ -66,6 +66,8 @@ front=$(publish home 0 "LikeClockwork" /tmp/handoff-site/wp/home.html)
 wp option update show_on_front page >/dev/null
 wp option update page_on_front "$front" >/dev/null
 echo "https://likeclockwork.org/ ($front)"
+products=$(publish products 0 "Products" /tmp/handoff-site/wp/products.html)
+echo "https://likeclockwork.org/products/ ($products)"
 home=$(publish handoff 0 "Handoff" /tmp/handoff-site/wp/page.html)
 echo "https://likeclockwork.org/handoff/ ($home)"
 while IFS="$(printf '\t')" read -r slug title; do

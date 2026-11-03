@@ -1,95 +1,40 @@
 <div class="lc" id="top">
 <header class="lc-bar">
-  <a class="lc-bar__name" href="#top">LikeClockwork</a>
+  <a class="lc-bar__name" href="/">LikeClockwork</a>
   <nav class="lc-bar__nav" aria-label="LikeClockwork">
-    <a href="#tools">Free tools</a>
+    <a href="/products/">Products</a>
     <a href="#work">What we do</a>
     <a href="#contact">Contact</a>
   </nav>
   <a class="lc-btn lc-btn--bar" href="mailto:james@likeclockwork.org">Get in touch</a>
 </header>
 
-<section class="lc-hero" aria-labelledby="lc-title">
+<section class="lc-hero" aria-labelledby="lc-title" data-net>
   <div class="lc-hero__words">
-    <p class="lc-hero__tag">Solutions that work</p>
-    <h1 id="lc-title">Systems that run like clockwork.</h1>
-    <p class="lc-lede">LikeClockwork designs, builds and teaches the software a business runs on: consulting, systems design, web and app development, training and eLearning platforms.</p>
-    <div class="lc-get">
+    <p class="lc-hero__tag lc-reveal">Solutions that work</p>
+    <h1 id="lc-title" class="lc-reveal">Systems that run like clockwork.</h1>
+    <p class="lc-lede lc-reveal">LikeClockwork designs, builds and teaches the software a business runs on: consulting, systems design, web and app development, training and eLearning platforms.</p>
+    <div class="lc-get lc-reveal">
       <a class="lc-btn" href="mailto:james@likeclockwork.org">Get in touch</a>
-      <a class="lc-get__alt" href="#tools">Or try the free tools</a>
+      <a class="lc-get__alt" href="#work">What we do</a>
     </div>
   </div>
-  <div class="lc-hero__desk" aria-hidden="true">
-    <img class="lc-hero__a" src="{{a}}/img/pdffill.webp" width="1600" height="1075" alt="">
-    <img class="lc-hero__b" src="{{a}}/img/poker.webp" width="1600" height="725" alt="">
-    <img class="lc-hero__c" src="{{a}}/img/handoff-rec.webp" width="760" height="1049" alt="">
+
+  <div class="lc-strip" role="region" aria-labelledby="strip-h">
+    <div class="lc-strip__head"><h2 id="strip-h">Free tools</h2><a href="/products/">All products</a></div>
+    <ul class="lc-reveal-all">
+      <li><a href="/handoff/"><span class="lc-strip__name">Handoff</span><span class="lc-strip__job">Do a process once and get its documentation.</span></a></li>
+      <li><a href="https://pdf.likeclockwork.org/"><span class="lc-strip__name">pdffill</span><span class="lc-strip__job">Fill in and sign PDF forms in the browser.</span></a></li>
+      <li><a href="https://poker.likeclockwork.org/"><span class="lc-strip__name">Planning Poker</span><span class="lc-strip__job">Estimate the work together, in secret.</span></a></li>
+    </ul>
   </div>
-</section>
-
-<section id="tools" class="lc-tools" aria-labelledby="tools-h">
-  <div class="lc-tools__head">
-    <h2 id="tools-h">Free tools, already working</h2>
-    <p>Three tools LikeClockwork makes and gives away. Each one is free, needs no account and keeps your work to itself.</p>
-  </div>
-
-  <article class="lc-tool lc-tool--handoff" aria-labelledby="t-handoff">
-    <div class="lc-tool__words">
-      <h3 id="t-handoff">Handoff</h3>
-      <p class="lc-tool__line">Do a process once and get its documentation.</p>
-      <ul>
-        <li>Records the steps while you work, in any app or website</li>
-        <li>Writes the guide on your own computer; nothing is uploaded</li>
-        <li>Exports a web page, PDF, Word file or a video overview</li>
-      </ul>
-      <a class="lc-btn lc-btn--ink" href="/handoff/">Get Handoff</a>
-      <p class="lc-tool__where">Free for Mac, Windows and Linux.</p>
-    </div>
-    <figure class="lc-tool__pic">
-      <img src="{{a}}/img/handoff.webp" width="1600" height="780" loading="lazy" alt="Handoff's Follow this guide window beside the Supplier Portal, on the step Approve the invoice">
-      <figcaption>Follow this guide: each step beside the work.</figcaption>
-    </figure>
-  </article>
-
-  <article class="lc-tool lc-tool--pdf" aria-labelledby="t-pdf">
-    <div class="lc-tool__words">
-      <h3 id="t-pdf">pdffill</h3>
-      <p class="lc-tool__line">Fill in PDF forms with the details you always type, and sign them.</p>
-      <ul>
-        <li>Save your name, address and the rest once, then tap where each goes</li>
-        <li>Type, draw or upload a signature; today's date fills itself in</li>
-        <li>Fills real form fields and splits PDFs; the file never leaves the browser</li>
-      </ul>
-      <a class="lc-btn lc-btn--ink" href="https://pdf.likeclockwork.org/">Open pdffill</a>
-      <p class="lc-tool__where">In your browser; install it and it works offline.</p>
-    </div>
-    <figure class="lc-tool__pic">
-      <img src="{{a}}/img/pdffill.webp" width="1600" height="1075" loading="lazy" alt="pdffill with a supplier form open: the name, company, email, signature and date placed on it from the saved values">
-      <figcaption>A supplier form filled from saved values, ready to export.</figcaption>
-    </figure>
-  </article>
-
-  <article class="lc-tool lc-tool--poker" aria-labelledby="t-poker">
-    <div class="lc-tool__words">
-      <h3 id="t-poker">Planning Poker</h3>
-      <p class="lc-tool__line">Estimate the work together, without anyone anchoring on the first number said.</p>
-      <ul>
-        <li>Create a room and share its six-letter code or link</li>
-        <li>Everyone votes in secret, 1 to 21; the host reveals them all at once</li>
-        <li>Average, median and the spread of votes, for up to 50 people</li>
-      </ul>
-      <a class="lc-btn lc-btn--ink" href="https://poker.likeclockwork.org/">Start a room</a>
-      <p class="lc-tool__where">In your browser. Rooms close themselves after 24 hours.</p>
-    </div>
-    <figure class="lc-tool__pic">
-      <img src="{{a}}/img/poker.webp" width="1600" height="725" loading="lazy" alt="Planning Poker after the votes are revealed: five people, an average of 5.2 and a median of 5">
-      <figcaption>Five votes revealed: average 5.2, median 5.</figcaption>
-    </figure>
-  </article>
 </section>
 
 <section id="work" class="lc-work" aria-labelledby="work-h">
-  <h2 id="work-h">What we do</h2>
-  <ol class="lc-work__list">
+  <div class="lc-work__side">
+    <h2 id="work-h" class="lc-reveal">What we do</h2>
+  </div>
+  <ol class="lc-work__list lc-reveal">
     <li><h3>IT consulting</h3><p>An outside view of the systems you have: what to keep, what to replace and what to stop paying for.</p></li>
     <li><h3>Systems design</h3><p>How your people, data and software should fit together, worked out before anything is built.</p></li>
     <li><h3>Software development</h3><p>Bespoke software and the integrations between the tools you already use, tested and documented.</p></li>
@@ -100,11 +45,11 @@
 </section>
 
 <section id="contact" class="lc-contact" aria-labelledby="contact-h">
-  <div>
+  <div class="lc-reveal">
     <h2 id="contact-h">Not running like clockwork?</h2>
     <p>Tell us what it is. A short email is enough to start.</p>
   </div>
-  <div class="lc-contact__how">
+  <div class="lc-contact__how lc-reveal">
     <p class="lc-contact__mail"><a href="mailto:james@likeclockwork.org">james@likeclockwork.org</a></p>
     <p class="lc-contact__alt">Or on <a href="https://www.linkedin.com/in/jamesbarnesdev/">LinkedIn</a></p>
   </div>
@@ -112,7 +57,8 @@
 
 <footer class="lc-foot">
   <p>© 2026 LikeClockwork</p>
-  <nav aria-label="Tools">
+  <nav aria-label="Products">
+    <a href="/products/">Products</a>
     <a href="/handoff/">Handoff</a>
     <a href="https://pdf.likeclockwork.org/">pdffill</a>
     <a href="https://poker.likeclockwork.org/">Planning Poker</a>
