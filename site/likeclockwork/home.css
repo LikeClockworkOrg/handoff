@@ -1,11 +1,11 @@
 /* LikeClockwork's home page (page.html) and Products page (products.html) on likeclockwork.org;
-   home.js draws the network behind their first screens. Scoped to .lc so the WordPress
+   net.js draws the network behind them, home.js the entrances. Scoped to .lc so the WordPress
    theme and these styles leave each other alone. The same blue, faces and square corners as
    Handoff's page (site/handoff/handoff.css). */
 
 .lc {
   --ground: #ffffff;
-  --paper: #edf2f6;
+  --paper: rgba(222, 231, 239, 0.55);   /* #edf2f6 on white, the network faint through it (net.js) */
   --paper-2: #e2e9ef;
   --ink: #13202a;
   --soft: #4b5661;
@@ -67,25 +67,13 @@
 .lc-bar__nav { display: flex; gap: 28px; margin-left: auto; font-size: var(--t-small); }
 .lc-bar__nav a { text-decoration: none; }
 
-/* Hero: the network across the whole first screen, the words on it, the free tools along its foot. */
+/* Hero: the words on the network (net.js), the free tools along its foot. */
 .lc-hero {
-  position: relative;
   display: flex;
   flex-direction: column;
   min-height: min(calc(100svh - 68px), 920px);
   padding: 0 var(--m) var(--m);
-  overflow: hidden;
 }
-.lc-hero > :not(.lc-net), .lc-head > :not(.lc-net) { position: relative; }
-.lc-net {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  transition: opacity 1200ms ease;
-}
-.lc-net.is-on { opacity: 1; }
 .lc-hero__words {
   flex: 1;
   display: flex;
@@ -117,10 +105,8 @@
   .lc-strip li a:hover .lc-strip__name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 }
 
-/* Products: the network behind the title, then one row for each tool, then what comes next. */
+/* Products: the title, one row for each tool, then what comes next. */
 .lc-head {
-  position: relative;
-  overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 24px var(--gap);
@@ -141,8 +127,6 @@
 .lc-product__where { margin-top: 16px; font-size: var(--t-small); color: var(--soft); }
 .lc-product__go { margin-top: auto; padding-top: 32px; }
 .lc-more {
-  position: relative;
-  overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 24px var(--gap);
@@ -150,7 +134,6 @@
   background: var(--paper);
   padding: clamp(56px, 7vw, 112px) clamp(24px, 4vw, 56px);
 }
-.lc-more > :not(.lc-net) { position: relative; }
 .lc-more__words p { max-width: 44ch; }
 .lc-more h2 { font-size: var(--t-display); line-height: 1; letter-spacing: -0.03em; }
 .lc-more__mail { margin-top: 16px; font: 600 clamp(24px, 2.8vw, 44px)/1.1 var(--display); letter-spacing: -0.02em; overflow-wrap: anywhere; }
@@ -194,7 +177,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lc .lc-btn:active { transform: none; }
-  .lc-net { transition: none; }
 }
 
 @media (max-width: 560px) {

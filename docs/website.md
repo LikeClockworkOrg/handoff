@@ -1,17 +1,19 @@
 # The pages on likeclockwork.org
 
 [likeclockwork.org](https://likeclockwork.org/) is LikeClockwork's home page: what LikeClockwork
-does, a line on each of its free tools and how to get in touch, over the moving network of blue
-points that the old home page had (particles.js there, `home.js` here: drawn on a canvas, still
-while it is off screen or with reduced motion, and joined to the pointer). It has no pictures, by
-choice. [likeclockwork.org/products](https://likeclockwork.org/products/) shows the tools
+does, a line on each of its free tools and how to get in touch. It has no pictures, by choice.
+Behind it, and behind every other page here (Products, Handoff's page and its docs), is the moving
+network of blue points the old home page had: particles.js there, `site/likeclockwork/net.js`
+here. It is one canvas fixed behind the page, showing on the white ground and faintly through the
+pale panels (their `--paper` colour is a little see-through on purpose); it is still with reduced
+motion and while the tab is hidden, joins to the pointer, and moves a little with the scroll. [likeclockwork.org/products](https://likeclockwork.org/products/) shows the tools
 themselves (Handoff, [pdffill](https://pdf.likeclockwork.org/) and
 [Planning Poker](https://poker.likeclockwork.org/)), one row each with a screenshot, and ends with
 "More on the way": a new tool is another `<article class="lc-product">` in it, and a line in the
 home page's strip.
 
 Their source is `site/likeclockwork/`: `page.html` (the home page, the WordPress page `home`, set
-as the front page), `products.html` (the page `products`), `home.css` and `home.js` for both, and
+as the front page), `products.html` (the page `products`), `home.css` and `home.js` for both, `net.js` for every page, and
 `img/` with the screenshots (`CREDITS.md`). The Elementor page the home page replaced
 (`homepage`, ID 5) is kept as a draft: to go back, `wp option update page_on_front 5` and publish
 it again. pdffill and Planning Poker are their own apps on the media server (`/opt/apps/pdffill`,

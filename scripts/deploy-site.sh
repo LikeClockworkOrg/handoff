@@ -23,7 +23,7 @@ mkdir "$tmp/assets"
 cp site/handoff/handoff.css site/handoff/handoff.js "$tmp/assets/"
 cp -R site/handoff/img "$tmp/assets/img"
 mkdir "$tmp/home-assets"
-cp site/likeclockwork/home.css site/likeclockwork/home.js "$tmp/home-assets/"
+cp site/likeclockwork/home.css site/likeclockwork/home.js site/likeclockwork/net.js "$tmp/home-assets/"
 cp -R site/likeclockwork/img "$tmp/home-assets/img"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$tmp" -czf "$tmp/site.tgz" wp assets home-assets
 
