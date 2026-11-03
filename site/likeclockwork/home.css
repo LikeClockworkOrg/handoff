@@ -1,0 +1,176 @@
+/* LikeClockwork's home page on likeclockwork.org (page.html). Scoped to .lc so the WordPress
+   theme and these styles leave each other alone. The same blue, faces and square corners as
+   Handoff's page (site/handoff/handoff.css). */
+
+.lc {
+  --ground: #ffffff;
+  --paper: #edf2f6;
+  --paper-2: #e2e9ef;
+  --ink: #13202a;
+  --soft: #4b5661;
+  --accent: #1ea2ec;
+  --accent-down: #1590d4;
+  --dark: #1c1d20;
+  --on-dark: #f1f3f5;
+  --on-dark-soft: #aab1b8;
+
+  --display: "Raleway", "Helvetica Neue", Arial, sans-serif;
+  --text: "Roboto", "Helvetica Neue", Arial, sans-serif;
+  --t-small: 14px;
+  --t-body: 18px;
+  --t-mid: clamp(24px, 2.1vw, 32px);
+  --t-display: clamp(40px, 5.2vw, 84px);
+
+  --m: clamp(16px, 2.2vw, 32px);
+  --gap: 12px;
+  --section: clamp(64px, 8vw, 120px);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 var(--t-body)/1.55 var(--text);
+  -webkit-font-smoothing: antialiased;
+  text-align: left;
+  overflow-x: clip;
+}
+.lc *, .lc *::before, .lc *::after { box-sizing: border-box; }
+.lc :where(h1, h2, h3, p, ol, ul, figure) { margin: 0; }
+.lc :where(h1, h2, h3) { font-family: var(--display); font-weight: 600; color: inherit; text-wrap: balance; letter-spacing: -0.01em; }
+.lc img { display: block; max-width: 100%; height: auto; }
+.lc a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.lc a:hover { color: var(--accent-down); }
+.lc a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.lc .lc-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 24px;
+  background: var(--accent);
+  color: var(--ink);
+  font: 500 var(--t-body)/1.2 var(--text);
+  text-decoration: none;
+  transition: background-color 160ms ease, transform 140ms var(--ease);
+}
+.lc .lc-btn:hover { background: var(--accent-down); color: var(--ink); }
+.lc .lc-btn:active { transform: scale(0.97); }
+.lc .lc-btn--ink { background: var(--ink); color: var(--ground); }
+.lc .lc-btn--ink:hover { background: #24384a; color: var(--ground); }
+.lc .lc-btn--bar { min-height: 40px; padding: 0 16px; font-size: var(--t-small); }
+
+/* Bar. */
+.lc-bar { display: flex; align-items: center; gap: 32px; padding: 14px var(--m); }
+.lc-bar__name { font: 600 var(--t-mid)/1 var(--display); text-decoration: none; color: var(--accent-down) !important; }
+.lc-bar__nav { display: flex; gap: 28px; margin-left: auto; font-size: var(--t-small); }
+.lc-bar__nav a { text-decoration: none; }
+
+/* Hero: the words on paper, the three tools on the blue. */
+.lc-hero {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: var(--gap);
+  padding: 0 var(--m);
+  min-height: min(calc(100svh - 68px - var(--gap)), 860px);
+}
+.lc-hero__words {
+  background: var(--paper);
+  padding: clamp(32px, 5vw, 72px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.lc-hero__tag { font: 600 var(--t-mid)/1.1 var(--display); color: var(--soft); }
+.lc-hero h1 { margin-top: 20px; font-size: var(--t-display); line-height: 1.05; letter-spacing: -0.03em; max-width: 15ch; }
+.lc-lede { margin-top: 32px; max-width: 40ch; }
+.lc-get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 36px; }
+.lc-get__alt { font-size: var(--t-small); }
+.lc-hero__desk { position: relative; background: var(--accent); overflow: hidden; min-height: 480px; }
+.lc-hero__desk img { position: absolute; background: #fff; }
+.lc-hero__a { width: 86%; left: 4%; top: 10%; }
+.lc-hero__b { width: 80%; left: 14%; top: 52%; }
+.lc-hero__c { width: 34%; right: 4%; top: 20%; }
+
+/* Free tools: one band each, words and the tool itself. */
+.lc-tools { margin-top: var(--section); padding: 0 var(--m); }
+.lc-tools__head { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-items: end; padding: 0 clamp(0px, 3vw, 48px) 48px; }
+.lc-tools__head h2 { font-size: var(--t-display); line-height: 1.05; letter-spacing: -0.03em; max-width: 12ch; }
+.lc-tools__head p { max-width: 44ch; }
+.lc-tool { display: grid; grid-template-columns: 5fr 7fr; gap: var(--gap); }
+.lc-tool + .lc-tool { margin-top: var(--gap); }
+.lc-tool__words { background: var(--paper); padding: clamp(28px, 4vw, 56px); display: flex; flex-direction: column; align-items: flex-start; }
+.lc-tool__where { margin-top: 12px; font-size: var(--t-small); color: var(--soft); }
+.lc-tool h3 { font-size: clamp(32px, 3.4vw, 52px); line-height: 1.1; letter-spacing: -0.02em; }
+.lc-tool__line { margin-top: 16px; font-size: var(--t-mid); line-height: 1.3; font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; max-width: 24ch; }
+.lc-tool ul { margin: 24px 0 32px; padding-left: 1.1em; display: grid; gap: 8px; max-width: 46ch; }
+.lc-tool .lc-btn { margin-top: auto; }
+.lc-tool__pic { background: var(--accent); padding: clamp(20px, 3.5vw, 56px); display: flex; flex-direction: column; justify-content: center; }
+.lc-tool--pdf .lc-tool__pic { background: var(--dark); }
+.lc-tool__pic img { width: 100%; }
+.lc-tool__pic figcaption { margin-top: 14px; font-size: var(--t-small); color: var(--ink); }
+.lc-tool--pdf .lc-tool__pic figcaption { color: var(--on-dark-soft); }
+.lc-tool--pdf .lc-tool__words { order: 2; }
+.lc-tool--pdf { grid-template-columns: 7fr 5fr; }
+
+/* What we do: six services set as a list in two columns of type. */
+.lc-work {
+  margin-top: var(--section);
+  padding: 0 calc(var(--m) + clamp(0px, 3vw, 48px));
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0 24px;
+}
+.lc-work h2 { grid-column: 1 / 4; font-size: var(--t-mid); line-height: 1.15; align-self: start; }
+.lc-work__list { grid-column: 5 / 13; list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 40px 56px; counter-reset: lc-work; }
+.lc-work__list li { counter-increment: lc-work; }
+.lc-work__list h3 { font-size: var(--t-mid); line-height: 1.2; }
+.lc-work__list p { margin-top: 8px; max-width: 38ch; }
+
+/* Contact: the address set large on the blue. */
+.lc-contact { margin: var(--section) var(--m) 0; background: var(--accent); padding: clamp(40px, 6vw, 96px) clamp(24px, 5vw, 72px); display: grid; grid-template-columns: 1fr 1fr; gap: 32px var(--gap); align-items: end; }
+.lc-contact h2 { font-size: var(--t-display); line-height: 1.05; letter-spacing: -0.03em; max-width: 15ch; }
+.lc-contact h2 + p { margin-top: 24px; max-width: 44ch; }
+.lc-contact__mail { font: 600 clamp(26px, 3.4vw, 52px)/1.1 var(--display); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.lc-contact__mail a:hover { color: var(--ground); }
+.lc-contact__alt { margin-top: 16px; font-size: var(--t-small); }
+.lc-contact__alt a:hover { color: var(--ground); }
+
+.lc-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 28px; padding: 28px var(--m) 32px; font-size: var(--t-small); color: var(--soft); }
+.lc-foot nav { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+
+/* Entrances, driven by the scroll where the browser can: each tool's picture rises into place. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lc-tool__pic img { animation: lc-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+    @keyframes lc-rise { from { transform: translateY(40px) scale(0.97); } to { transform: none; } }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lc .lc-btn:active { transform: none; }
+}
+
+@media (max-width: 560px) {
+  .lc-work__list { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 1080px) {
+  .lc-work h2 { grid-column: 1 / -1; margin-bottom: 32px; }
+  .lc-work__list { grid-column: 1 / -1; }
+}
+
+@media (max-width: 900px) {
+  .lc-bar { gap: 16px; }
+  .lc-bar__nav { display: none; }
+  .lc-bar .lc-btn--bar { margin-left: auto; }
+  .lc-hero { grid-template-columns: 1fr; min-height: 0; }
+  .lc-hero__words { padding: 40px 20px; }
+  .lc-hero__desk { min-height: 0; aspect-ratio: 4 / 3.4; order: 2; }
+  .lc-tools__head { grid-template-columns: 1fr; gap: 16px; padding: 0 4px 32px; }
+  .lc-tool, .lc-tool--pdf { grid-template-columns: 1fr; }
+  .lc-tool--pdf .lc-tool__words { order: 0; }
+  .lc-tool__words { padding: 32px 20px; }
+  .lc-tool__pic { padding: 16px; }
+  .lc-work { padding: 0 calc(var(--m) + 4px); }
+  .lc-work__list { gap: 32px 28px; }
+  .lc-contact { padding: 40px 20px; grid-template-columns: 1fr; }
+}
