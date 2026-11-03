@@ -11,8 +11,9 @@
 # Docker Desktop for Linux.
 #
 # Writes to $HANDOFF_FFMPEG_OUT (default /Volumes/Globx/handoff-ffmpeg/out): one binary per
-# target, the source archives, the licences and SHA256SUMS. Upload them to the GitHub release
-# ffmpeg-<version> and update scripts/fetch-ffmpeg.sh's sums; CI then downloads them.
+# target, the source archives, the licences and SHA256SUMS. Upload them to the release
+# ffmpeg-<version> of LikeClockworkOrg/handoff-ffmpeg and update scripts/fetch-ffmpeg.sh's sums;
+# CI then downloads them.
 set -eu
 cd "$(dirname "$0")/.."
 repo=$(pwd)

@@ -23,7 +23,7 @@ later**. It is a separate program that Handoff starts; Handoff's own code is not
 
 - **Source:** the exact source archives it was built from, the licences and the build script are
   attached to the GitHub release
-  [`ffmpeg-9.0.2`](https://github.com/LikeClockworkOrg/handoff/releases/tag/ffmpeg-9.0.2), and
+  [`ffmpeg-9.0.2`](https://github.com/LikeClockworkOrg/handoff-ffmpeg/releases/tag/ffmpeg-9.0.2), and
   `scripts/build-ffmpeg.sh` in this repository rebuilds the binaries from them. On request we
   will send the same source; write to james@likeclockwork.org.
 - **Licences:** `LICENSE-ffmpeg-GPLv2.txt` and `LICENSE-x264.txt`, inside every installer (in the app's resources, `licenses/`) and on that release.
