@@ -119,3 +119,4 @@ pub fn register<R: Runtime>(app: &AppHandle<R>) {
         }
     }
 }
+

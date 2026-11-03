@@ -106,68 +106,33 @@ pub fn build(app: &App) -> tauri::Result<()> {
         .show_menu_on_left_click(true)
         .tooltip("Handoff")
         .on_menu_event(|app, event| on_menu(app, event.id.as_ref()))
-        .on_tray_icon_event(|tray, event| {
-            if let tauri::tray::TrayIconEvent::Click { .. } = event {
-                let app = tray.app_handle().clone();
-                std::thread::spawn(move || wake_hot_keys_after_menu(app));
-            }
-        })
         .build(app)?;
+    #[cfg(target_os = "macos")]
+    watch_menus(app.handle());
     *SHOWN.lock().unwrap() = Some(Shown::Idle);
     Ok(())
 }
 
-/// Wake the hot keys (see [`wake_hot_keys`]) once the menu has closed. Activating Handoff while
-/// its menu is open closes the menu at once: in 0.3.0 the menu flashed and vanished on every
-/// click. Tasks queued for the main thread run even while a menu is open, in the event-tracking
-/// run loop mode, so each try checks that mode and the next try comes a moment later.
-fn wake_hot_keys_after_menu<R: Runtime>(app: AppHandle<R>) {
-    // The click event can come before the menu opens: give it time to open first.
-    std::thread::sleep(Duration::from_millis(300));
-    // Up to ten minutes with the menu open; after that the hot keys wait for the next click.
-    for _ in 0..2400 {
-        let (tx, rx) = std::sync::mpsc::channel();
-        if app.run_on_main_thread(move || {
-            let _ = tx.send(wake_hot_keys());
-        }).is_err()
-        {
-            return;
+/// After the menu bar menu has been open, macOS withholds Handoff's hot keys until Handoff is
+/// next activated. Activating it from here closes the menu while it is open (in 0.3.0 the menu
+/// vanished on every click) and is refused in the background once it has closed, so the hot key
+/// is caught by the input tap instead and the note window asks for a click (shortcut.rs). When
+/// that click makes Handoff active with the note window showing, the note's page gets the
+/// keyboard.
+#[cfg(target_os = "macos")]
+fn watch_menus<R: Runtime>(app: &AppHandle<R>) {
+    use objc2_foundation::{NSNotification, NSNotificationCenter};
+    let note_app = app.clone();
+    let active = block2::RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
+        if let Some(w) = note_app.get_webview_window("note").filter(|w| w.is_visible().unwrap_or(false)) {
+            focus_note(&w);
         }
-        if rx.recv_timeout(Duration::from_secs(5)) == Ok(true) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(250));
-    }
-}
-
-/// After the menu bar menu has been open, macOS withholds Handoff's hot keys (the shortcuts)
-/// until the app is next activated. The click on the menu counts as the person turning to
-/// Handoff, so activating it now is allowed: activate and hand straight back to the app that was
-/// in front, without bringing any window forward. Returns false, doing nothing, while a menu is
-/// open (activating would close it), so the caller tries again.
-fn wake_hot_keys() -> bool {
-    #[cfg(target_os = "macos")]
-    if let Some(mtm) = objc2::MainThreadMarker::new() {
-        use objc2_app_kit::{NSApplication, NSApplicationActivationOptions, NSEventTrackingRunLoopMode, NSWorkspace};
-        use objc2_foundation::NSRunLoop;
-        let tracking = NSRunLoop::currentRunLoop()
-            .currentMode()
-            .is_some_and(|mode| &*mode == unsafe { NSEventTrackingRunLoopMode });
-        if tracking {
-            return false;
-        }
-        let ns = NSApplication::sharedApplication(mtm);
-        if ns.isActive() {
-            return true;
-        }
-        let previous = NSWorkspace::sharedWorkspace().frontmostApplication();
-        #[allow(deprecated)]
-        ns.activateIgnoringOtherApps(true);
-        if let Some(previous) = previous {
-            previous.activateWithOptions(NSApplicationActivationOptions::empty());
-        }
-    }
-    true
+    });
+    let center = NSNotificationCenter::defaultCenter();
+    // SAFETY: AppKit's constant name; the block only focuses a window.
+    let observer = unsafe { center.addObserverForName_object_queue_usingBlock(Some(objc2_app_kit::NSApplicationDidBecomeActiveNotification), None, None, &active) };
+    // Observes for as long as the app runs.
+    std::mem::forget(observer);
 }
 
 fn shown<R: Runtime>(app: &AppHandle<R>) -> (Shown, Option<StatusEvent>) {
@@ -385,6 +350,9 @@ fn build_note<R: Runtime>(app: &AppHandle<R>, visible: bool) -> tauri::Result<ta
         .center()
         .visible(visible)
         .content_protected(protect)
+        // The click the window asks for when the hot key was withheld must reach the box:
+        // without this, a first click on an inactive window only activates it and is lost.
+        .accept_first_mouse(true)
         .build()?;
     Ok(w)
 }
@@ -429,15 +397,33 @@ pub fn open_note<R: Runtime>(app: &AppHandle<R>, needs_click: bool) {
     if let Some(w) = app.get_webview_window("note") {
         let _ = w.show();
         let _ = w.emit("note-opened", needs_click);
-        let _ = w.set_focus();
+        focus_note(&w);
         return;
     }
     match build_note(app, true) {
         Ok(w) => {
-            let _ = w.set_focus();
+            focus_note(&w);
         }
         Err(e) => tracing::warn!(error = %e, "note window"),
     }
+}
+
+/// Bring the note window forward with the keyboard in its page. Making the window key is not
+/// enough: until its web view is the window's first responder, typing goes nowhere, and the
+/// first click on a window that is not yet key only makes it key (seen when the hot key was
+/// withheld and the window asked for a click: the first click and what followed were lost).
+fn focus_note<R: Runtime>(w: &tauri::WebviewWindow<R>) {
+    let _ = w.set_focus();
+    #[cfg(target_os = "macos")]
+    let _ = w.with_webview(|wv| {
+        use objc2::runtime::AnyObject;
+        let view = wv.inner() as *mut AnyObject;
+        let window = wv.ns_window() as *mut AnyObject;
+        if !view.is_null() && !window.is_null() {
+            // SAFETY: Tauri runs this on the main thread with the window and its web view alive.
+            let _: bool = unsafe { objc2::msg_send![&*window, makeFirstResponder: view] };
+        }
+    });
 }
 
 pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
