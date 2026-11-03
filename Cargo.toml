@@ -31,3 +31,10 @@ handoff-export = { path = "crates/export" }
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# The video overview draws frames pixel by pixel: unoptimised, its tests take minutes.
+[profile.dev.package.handoff-export]
+opt-level = 2
+
+[profile.dev.package.image]
+opt-level = 2

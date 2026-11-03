@@ -1,6 +1,6 @@
 //! Make the video overview of an exported guide, without the app:
 //!
-//!   cargo run -p handoff-export --release --example overview -- <guide folder> <ffmpeg>
+//!   cargo run -p handoff-export --release --example overview -- <guide folder> <ffmpeg> [short|standard|full]
 //!
 //! Captions come from `overview.json` when it fits the guide, else the step titles.
 use handoff_export::follow::read_guide;
@@ -14,7 +14,8 @@ fn main() -> anyhow::Result<()> {
     let guide = read_guide(dir)?;
     let caps = captions::load(dir, &guide).unwrap_or_else(|| captions::complete(&guide, &[]));
     let t = Instant::now();
-    let out = video::make(&guide, &caps, ffmpeg, |k, n| eprintln!("step {k} of {n}"))?;
+    let length = video::Length::parse(args.get(3).map(String::as_str).unwrap_or("standard"));
+    let out = video::make(&guide, &caps, length, ffmpeg, |k, n| eprintln!("step {k} of {n}"))?;
     println!("{} in {:.1} s", out.display(), t.elapsed().as_secs_f32());
     Ok(())
 }

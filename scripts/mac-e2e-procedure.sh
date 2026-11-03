@@ -174,6 +174,9 @@ print('condition:', s[0]['condition'])" "$PJSON" "$ANSWER"
 
 # ---- export -----------------------------------------------------------------------------------
 
+# With the video overview on (docs/plan-video.md): checked after the export.
+ax press Handoff AXCheckBox "Also make a video overview" >/dev/null || bad "export: the video switch"
+sleep 0.5
 ax press Handoff AXButton "Export procedure…" >/dev/null || die "Export procedure button"
 sleep 2
 front Handoff
@@ -192,6 +195,32 @@ grep -q "When: Only when the invoice is over 500 pounds" "$OUT/guide.md" && ok "
 check "export: guide.html embeds its screenshots" sh -c "grep -q 'data:image/webp;base64' '$OUT/guide.html'"
 check_pdf "export:"
 check_docx "export:"
+
+# The video overview of the procedure: made, H.264, and its frames show the sometimes step and
+# the alternatives with their tags, and every step's number out of the procedure's.
+swiftc -O -o "$BIN/probe-video" "$E2E/probe-video.swift" 2>/dev/null || bad "video: building the probe"
+if wait_for 180 test -f "$OUT/overview.mp4"; then
+  "$BIN/probe-video" "$OUT/overview.mp4" >"$RUNDIR/probe.txt"
+  log "video: $(tr '\n' ' ' <"$RUNDIR/probe.txt")"
+  grep -q "codec avc1" "$RUNDIR/probe.txt" && grep -q "width 1280" "$RUNDIR/probe.txt" \
+    && ok "video: the procedure's overview.mp4 is H.264 at 1280x720" || bad "video: overview.mp4 is H.264 at 1280x720"
+  PAGES=$(python3 -c "import json; print(len(json.load(open('$OUT/overview.json'))['captions']))")
+  DUR=$(sed -n 's/^duration //p' "$RUNDIR/probe.txt")
+  : >"$RUNDIR/video-text.txt"
+  for t in $(python3 -c "print(' '.join(str(x / 2) for x in range(5, int(float('$DUR') * 2) - 3)))"); do
+    "$BIN/probe-video" "$OUT/overview.mp4" "$t" "$RUNDIR/vframe.png" text | sed -n "s/^text /$t /p" >>"$RUNDIR/video-text.txt"
+  done
+  grep -q "Only sometimes" "$RUNDIR/video-text.txt" && ok "video: the sometimes step is tagged Only sometimes" \
+    || bad "video: the sometimes step is tagged Only sometimes"
+  grep -q "One of 2 ways" "$RUNDIR/video-text.txt" && ok "video: the alternatives are tagged One of 2 ways" \
+    || bad "video: the alternatives are tagged One of 2 ways"
+  SEEN=$(grep -oE "Step [0-9]+ of $PAGES" "$RUNDIR/video-text.txt" | sort -u | wc -l | tr -d ' ')
+  [ "$SEEN" -eq "$PAGES" ] && ok "video: every one of the $PAGES steps is shown, numbered out of $PAGES" \
+    || bad "video: every step is shown, numbered out of $PAGES (saw $SEEN)"
+  grep -q 'src="overview.mp4"' "$OUT/guide.html" && ok "video: the procedure's guide.html shows it" || bad "video: guide.html shows it"
+else
+  bad "video: the procedure's overview.mp4 made within three minutes"
+fi
 cat "$OUT/guide.md" >>"$LOG"
 
 # ---- corrections --------------------------------------------------------------------------------

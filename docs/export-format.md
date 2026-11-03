@@ -37,8 +37,8 @@ Open `guide.html`. It reads top to bottom:
 4. **Apps used**: every application that appeared, so you know what access to ask for.
 
 With a video overview, `overview.mp4` (H.264, 1280×720, about a minute) sits beside the guide and
-`guide.html` shows it under the title. `overview.json` holds its captions, one per step, and the
-step titles they were written for; it is read again when the video is made again, and ignored
+`guide.html` shows it under the title. `overview.json` holds its captions, one per step, the step
+titles they were written for and the length it was made at (`short`, `standard` or `full`); it is read again when the video is made again, and ignored
 when the guide's steps have changed.
 
 Step titles were written by a local AI model from what was on screen, then checked and often

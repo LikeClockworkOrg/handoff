@@ -156,6 +156,7 @@ pub fn run() {
             commands::video::remake_overview,
             commands::video::overview_of,
             commands::video::play_overview,
+            commands::video::overview_estimate,
             commands::follow::save_guide_check,
             commands::procedure::correct_procedure,
             commands::procedure::procedure_changes,

@@ -5,6 +5,11 @@ Status: agreed 2 November 2026; built the same day on macOS: the ffmpeg builds a
 captions with the editor (M10c). Left of M10d: running the video on Windows and Linux by hand
 and the GIF fallback.
 
+Lengths (3 November, asked for after the first runs): **Short** (steps always done, 1.8 to 3 s
+each, at most 45 s), **Standard** (as planned, at most 90 s) and **Full** (every step, no limit),
+chosen on the export switch or in the video panel, which shows the estimated length and steps
+before anything is made; remembered in Settings and saved in `overview.json`.
+
 `scripts/mac-e2e-video.sh` (21 checks, 3 November) records a task in Safari, exports it with the
 video on and reads the video back: format, length against the timeline, each step's number and
 caption read off its frame, guide.html, the caption editor and Make again. Its first runs changed

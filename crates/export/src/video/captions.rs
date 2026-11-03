@@ -129,6 +129,9 @@ pub fn complete(guide: &Guide, from_model: &[Option<String>]) -> Vec<String> {
 pub struct Saved {
     pub captions: Vec<String>,
     pub titles: Vec<String>,
+    /// The length the video was made at; Make again keeps it.
+    #[serde(default)]
+    pub length: super::Length,
 }
 
 pub const FILE: &str = "overview.json";
@@ -139,12 +142,17 @@ fn titles(guide: &Guide) -> Vec<String> {
 
 /// The captions saved with the guide, if they still fit its steps.
 pub fn load(dir: &Path, guide: &Guide) -> Option<Vec<String>> {
-    let saved: Saved = serde_json::from_str(&std::fs::read_to_string(dir.join(FILE)).ok()?).ok()?;
-    (saved.titles == titles(guide)).then_some(saved.captions)
+    saved(dir, guide).map(|s| s.captions)
 }
 
-pub fn save(dir: &Path, guide: &Guide, captions: &[String]) -> anyhow::Result<()> {
-    let saved = Saved { captions: captions.to_vec(), titles: titles(guide) };
+/// What `overview.json` holds, if it still fits the guide's steps.
+pub fn saved(dir: &Path, guide: &Guide) -> Option<Saved> {
+    let saved: Saved = serde_json::from_str(&std::fs::read_to_string(dir.join(FILE)).ok()?).ok()?;
+    (saved.titles == titles(guide)).then_some(saved)
+}
+
+pub fn save(dir: &Path, guide: &Guide, captions: &[String], length: super::Length) -> anyhow::Result<()> {
+    let saved = Saved { captions: captions.to_vec(), titles: titles(guide), length };
     std::fs::write(dir.join(FILE), serde_json::to_string_pretty(&saved)?)?;
     Ok(())
 }
@@ -229,7 +237,8 @@ mod tests {
     fn saved_captions_are_used_only_for_the_same_steps() {
         let dir = tempfile::tempdir().unwrap();
         let g = guide(&["Open the supplier portal", "Download the invoices"]);
-        save(dir.path(), &g, &["Open the portal".into(), "Get the invoices".into()]).unwrap();
+        save(dir.path(), &g, &["Open the portal".into(), "Get the invoices".into()], super::super::Length::Short).unwrap();
+        assert_eq!(saved(dir.path(), &g).unwrap().length, super::super::Length::Short);
         assert_eq!(load(dir.path(), &g), Some(vec!["Open the portal".to_string(), "Get the invoices".to_string()]));
         assert_eq!(load(dir.path(), &guide(&["Open the supplier portal"])), None);
     }

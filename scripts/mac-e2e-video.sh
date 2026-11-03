@@ -85,6 +85,12 @@ sleep 2
 RUN=$(q "select id from run order by started_at desc limit 1")
 write_guide "$RUN"
 
+# One long title, as the person might write it, so the model is asked to shorten it.
+LONG="Open the invoices list in the Acme supplier portal and check every total"
+sqlite3 "$DB" "update step set title = '$LONG' where run_id = $RUN and idx = 0" || die "giving step 1 a long title"
+ax press Handoff AXRadioButton "1 Check" >/dev/null; sleep 0.5
+ax press Handoff AXRadioButton "2 Guide" >/dev/null; sleep 1
+
 # Export with the video switch on.
 ax press Handoff AXRadioButton "3 Export" >/dev/null
 sleep 1
@@ -154,6 +160,26 @@ for c, t in zip(o['captions'], o['titles']):
         assert c == t.rstrip('.'), (c, t)"
 pgrep -f handoff-ffmpeg >/dev/null && bad "the encoder is not left running" || ok "the encoder is not left running"
 
+# The long title went to the model: its caption is short and checked, or the title stands in;
+# and the panel says how many captions the model wrote.
+CAP1=$(python3 -c "import json; print(json.load(open('$OUT/overview.json'))['captions'][0])")
+PANEL=$(handoff_text | grep -E "Captions by" | head -n 1)
+log "long title: $LONG"
+log "its caption: $CAP1"
+log "panel: ${PANEL:-no model line}"
+if [ "$(printf '%s' "$CAP1" | wc -w)" -ge 12 ]; then
+  # The title (cut at twelve words) stood in: the model's caption failed its checks.
+  [ -z "$PANEL" ] && ok "the long title stands in when the model's caption fails, and the panel names no model" \
+    || bad "the panel names a model although the title stood in ($PANEL)"
+else
+  check "the model shortened the long title to a checked caption" python3 -c '
+import sys
+c = sys.argv[1]
+assert 0 < len(c.split()) <= 9 and ". " not in c and not any(q in c for q in "\"\u201c\u201d"), c' "$CAP1"
+  printf '%s' "$PANEL" | grep -q "for 1 of 2 steps" && ok "the panel says the model wrote 1 of 2 captions" \
+    || bad "the panel says the model wrote 1 of 2 captions ($PANEL)"
+fi
+
 # Edit the first caption and make the video again, without the model.
 BEFORE=$(stat -f %m "$OUT/overview.mp4")
 # Words the first caption does not have, so the frame shows the edit and not the old caption.
@@ -174,6 +200,27 @@ python3 -c "import json; assert json.load(open('$OUT/overview.json'))['captions'
 words=$("$BIN/probe-video" "$OUT/overview.mp4" 3.6 "$RUNDIR/frame-edited.png" text | sed -n 's/^text //p' | tr '\n' ' ')
 printf '%s' "$words" | grep -qF "Northwind invoice" && ok "the video made again shows the edited caption" \
   || { bad "the video made again shows the edited caption"; log "read: $words"; }
+
+# Change the length to Short: the panel's estimate before making, the video's length after,
+# and the length remembered.
+ax press Handoff AXButton "Change length" >/dev/null || die "Change length"
+sleep 0.5
+ax press Handoff AXRadioButton Short >/dev/null || die "the Short length"
+sleep 1
+EST=$(handoff_text | sed -nE 's/^About (.*), (all|[0-9]+ of).*/\1/p' | head -n 1)
+BEFORE=$(stat -f %m "$OUT/overview.mp4")
+ax press Handoff AXButton "Make again at this length" >/dev/null || die "Make again at this length"
+wait_for 120 sh -c "[ \$(stat -f %m '$OUT/overview.mp4') -gt $BEFORE ] && osascript -l JavaScript '$E2E/ax.js' text Handoff | grep -q 'Video saved'" \
+  || die "the video made again at Short"
+SHORT=$("$BIN/probe-video" "$OUT/overview.mp4" | sed -n 's/^duration //p')
+log "Short: estimated $EST, made ${SHORT} s"
+check "Short: the video is as long as the panel estimated" python3 -c "
+est, got = '$EST', float('$SHORT')
+secs = int(est.split()[0]) * 60 + int(est.split()[2]) if 'min' in est else int(est.split()[0])
+assert abs(got - secs) <= 1, (est, got)"
+[ "$(python3 -c "import json; print(json.load(open('$OUT/overview.json'))['length'])")" = short ] \
+  && [ "$(q "select value from setting where key = 'video_length'")" = short ] \
+  && ok "Short: the length is saved with the video and remembered" || bad "Short: the length is saved and remembered"
 
 osascript -e 'tell application "Handoff" to quit' >/dev/null 2>&1
 summary

@@ -46,6 +46,8 @@ pub struct Settings {
     pub shared_library: Option<String>,
     /// Make the video overview with every export.
     pub video_overview: bool,
+    /// Its length: "short", "standard" or "full".
+    pub video_length: String,
 }
 
 #[tauri::command]
@@ -107,12 +109,13 @@ pub fn get_settings(state: State<AppState>) -> Result<Settings, String> {
         input: input::status(),
         shared_library: store.setting("shared_library").map_err(err)?.filter(|p| !p.is_empty()),
         video_overview: store.setting("video_overview").map_err(err)?.as_deref() == Some("true"),
+        video_length: store.setting("video_length").map_err(err)?.unwrap_or_else(|| "standard".into()),
     })
 }
 
 #[tauri::command]
 pub fn set_setting(state: State<AppState>, key: String, value: String) -> Result<(), String> {
-    const ALLOWED: &[&str] = &["capture_typed_text", "screenshot_area", "offline", "model", "transcriber", "shared_library", "video_overview"];
+    const ALLOWED: &[&str] = &["capture_typed_text", "screenshot_area", "offline", "model", "transcriber", "shared_library", "video_overview", "video_length"];
     if !ALLOWED.contains(&key.as_str()) {
         return Err(format!("Unknown setting {key}."));
     }

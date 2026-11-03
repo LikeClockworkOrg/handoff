@@ -317,6 +317,18 @@ export interface Settings {
   shared_library: string | null;
   /** Make the video overview with every export. */
   video_overview: boolean;
+  /** Its length. */
+  video_length: VideoLength;
+}
+
+/** Short: the steps always done, about 45 s at most. Standard: about a minute, at most 90 s. Full: every step. */
+export type VideoLength = "short" | "standard" | "full";
+
+export interface VideoEstimate {
+  secs: number;
+  shown: number;
+  steps: number;
+  left_out: number;
 }
 
 /** One step's caption in the video overview. */
@@ -332,6 +344,8 @@ export interface Overview {
   model: string | null;
   /** How many captions the model wrote; the others are step titles. */
   from_model: number;
+  length: VideoLength;
+  secs: number;
 }
 
 export interface VideoProgress {
@@ -568,9 +582,10 @@ export const api = {
   removeExclusion: (id: number) => invoke<void>("remove_exclusion", { id }),
   getSettings: () => invoke<Settings>("get_settings"),
   setSetting: (key: string, value: string) => invoke<void>("set_setting", { key, value }),
-  makeOverview: (dir: string) => invoke<Overview>("make_overview", { dir }),
+  makeOverview: (dir: string, length: VideoLength | null = null) => invoke<Overview>("make_overview", { dir, length }),
   overviewCaptions: (dir: string) => invoke<CaptionRow[]>("overview_captions", { dir }),
-  remakeOverview: (dir: string, edited: string[]) => invoke<Overview>("remake_overview", { dir, edited }),
+  remakeOverview: (dir: string, edited: string[]) => invoke<Overview>("remake_overview", { dir, edited, length: null }),
+  overviewEstimate: (dir: string, length: VideoLength) => invoke<VideoEstimate>("overview_estimate", { dir, length }),
   overviewOf: (dir: string) => invoke<string | null>("overview_of", { dir }),
   playOverview: (dir: string) => invoke<void>("play_overview", { dir }),
 };

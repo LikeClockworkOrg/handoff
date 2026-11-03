@@ -16,6 +16,8 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_TEST_DEBUG: 0
+      # The video tests make real videos with the bundled ffmpeg: they must not skip here.
+      HANDOFF_REQUIRE_FFMPEG: 1
     steps:
       - uses: actions/checkout@v4
 
