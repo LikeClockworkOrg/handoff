@@ -2387,7 +2387,7 @@ dependencies = [
 
 [[package]]
 name = "handoff"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2422,7 +2422,7 @@ dependencies = [
 
 [[package]]
 name = "handoff-analyze"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "handoff-store",
@@ -2445,7 +2445,7 @@ dependencies = [
 
 [[package]]
 name = "handoff-capture"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "active-win-pos-rs",
  "anyhow",
@@ -2471,7 +2471,7 @@ dependencies = [
 
 [[package]]
 name = "handoff-export"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -2492,7 +2492,7 @@ dependencies = [
 
 [[package]]
 name = "handoff-store"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "rusqlite",
  "serde",

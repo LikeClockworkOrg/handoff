@@ -13,6 +13,15 @@ anything from a recording before it is exported.
   <img src="docs/how-it-works.svg" width="880" alt="Screenshots of Handoff in use, in six scenes: recording a task in a supplier portal while Handoff counts screenshots, clicks and keys and names each clicked button; adding a note; a news detour recorded and a payslip window excluded; checking what was captured; the guide written by a local model, with the note as the Why and the detour left out; and the export: screenshots with clicks marked in red and playbook.json for an AI agent.">
 </p>
 
+### What's new
+
+Since the animation above: procedures from several recordings, a video overview of each guide,
+your organisation's branding on every export, PDF and Word, Follow along, and a shared library.
+
+<p align="center">
+  <img src="docs/whats-new.svg" width="880" alt="Screenshots of Handoff in six scenes: three recordings of paying a supplier invoice built into one procedure, with a second approval done only sometimes and two ways of saving the remittance; the procedure exported with a short video overview in three lengths, and frames of that video; a brand with colours, fonts and a logo in Settings and the guide exported in it; the branded PDF beside the web page; the guide followed step by step in a window beside the supplier portal; and guides in a shared folder listed and searched in the Library.">
+</p>
+
 ## How it works
 
 1. **Record.** Name the task (for example "Monthly supplier invoices"), press Record, do the work
@@ -127,6 +136,8 @@ cargo test --workspace   # Rust tests
 npm run check            # Svelte and TypeScript checks
 scripts/readme-shots.sh  # macOS: screenshots of the real app for the animation (about 6 minutes)
 python3 scripts/how-it-works.py   # then rebuild the animation above (docs/how-it-works.svg)
+scripts/whats-new-shots.sh  # macOS: screenshots for the What's new animation (about 12 minutes)
+python3 scripts/whats-new.py      # then rebuild it (docs/whats-new.svg)
 ```
 
 On macOS, grant Screen Recording, Accessibility and Input Monitoring when prompted; see
