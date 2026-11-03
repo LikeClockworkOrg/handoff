@@ -36,24 +36,8 @@ preflight
 
 # ---- fixtures: the task's pages and the noise around them --------------------------------------
 
-page() { # page <file> <title> <body html>
-  cat >"$WORK/$1" <<EOF
-<!doctype html><html><head><meta charset="utf-8"><title>$2</title>
-<style>body{font:16px -apple-system,sans-serif;margin:40px;max-width:900px}
-button{font-size:18px;padding:12px 24px;margin:12px 12px 12px 0}#status{font-weight:600;margin-top:20px}
-li{margin:10px 0}</style></head><body>$3</body></html>
-EOF
-}
-page portal.html "Supplier Portal - Invoices" '<h1>Invoices awaiting approval</h1><p>Acme Ltd, invoice 1042, 1,250.00</p>
-<button onclick="status.textContent=`Invoice 1042 approved`">Approve invoice 1042</button>
-<button onclick="status.textContent=`Remittance downloaded`">Download remittance</button><div id="status">Waiting</div>'
-page news.html "Morning Headlines" '<h1>Morning headlines</h1><ul><li><button>Rail strike called off</button></li>
-<li><button>Rates held at 4.25%</button></li><li><button>Local team wins cup</button></li></ul>'
-page inbox.html "Inbox (3 unread)" '<h1>Inbox</h1><ul><li>Lunch on Friday?</li><li>Your parcel is on its way</li>
-<li>Team photo</li></ul><button>Mark all as read</button>'
-page policy.html "Expense Policy" '<h1>Expense policy</h1><p>Claims over 500.00 need a second approver.
-Receipts are kept for six years. Mileage is paid at 0.45 per mile.</p><button>Download PDF</button>'
-page weather.html "Weather - London" '<h1>London</h1><p>Light rain, 12 degrees. Clearing later.</p><button>Next 7 days</button>'
+# Its pages: made-up apps made to look like the ones people use at work (scripts/e2e/demo-apps/).
+cp "$E2E/demo-apps/demo.css" "$E2E/demo-apps/noisy/"*.html "$WORK/"
 printf 'Supplier invoices, October\n' >"$WORK/notes.txt"
 
 # Safari: Cmd+<n> selects tab n. By key code: System Events types digits on the keypad, which

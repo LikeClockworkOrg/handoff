@@ -30,14 +30,8 @@ source "$E2E/lib.sh"
 trap close_test_tabs EXIT
 preflight
 
-cat >"$WORK/signin.html" <<'EOF'
-<!doctype html><html><head><meta charset="utf-8"><title>Supplier Portal - Sign in</title><style>
-body{font:19px -apple-system,sans-serif;margin:60px}input{font:inherit;display:block;margin:10px 0 18px;padding:9px 12px;width:320px}
-button{font:inherit;padding:10px 22px}</style></head><body><h1>Sign in</h1>
-<label>User name <input id="user" aria-label="User name"></label>
-<label>Password <input id="pass" type="password" aria-label="Password"></label>
-<button onclick="document.title='Supplier Portal - Invoices'">Sign in</button></body></html>
-EOF
+# Its pages: made-up apps made to look like the ones people use at work (scripts/e2e/demo-apps/).
+cp "$E2E/demo-apps/demo.css" "$E2E/demo-apps/password/"*.html "$WORK/"
 
 start_handoff
 ax press Handoff AXCheckBox "Record what I type" >/dev/null || die "Record what I type"

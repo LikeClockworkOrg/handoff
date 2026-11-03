@@ -60,22 +60,8 @@ preflight
 
 printf 'Supplier invoices, October\n' >"$WORK/notes.txt"
 printf 'Payslip October\nSalary 4,210.00\n' >"$WORK/payslip-october.txt"
-cat >"$WORK/portal.html" <<'EOF'
-<!doctype html>
-<html><head><meta charset="utf-8"><title>Supplier Portal - Invoices</title>
-<style>
-  body { font: 16px -apple-system, sans-serif; margin: 40px; }
-  button { font-size: 18px; padding: 14px 28px; margin: 16px 16px 16px 0; }
-  #status { margin-top: 24px; font-weight: 600; }
-</style></head>
-<body>
-  <h1>Invoices awaiting approval</h1>
-  <p>Acme Ltd, invoice 1042, 1,250.00</p>
-  <button id="approve" onclick="document.getElementById('status').textContent='Invoice 1042 approved'">Approve invoice 1042</button>
-  <button id="remit" onclick="document.getElementById('status').textContent='Remittance downloaded'">Download remittance</button>
-  <div id="status">Waiting</div>
-</body></html>
-EOF
+# Its pages: made-up apps made to look like the ones people use at work (scripts/e2e/demo-apps/).
+cp "$E2E/demo-apps/demo.css" "$E2E/demo-apps/e2e/"*.html "$WORK/"
 
 # ---- 1. start Handoff on a fresh data folder --------------------------------------------------
 

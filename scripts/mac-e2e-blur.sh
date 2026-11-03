@@ -33,12 +33,8 @@ trap close_test_tabs EXIT
 preflight
 command -v dwebp >/dev/null || die "missing tool: dwebp (brew install webp)"
 
-cat >"$WORK/supplier.html" <<'EOF'
-<!doctype html><html><head><meta charset="utf-8"><title>Supplier details</title><style>
-body{font:22px -apple-system,sans-serif;margin:60px;color:#1d1d1f}p{margin:18px 0}button{font:inherit;padding:10px 22px}</style></head>
-<body><h1>Acme Ltd</h1><p>Contact: jane.doe@acme-example.com</p><p>Card on file: 4111 1111 1111 1111</p>
-<p>Payment terms: 30 days</p><button onclick="this.textContent='Checked'">Mark as checked</button></body></html>
-EOF
+# Its pages: made-up apps made to look like the ones people use at work (scripts/e2e/demo-apps/).
+cp "$E2E/demo-apps/demo.css" "$E2E/demo-apps/blur/"*.html "$WORK/"
 
 # The variation of a region's pixels in a PPM image: blurred areas are flat.
 variation() { # variation <ppm> <x> <y> <w> <h>

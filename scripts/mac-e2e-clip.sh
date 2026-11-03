@@ -33,15 +33,8 @@ trap close_test_tabs EXIT
 preflight
 clang -O2 -framework ApplicationServices -o "$BIN/hiddrag" "$E2E/hiddrag.c" || die "building the drag helper"
 
-cat >"$WORK/limit.html" <<'HTML'
-<!doctype html><html><head><meta charset="utf-8"><title>Approval limit</title><style>
-body{font:20px -apple-system,sans-serif;margin:60px;color:#1d1d1f}input[type=range]{width:600px}
-button{font:inherit;padding:10px 22px}</style></head>
-<body><h1>Acme Ltd: approval limit</h1>
-<p><input type="range" min="0" max="10000" step="100" value="0" aria-label="Approval limit"
- oninput="v.textContent=this.value"> £<span id="v">0</span></p>
-<button onclick="st.textContent='Saved'">Save limit</button> <span id="st"></span></body></html>
-HTML
+# Its pages: made-up apps made to look like the ones people use at work (scripts/e2e/demo-apps/).
+cp "$E2E/demo-apps/demo.css" "$E2E/demo-apps/clip/"*.html "$WORK/"
 
 start_handoff
 front Handoff
