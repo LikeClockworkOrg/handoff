@@ -138,7 +138,8 @@ def shot(name, x, y, w=None, h=None, crop=None, radius=10):
     out = _tmp / f"{name}-{cx}-{cy}-{cw}-{ch}.webp"
     if not out.exists():
         subprocess.run(
-            ["cwebp", "-quiet", "-q", "82", "-crop", str(cx), str(cy), str(cw), str(ch), "-resize", str(round(w * 2)), "0",
+            # Twice the drawn size for Retina, but never larger than the shot (1x on a standard display).
+            ["cwebp", "-quiet", "-q", "82", "-crop", str(cx), str(cy), str(cw), str(ch), "-resize", str(min(round(w * 2), cw)), "0",
              str(path), "-o", str(out)],
             check=True,
         )

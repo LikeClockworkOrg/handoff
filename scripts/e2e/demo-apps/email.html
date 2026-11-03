@@ -1,0 +1,50 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Remittance advice - Inbox</title><link rel="stylesheet" href="demo.css"><style>
+body { background: #fff; }
+.mail { display: grid; grid-template-columns: 190px 300px minmax(0, 1fr); height: 100%; }
+.fold { background: #f6f8fc; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+.fold .compose { margin: 0 4px 14px; height: 44px; border-radius: 14px; border: 0; background: #c2e7ff; font-weight: 600; text-align: left; padding: 0 18px; }
+.fold a { display: flex; padding: 6px 12px; border-radius: 16px; }
+.fold a.on { background: #d3e3fd; font-weight: 650; }
+.fold a .n { margin-left: auto; font-size: 12px; }
+.list { border-right: 1px solid #eceff3; overflow: hidden; }
+.list .q { padding: 10px; border-bottom: 1px solid #eceff3; }
+.m { padding: 10px 14px; border-bottom: 1px solid #f1f3f6; display: grid; gap: 1px; }
+.m b { font-weight: 650; } .m .s { color: #1f2937; } .m .p { color: #6b7280; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m .h { display: flex; } .m .h span { margin-left: auto; font-size: 12px; color: #6b7280; }
+.m.on { background: #e8f0fe; }
+.m.read b { font-weight: 500; }
+.read-pane { padding: 22px 28px; overflow: hidden; }
+.read-pane h1 { margin: 0 0 16px; font-size: 21px; font-weight: 600; }
+.from { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.from .av { width: 38px; height: 38px; font-size: 14px; }
+.att { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 10px; width: max-content; }
+.att .ic { width: 34px; height: 40px; border-radius: 4px; background: #ef4444; color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+</style></head><body>
+<div class="mail">
+  <nav class="fold">
+    <button class="compose">Compose</button>
+    <a href="#" class="on">Inbox <span class="n">12</span></a>
+    <a href="#">Starred</a><a href="#">Snoozed</a><a href="#">Sent</a><a href="#">Drafts <span class="n">2</span></a><a href="#">Archive</a>
+    <div class="sec" style="color:#6b7280;margin:16px 12px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em">Labels</div>
+    <a href="#">Suppliers</a><a href="#">Pay runs</a><a href="#">Audit 2026</a>
+  </nav>
+  <div class="list">
+    <div class="q"><input class="field" aria-label="Search mail" placeholder="Search mail"></div>
+    <div class="m on"><div class="h"><b>Acme Ltd accounts</b><span>09:12</span></div><div class="s">Remittance advice: invoice 1042</div><div class="p">Please find attached the remittance advice for…</div></div>
+    <div class="m"><div class="h"><b>Tom Mills</b><span>08:47</span></div><div class="s">Re: Globex 1039 second approval</div><div class="p">I'll look at it this morning once the PO is…</div></div>
+    <div class="m read"><div class="h"><b>Brightwater Co</b><span>Yesterday</span></div><div class="s">Invoice 1044</div><div class="p">Our invoice for the October campaign print run…</div></div>
+    <div class="m read"><div class="h"><b>Payroll</b><span>Yesterday</span></div><div class="s">November pay run timetable</div><div class="p">Cut-off for changes is Thursday at noon.</div></div>
+    <div class="m read"><div class="h"><b>Harbour Print</b><span>Mon</span></div><div class="s">Proofs for the annual report</div><div class="p">Two options attached, both on 120gsm…</div></div>
+    <div class="m read"><div class="h"><b>Rosa King</b><span>Mon</span></div><div class="s">Audit sample, October</div><div class="p">Could you pull the approvals for these five…</div></div>
+  </div>
+  <article class="read-pane">
+    <h1>Remittance advice: invoice 1042</h1>
+    <div class="from"><span class="av" style="background:#ea580c">AL</span><div><b>Acme Ltd accounts</b> <span class="muted">&lt;accounts@acme.example&gt;</span><br><span class="muted">to Northwind Finance payables, 09:12</span></div></div>
+    <p>Hello,</p>
+    <p>Please find attached the remittance advice for invoice 1042 (£1,250.00, PO-7731), paid by bank transfer today.</p>
+    <p>Kind regards,<br>Dana Webb<br>Accounts, Acme Ltd</p>
+    <div class="att"><span class="ic">PDF</span><div><b>remittance-1042.pdf</b><br><span class="muted">84 KB</span></div>
+      <button class="btn" id="sa" onclick="sa.textContent='Saved to Downloads'">Save attachment</button></div>
+  </article>
+</div>
+</body></html>

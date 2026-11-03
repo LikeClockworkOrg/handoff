@@ -1,0 +1,36 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Remittance ledger</title><link rel="stylesheet" href="demo.css"><style>
+.side { background: #0b3b2e; }
+.sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+.sum .card { padding: 12px 14px; } .sum b { display: block; font-size: 20px; font-weight: 650; }
+td .field { height: 30px; width: 170px; }
+tr.new td { background: #f0fdf4; }
+</style></head><body>
+<div class="app">
+  <nav class="side">
+    <div class="brand"><span class="mark" style="background:#16a34a">L</span>Ledger</div>
+    <a href="#">Overview</a><a href="#">Journals</a><a href="#" class="on">Remittances</a><a href="#">Bank reconciliation</a><a href="#">Suppliers</a><a href="#">Reports</a>
+    <div class="sec">Company</div><a href="#">Northwind Finance Ltd</a>
+    <div class="me"><span class="av" style="background:#7c3aed">PS</span><span>Priya Shah</span></div>
+  </nav>
+  <div class="main">
+    <header class="top"><h1>Remittance ledger</h1><span class="crumb">/ November 2026</span>
+      <label class="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><input aria-label="Search ledger" placeholder="Search ledger"></label>
+    </header>
+    <div class="body">
+      <div class="sum"><div class="card"><span class="muted">Paid this month</span><b class="num">£4,486.00</b></div><div class="card"><span class="muted">Awaiting reference</span><b class="num">1</b></div><div class="card"><span class="muted">Unreconciled</span><b class="num">£0.00</b></div></div>
+      <div class="card" style="overflow:hidden">
+      <table>
+        <tr><th>Date</th><th>Supplier</th><th>Invoice</th><th style="text-align:right">Amount</th><th>Reference</th><th>Status</th></tr>
+        <tr class="new"><td>3 Nov</td><td>Acme Ltd</td><td class="num">1042</td><td class="num" style="text-align:right">£1,250.00</td><td><input class="field" id="ref" aria-label="Reference" placeholder="Reference"></td><td><span class="pill due" id="sv">Needs reference</span></td></tr>
+        <tr><td>30 Oct</td><td>Kestrel Supplies</td><td class="num">1031</td><td class="num" style="text-align:right">£760.00</td><td>PO-7698 paid</td><td><span class="pill ok">Reconciled</span></td></tr>
+        <tr><td>28 Oct</td><td>Fernhill Catering</td><td class="num">1027</td><td class="num" style="text-align:right">£215.40</td><td>PO-7689 paid</td><td><span class="pill ok">Reconciled</span></td></tr>
+        <tr><td>27 Oct</td><td>Oakwood Facilities</td><td class="num">1028</td><td class="num" style="text-align:right">£1,980.40</td><td>PO-7684 paid</td><td><span class="pill ok">Reconciled</span></td></tr>
+        <tr><td>21 Oct</td><td>Brightwater Co</td><td class="num">1022</td><td class="num" style="text-align:right">£482.20</td><td>PO-7655 paid</td><td><span class="pill ok">Reconciled</span></td></tr>
+      </table>
+      </div>
+      <p class="muted" style="margin-top:12px">⌘S saves the ledger.</p>
+    </div>
+  </div>
+</div>
+<script>addEventListener('keydown', function (e) { if (e.metaKey && e.key === 's') { e.preventDefault(); sv.textContent = 'Saved'; sv.className = 'pill ok'; } });</script>
+</body></html>

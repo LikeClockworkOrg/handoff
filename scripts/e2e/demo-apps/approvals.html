@@ -1,0 +1,66 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Finance approvals</title><link rel="stylesheet" href="demo.css"><style>
+body { background: #eef1f5; }
+.app { grid-template-columns: 176px 1fr; }
+.body { padding: 16px 16px; }
+.side { background: #1e1b4b; }
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; height: 100%; }
+.col { background: #e4e8ee; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.col h2 { margin: 2px 4px 4px; font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.col h2 .c { color: #6b7280; font-weight: 500; }
+.col h2::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
+.tk { background: #fff; border-radius: 8px; padding: 10px 11px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); display: flex; flex-direction: column; gap: 6px; }
+.tk .t { font-weight: 600; }
+.tk .r { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #6b7280; white-space: nowrap; }
+.tk .r .av { width: 22px; height: 22px; font-size: 10px; margin-left: auto; }
+.tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 4px; background: #f1f5f9; color: #475569; }
+.tag.hi { background: #fee2e2; color: #b91c1c; }
+.tk.focus { outline: 2px solid #6366f1; }
+.tk .btn { height: 32px; padding: 0 8px; font-size: 12.5px; justify-content: center; white-space: nowrap; }
+.head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.head .av { margin-left: -6px; border: 2px solid #eef1f5; }
+.rule { font-size: 12px; color: #4338ca; background: #e0e7ff; padding: 4px 10px; border-radius: 6px; }
+</style></head><body>
+<div class="app">
+  <nav class="side">
+    <div class="brand"><span class="mark" style="background:#6366f1">F</span>Finance approvals</div>
+    <a href="#">My tasks <span class="n">3</span></a>
+    <a href="#" class="on">Invoice approvals</a>
+    <a href="#">Expense claims</a>
+    <a href="#">Purchase requests</a>
+    <a href="#">Budget changes</a>
+    <div class="sec">Boards</div>
+    <a href="#">Q4 close</a>
+    <a href="#">Supplier onboarding</a>
+    <div class="me"><span class="av" style="background:#7c3aed">PS</span><span>Priya Shah</span></div>
+  </nav>
+  <div class="main">
+    <header class="top"><h1>Invoice approvals</h1><span class="crumb">/ November</span>
+      <label class="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><input aria-label="Search cards" placeholder="Search cards"></label>
+    </header>
+    <div class="body">
+      <div class="head"><span class="rule">Invoices over £1,000 need a second approver</span><span style="margin-left:auto" class="muted">Team</span><span class="av" style="background:#7c3aed">PS</span><span class="av" style="background:#0d9488">TM</span><span class="av" style="background:#e11d48">RK</span></div>
+      <div class="board">
+        <section class="col" style="--dot:#94a3b8"><h2>Submitted <span class="c">3</span></h2>
+          <div class="tk"><span class="t">Brightwater Co · 1044</span><span class="num">£482.20</span><div class="r"><span class="tag">Marketing</span>Due 18 Nov<span class="av" style="background:#0d9488">TM</span></div></div>
+          <div class="tk"><span class="t">Harbour Print · 1046</span><span class="num">£96.00</span><div class="r"><span class="tag">Office</span>Due 22 Nov<span class="av" style="background:#e11d48">RK</span></div></div>
+          <div class="tk"><span class="t">Lumen Energy · 1047</span><span class="num">£312.75</span><div class="r"><span class="tag">Utilities</span>Due 25 Nov<span class="av" style="background:#0d9488">TM</span></div></div>
+        </section>
+        <section class="col" style="--dot:#f59e0b"><h2>Second approval <span class="c">2</span></h2>
+          <div class="tk focus"><span class="t">Acme Ltd · 1042</span><span class="num">£1,250.00 · PO-7731</span><div class="r"><span class="tag hi">Over £1,000</span>Due 14 Nov<span class="av" style="background:#7c3aed">PS</span></div>
+            <button class="btn primary" id="rq" onclick="rq.className='btn done';rq.textContent='Requested from Tom Mills'">Request second approval</button></div>
+          <div class="tk"><span class="t">Globex · 1039</span><span class="num">£2,315.00</span><div class="r"><span class="tag hi">Overdue</span>Due 9 Nov<span class="av" style="background:#e11d48">RK</span></div><span class="r">Waiting for Tom Mills</span></div>
+        </section>
+        <section class="col" style="--dot:#6366f1"><h2>Approved <span class="c">2</span></h2>
+          <div class="tk"><span class="t">Oakwood Facilities · 1028</span><span class="num">£1,980.40</span><div class="r"><span class="tag">Facilities</span>Pay run 15 Nov<span class="av" style="background:#0d9488">TM</span></div></div>
+          <div class="tk"><span class="t">Nimbus Cloud · 1036</span><span class="num">£640.00</span><div class="r"><span class="tag">IT</span>Pay run 15 Nov<span class="av" style="background:#7c3aed">PS</span></div></div>
+        </section>
+        <section class="col" style="--dot:#22c55e"><h2>Paid <span class="c">4</span></h2>
+          <div class="tk"><span class="t">Kestrel Supplies · 1031</span><span class="num">£760.00</span><div class="r">Paid 30 Oct<span class="av" style="background:#e11d48">RK</span></div></div>
+          <div class="tk"><span class="t">Fernhill Catering · 1027</span><span class="num">£215.40</span><div class="r">Paid 28 Oct<span class="av" style="background:#0d9488">TM</span></div></div>
+          <div class="tk"><span class="t">Brightwater Co · 1022</span><span class="num">£482.20</span><div class="r">Paid 21 Oct<span class="av" style="background:#7c3aed">PS</span></div></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+</body></html>

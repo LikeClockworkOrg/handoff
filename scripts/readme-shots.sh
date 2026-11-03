@@ -88,35 +88,9 @@ close_own() { has_win "$1" "$2" && close_win "$1" "$2"; return 0; }
 
 # ---- demo pages -------------------------------------------------------------------------------
 
-page() { # page <file> <title> <body html>
-  cat >"$WORK/$1" <<EOF
-<!doctype html><html><head><meta charset="utf-8"><title>$2</title><style>
-body{font:19px/1.45 -apple-system,sans-serif;margin:0;color:#1d1d1f;background:#fff}
-header{background:#0f3d57;color:#fff;padding:16px 36px;font-weight:600;font-size:21px}
-main{padding:22px 36px}h1{font-size:28px;margin:0 0 14px}h2{font-size:21px;margin:26px 0 10px}
-table{border-collapse:collapse;width:100%;margin-bottom:18px}td,th{text-align:left;padding:10px 10px;border-bottom:1px solid #e3e3e8}
-th{font-size:14px;color:#6e6e73;text-transform:uppercase;letter-spacing:.04em}
-.due{color:#c4261a;font-weight:600}.paid{color:#1a6531}
-button{font:inherit;font-size:18px;padding:11px 20px;margin-right:12px;border-radius:8px;border:1px solid #c8c8cd;background:#f5f5f7}
-button.primary{background:#0a63d6;border-color:#0a63d6;color:#fff}
-input{font:inherit;padding:9px 12px;border:1px solid #c8c8cd;border-radius:8px;width:240px;margin-right:12px}
-.status{font-weight:600;color:#1a6531;margin-left:6px}li{margin:14px 0}a{color:#0a63d6}
-.doc{max-width:560px;margin:30px auto;border:1px solid #e3e3e8;padding:28px 36px;font-size:18px}</style></head><body>$3</body></html>
-EOF
-}
-page portal.html "Supplier Portal" '<header>Supplier Portal</header><main><h1>Invoices awaiting approval</h1>
-<table><tr><th>Supplier</th><th>Invoice</th><th>PO</th><th>Amount</th><th>Status</th></tr>
-<tr><td>Acme Ltd</td><td>1042</td><td>PO-7731</td><td>£1,250.00</td><td class="due" id="st">Due</td></tr>
-<tr><td>Northwind</td><td>1043</td><td>PO-7740</td><td>£860.50</td><td class="paid">Paid</td></tr>
-<tr><td>Globex</td><td>1039</td><td>PO-7702</td><td>£2,315.00</td><td class="paid">Paid</td></tr></table>
-<button class="primary" onclick="st.textContent=&quot;Approved&quot;;st.className=&quot;paid&quot;">Approve invoice 1042</button><button onclick="dl.textContent=&quot;remittance-1042.pdf downloaded&quot;">Download remittance</button><span class="status" id="dl"></span>
-<h2>Remittance ledger</h2><input id="ref" placeholder="Reference" aria-label="Reference"><span class="status" id="sv"></span>
-<p style="color:#6e6e73;font-size:16px">Press ⌘S to save the ledger.</p>
-<script>addEventListener("keydown",e=>{if(e.metaKey&&e.key==="s"){e.preventDefault();sv.textContent="Saved to the ledger"}})</script></main>'
-page news.html "Morning Headlines" '<header>Morning Headlines</header><main><h1>Today</h1><ul>
-<li><a href="#">Rail strike called off after late-night talks</a></li><li><a href="#">Rates held at 4.25%</a></li>
-<li><a href="#">Local team wins the cup</a></li><li><a href="#">Weather: light rain, clearing later</a></li></ul></main>'
-page payslip.html "payslip-october-2026.pdf" '<div class="doc"><h1>Payslip, October</h1><p>Gross pay £4,210.00<br>Tax £797.50<br><b>Net pay £3,412.50</b></p></div>'
+# The apps the task is done in: made-up companies, made to look like the web apps people use at
+# work (scripts/e2e/demo-apps/).
+cp "$E2E"/demo-apps/*.html "$E2E"/demo-apps/*.css "$WORK/"
 
 open_page() { # open_page <file> <title>: in the work window, in front
   open -a Safari "$WORK/$1"; sleep 2.5
@@ -133,10 +107,17 @@ start_handoff
 place_handoff
 ax press Handoff AXRadioButton "Window title" >/dev/null
 sleep 0.5
-click_at $(read -r x y w h <<<"$(rect_of Handoff AXTextField "")"; echo $((x + w / 2)) $((y + h / 2))) "exclusion field"
+# Scroll the field into view first: a click on a field below the window's edge lands elsewhere
+# and the exclusion is silently never added (then the payslip is recorded, not paused).
+ax show Handoff AXTextField "Window title contains" >/dev/null
+sleep 0.5
+click_at $(read -r x y w h <<<"$(rect_of Handoff AXTextField "Window title contains")"; echo $((x + w / 2)) $((y + h / 2))) "exclusion field"
 type_text payslip
 ax press Handoff AXButton Add >/dev/null
 sleep 1
+[ "$(sqlite3 "$DB" "select count(*) from exclusion where pattern = 'payslip'")" -ge 1 ] || die "the payslip exclusion was not added"
+log "excluded: window titles containing payslip"
+ax show Handoff AXRadioButton Settings >/dev/null
 shot_handoff settings
 ax press Handoff AXRadioButton Record >/dev/null
 

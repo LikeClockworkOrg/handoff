@@ -90,14 +90,9 @@ input{font:inherit;padding:9px 12px;border:1px solid #c8c8cd;border-radius:8px;w
 .status{font-weight:600;color:#1a6531;margin-left:6px}</style></head><body>$3</body></html>
 EOF
 }
-page portal.html "Supplier Portal" '<header>Supplier Portal</header><main><h1>Invoices awaiting approval</h1><p>Acme Ltd, invoice 1042, £1,250.00, PO-7731</p>
-<button class="primary" onclick="s.textContent=&quot;Approved&quot;">Approve invoice</button><button onclick="s.textContent=&quot;Downloaded&quot;">Download remittance</button><span class="status" id="s"></span></main>'
-page approvals.html "Finance approvals" '<header>Finance approvals</header><main><h1>Second approval</h1><p>Invoices over £1,000 need a second approver.</p>
-<button class="primary" onclick="s.textContent=&quot;Requested&quot;">Request second approval</button><span class="status" id="s"></span></main>'
-page email.html "Remittance advice - Inbox" '<header>Inbox</header><main><h1>Remittance advice</h1><p>From: accounts@acme.example</p>
-<button onclick="s.textContent=&quot;Saved&quot;">Save attachment</button><span class="status" id="s"></span></main>'
-page ledger.html "Remittance ledger" '<header>Remittance ledger</header><main><h1>Ledger</h1><input id="ref" aria-label="Reference" placeholder="Reference"><span class="status" id="sv"></span>
-<script>addEventListener("keydown",e=>{if(e.metaKey&&e.key==="s"){e.preventDefault();sv.textContent="Saved"}})</script></main>'
+# The apps the task is done in: made-up companies, made to look like the web apps people use at
+# work (scripts/e2e/demo-apps/).
+cp "$E2E"/demo-apps/*.html "$E2E"/demo-apps/*.css "$WORK/"
 
 # The demo brand's logo: "NORTHWIND FINANCE" in white on deep green, drawn with Safari.
 page logo.html "logo" '<div id="l" style="display:inline-flex;align-items:center;gap:14px;background:#0b5d3b;color:#fff;padding:18px 26px;border-radius:12px;font:700 30px -apple-system,sans-serif;letter-spacing:.04em"><span style="display:inline-block;width:34px;height:34px;border-radius:50%;background:#f4c542"></span>NORTHWIND FINANCE</div>'
