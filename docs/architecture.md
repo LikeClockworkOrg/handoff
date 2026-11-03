@@ -370,9 +370,11 @@ cross-fades; a frame is drawn again only when the camera moves. `encode::Encoder
 frames; `encode::Ffmpeg` pipes them as raw RGBA to the bundled ffmpeg (Tauri `externalBin`,
 `handoff-ffmpeg` beside the app's executable, so the Linux packages' `/usr/bin` copy cannot clash
 with a system ffmpeg), which writes H.264 to a `.part` file renamed when complete.
-`captions` holds the prompt, the check (at most nine words, numbers and names only from the
-step's own text) and the fallback (the title, up to twelve words); the model call itself is in
-`src-tauri/src/commands/video.rs`, one call per 40 steps. `video::show_in_html` adds the video
+`captions`: a title of up to seven words is the caption as it is (a real run showed the model's
+rewrite of short titles was worse than the titles); longer titles go to the model to shorten,
+checked (one sentence, at most nine words, numbers and names only from the step's own text,
+quotation marks dropped), with the title, up to twelve words, as the fallback. The model call is
+in `src-tauri/src/commands/video.rs`, one call per 40 long titles, none when all are short. `video::show_in_html` adds the video
 under `guide.html`'s heading.
 
 The ffmpeg binaries are built by `scripts/build-ffmpeg.sh` (ffmpeg and x264 from signed or

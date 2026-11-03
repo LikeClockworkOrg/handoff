@@ -64,29 +64,32 @@ fn rows(guide: &Guide, caps: &[String]) -> Vec<CaptionRow> {
         .collect()
 }
 
-/// Captions from the local model, checked; `None` for any it did not write well, and all `None`
-/// when there is no model.
+/// Captions from the local model for the steps whose titles are too long to show as they are,
+/// checked; indexed by page, `None` where the title is used. No model call when every title is
+/// short enough, or when there is no model.
 async fn from_model(state: &State<'_, AppState>, guide: &Guide) -> (Vec<Option<String>>, Option<String>, usize) {
+    let mut out: Vec<Option<String>> = vec![None; guide.pages.len()];
+    let long = captions::to_shorten(guide);
+    if long.is_empty() {
+        return (out, None, 0);
+    }
     let preferred = state.store.lock().unwrap().setting("model").ok().flatten();
     let Some(engine) = handoff_analyze::llm::engine::choose(preferred.as_deref()).await else {
-        return (Vec::new(), None, 0);
+        return (out, None, 0);
     };
-    let mut out = Vec::with_capacity(guide.pages.len());
-    let mut from = 0;
-    while from < guide.pages.len() {
-        let to = (from + captions::PER_CALL).min(guide.pages.len());
-        let prompt = captions::user_prompt(guide, from, to);
+    for chunk in long.chunks(captions::PER_CALL) {
+        let prompt = captions::user_prompt(guide, chunk);
         match engine.chat_json(captions::SYSTEM, &prompt).await {
-            Ok(v) => out.extend(captions::parse(&v, guide, from, to)),
-            Err(e) => {
-                tracing::warn!(error = %e, "video captions: the model did not answer; using step titles");
-                out.extend((from..to).map(|_| None));
+            Ok(v) => {
+                for (i, c) in captions::parse(&v, guide, chunk) {
+                    out[i] = c;
+                }
             }
+            Err(e) => tracing::warn!(error = %e, "video captions: the model did not answer; using step titles"),
         }
-        from = to;
     }
     let written = out.iter().filter(|c| c.is_some()).count();
-    tracing::info!(model = %engine.label(), written, steps = guide.pages.len(), "video captions written");
+    tracing::info!(model = %engine.label(), written, shortened = long.len(), steps = guide.pages.len(), "video captions written");
     (out, (written > 0).then(|| engine.label()), written)
 }
 
