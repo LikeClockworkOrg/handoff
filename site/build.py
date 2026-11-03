@@ -2,14 +2,16 @@
 Handoff's page and docs from site/handoff/ and docs/.
 
     python site/build.py preview <dir>   whole pages to open or inspect locally (<dir>/index.html,
-                                         <dir>/docs/<slug>/index.html, <dir>/home/index.html),
-                                         with the files beside them
+                                         <dir>/docs/<slug>/index.html, <dir>/home/index.html,
+                                         <dir>/home/products/index.html), with the files beside them
     python site/build.py wp <dir>        the content of each WordPress page (<dir>/page.html,
-                                         <dir>/docs/<slug>.html, <dir>/home.html), for
-                                         scripts/deploy-site.sh
+                                         <dir>/docs/<slug>.html, <dir>/home.html,
+                                         <dir>/products.html), for scripts/deploy-site.sh
 
 Needs markdown-it-py and mdit-py-plugins (scripts/deploy-site.sh makes a virtual environment with
 them): CommonMark, so the docs read as they do on GitHub.
+LikeClockwork's home page is site/likeclockwork/page.html and its Products page products.html,
+sharing home.css and home.js; {{a}} in them is where their files are served.
 The product page is site/handoff/page.html; {{a}} in it is where its files are served and {{d}}
 where the docs are. Each doc is a Markdown file from docs/, so the repository and the site say
 the same thing; links between them are pointed at the site's pages, and links to anything else
@@ -126,13 +128,18 @@ def page(assets, docs_base):
     return (SRC / "page.html").read_text().replace("{{a}}", assets).replace("{{d}}", docs_base)
 
 
-def home_page(assets):
-    return (HOME / "page.html").read_text().replace("{{a}}", assets)
+def home_page(assets, name="page.html"):
+    return (HOME / name).read_text().replace("{{a}}", assets)
 
 
 def home_links(assets):
-    v = version(HOME / "home.css")
+    v = version(HOME / "home.css", HOME / "home.js")
     return f'<link rel="stylesheet" href="{FONTS}">\n<link rel="stylesheet" href="{assets}/home.css?v={v}">\n'
+
+
+def home_script(assets):
+    v = version(HOME / "home.css", HOME / "home.js")
+    return f'<script src="{assets}/home.js?v={v}"></script>\n'
 
 
 def head_links(assets, v):
@@ -167,17 +174,25 @@ def preview(out):
         d.mkdir(parents=True, exist_ok=True)
         (d / "index.html").write_text(doc(f"{title} – Handoff", docs_page(slug, body, "..", "../../index.html"), "../..", False))
     home = out / "home"
-    home.mkdir(exist_ok=True)
-    shutil.copy(HOME / "home.css", home / "home.css")
+    (home / "products").mkdir(parents=True, exist_ok=True)
+    for f in ["home.css", "home.js"]:
+        shutil.copy(HOME / f, home / f)
     shutil.copytree(HOME / "img", home / "img", dirs_exist_ok=True)
-    (home / "index.html").write_text(
-        '<!doctype html><html lang="en-GB"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>LikeClockwork</title>{home_links('.')}"
-        "<style>body{margin:0}</style></head><body>" + home_page(".") + "</body></html>"
-    )
+
+    def home_doc(title, name, assets):
+        return (
+            '<!doctype html><html lang="en-GB"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f"<title>{title}</title>{home_links(assets)}"
+            "<style>body{margin:0}</style></head><body>"
+            + home_page(assets, name) + home_script(assets) + "</body></html>"
+        )
+
+    (home / "index.html").write_text(home_doc("LikeClockwork", "page.html", "."))
+    (home / "products" / "index.html").write_text(home_doc("Products – LikeClockwork", "products.html", ".."))
     print(out / "index.html")
     print(home / "index.html")
+    print(home / "products" / "index.html")
 
 
 def wp(out):
@@ -194,7 +209,10 @@ def wp(out):
         (out / "docs" / f"{slug}.html").write_text(wrap(links + docs_page(slug, body, LIVE_DOCS, LIVE_DOCS + "/")))
         titles.append(f"{slug}\t{title}")
     (out / "docs" / "titles.tsv").write_text("\n".join(titles) + "\n")
-    (out / "home.html").write_text(wrap(home_links(LIVE_HOME_ASSETS) + home_page(LIVE_HOME_ASSETS)))
+    for name, page_file in [("home.html", "page.html"), ("products.html", "products.html")]:
+        (out / name).write_text(wrap(
+            home_links(LIVE_HOME_ASSETS) + home_page(LIVE_HOME_ASSETS, page_file) + home_script(LIVE_HOME_ASSETS)
+        ))
     print(out)
 
 

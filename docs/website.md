@@ -1,14 +1,22 @@
 # The pages on likeclockwork.org
 
 [likeclockwork.org](https://likeclockwork.org/) is LikeClockwork's home page: what LikeClockwork
-does, its free tools (Handoff, [pdffill](https://pdf.likeclockwork.org/) and
-[Planning Poker](https://poker.likeclockwork.org/)) and how to get in touch. Its source is
-`site/likeclockwork/` (`page.html`, `home.css`, and `img/`: screenshots of each tool in use); it
-is the WordPress page `home`, set as the front page. The Elementor page it replaced (`homepage`,
-ID 5) is kept as a draft: to go back, `wp option update page_on_front 5` and publish it again.
-pdffill and Planning Poker are their own apps on the media server (`/opt/apps/pdffill`,
-`/opt/apps/planning-poker`); the home page only links to them, so what it says about each (the
-1 to 21 votes, rooms closing after 24 hours, up to 50 people) is written in the page: update it
+does, a line on each of its free tools and how to get in touch, over the moving network of blue
+points that the old home page had (particles.js there, `home.js` here: drawn on a canvas, still
+while it is off screen or with reduced motion, and joined to the pointer). It has no pictures, by
+choice. [likeclockwork.org/products](https://likeclockwork.org/products/) shows the tools
+themselves (Handoff, [pdffill](https://pdf.likeclockwork.org/) and
+[Planning Poker](https://poker.likeclockwork.org/)), one row each with a screenshot, and ends with
+"More on the way": a new tool is another `<article class="lc-product">` in it, and a line in the
+home page's strip.
+
+Their source is `site/likeclockwork/`: `page.html` (the home page, the WordPress page `home`, set
+as the front page), `products.html` (the page `products`), `home.css` and `home.js` for both, and
+`img/` with the screenshots (`CREDITS.md`). The Elementor page the home page replaced
+(`homepage`, ID 5) is kept as a draft: to go back, `wp option update page_on_front 5` and publish
+it again. pdffill and Planning Poker are their own apps on the media server (`/opt/apps/pdffill`,
+`/opt/apps/planning-poker`); these pages only link to them, so what they say about each (the
+1 to 21 votes, rooms closing after 24 hours, up to 50 people) is written in the pages: update it
 when they change.
 
 [likeclockwork.org/handoff](https://likeclockwork.org/handoff/) is Handoff's page: what it does,
@@ -29,12 +37,12 @@ repository and the site say the same thing:
 - **The files.** `site/handoff/page.html` is the product page's content; `handoff.css` and
   `handoff.js` are its styles and script (the docs pages use the same styles); `img/` holds its
   pictures, all of them Handoff itself (`site/handoff/CREDITS.md`). `site/build.py` assembles the
-  pages, the home page included: links between docs point at the site's pages, links to anything else in this private
+  pages, the home and Products pages included: links between docs point at the site's pages, links to anything else in this private
   repository become plain text.
 - **WordPress.** The site runs in Docker on the media server (`ssh media`; WordPress in
   `wordpress-wordpress-1`, with WP-CLI as `wp`; files in `/opt/apps/wordpress`). The pages use
   Elementor's Canvas template, so they draw their own bar and footer. Their styles, script and
-  pictures live in `/wp-content/uploads/handoff/` (the home page's in
+  pictures live in `/wp-content/uploads/handoff/` (the home and Products pages' in
   `/wp-content/uploads/likeclockwork/`), because WordPress turns
   `&&` in a page's own script into `&#038;&#038;`.
 - **Downloads.** The repository is private, so a web page cannot read its releases. Each published
@@ -58,11 +66,13 @@ repository and the site say the same thing:
 
 ## Changing the pages
 
-1. Edit `site/handoff/` or the docs, then look at it locally:
+1. Edit `site/likeclockwork/`, `site/handoff/` or the docs, then look at it locally:
    `target/site-venv/bin/python site/build.py preview target/site-preview` and open
-   `target/site-preview/index.html`, or `target/site-preview/home/index.html` for the home page (the venv is made by the deploy script, or
+   `target/site-preview/index.html`, or `target/site-preview/home/index.html` for the home page and
+   `home/products/index.html` for Products, served over HTTP so the Products page finds its files
+   (`python3 -m http.server -d target/site-preview`) (the venv is made by the deploy script, or
    `python3 -m venv target/site-venv && target/site-venv/bin/pip install markdown-it-py==3.0.0 mdit-py-plugins==0.4.2`).
-2. `scripts/deploy-site.sh` publishes the home page (and sets it as the front page), the Handoff
+2. `scripts/deploy-site.sh` publishes the home page (and sets it as the front page), Products, the Handoff
    page and the docs, creating any that are missing, and
    clears WP Fastest Cache including its combined stylesheets (otherwise it keeps serving an old
    copy after the new one).
