@@ -4,7 +4,7 @@ use handoff_analyze::llm::ollama::DEFAULT_BASE;
 use handoff_analyze::llm::prompts::{
     detour_user_prompt, parse_detours, parse_detours_each, parse_step, parse_summary,
     step_material, step_user_prompt, summary_user_prompt_with_notes, pick_detours, ungrounded,
-    StepContext, DETOUR_EACH_SYSTEM, DETOUR_SYSTEM, STEP_SYSTEM, SUMMARY_SYSTEM,
+    without_purpose, StepContext, DETOUR_EACH_SYSTEM, DETOUR_SYSTEM, STEP_SYSTEM, SUMMARY_SYSTEM,
 };
 use handoff_analyze::llm::catalog::{self, CATALOG};
 use handoff_analyze::llm::{pick_model, Ollama};
@@ -453,7 +453,7 @@ pub async fn analyze_run(
         let list: Vec<(String, String, String)> = segs
             .iter()
             .zip(&steps)
-            .map(|(seg, s)| (seg.app.clone(), seg.title.clone(), s.title.clone()))
+            .map(|(seg, s)| (seg.app.clone(), seg.title.clone(), without_purpose(&s.title).to_string()))
             .collect();
         let prompt = detour_user_prompt(&data.task.name, &list, &noted);
         let listed = match model.chat_json_at(DETOUR_SYSTEM, &prompt, 0.0).await {

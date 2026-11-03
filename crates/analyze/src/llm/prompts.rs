@@ -85,6 +85,20 @@ pub fn vote_detours(judges: &[Vec<usize>], steps: usize, need: usize) -> Vec<usi
     }
 }
 
+/// A step's title as the detour judges see it: without the purpose the writer gave it. The
+/// writer knew the task and tends to tie every step to it ("Check system settings for invoice
+/// preferences"), and a judge reading that keeps the detour; what was done ("Check system
+/// settings") and where (the window) are what tell a detour apart.
+pub fn without_purpose(title: &str) -> &str {
+    let lower = title.to_lowercase();
+    match lower.find(" for ") {
+        // Byte offsets match: lowercasing these ASCII words keeps lengths, and a title whose
+        // lowercase form shifts (rare non-ASCII) is left whole.
+        Some(i) if i > 0 && lower.len() == title.len() && title.is_char_boundary(i) => &title[..i],
+        _ => title,
+    }
+}
+
 /// The run as one list, so the model judges each step against the whole task rather than on
 /// its own (alone, a small model finds a link from any step to any task).
 pub fn detour_user_prompt(task: &str, steps: &[(String, String, String)], noted: &[bool]) -> String {
@@ -495,6 +509,15 @@ mod tests {
             { "n": 4, "part_of_task": false }, { "n": 7, "part_of_task": false }
         ] });
         assert_eq!(parse_detours_each(&each, 4), vec![0, 3]);
+    }
+
+    #[test]
+    fn detour_judges_see_titles_without_their_purpose() {
+        assert_eq!(without_purpose("Check system settings for invoice preferences"), "Check system settings");
+        assert_eq!(without_purpose("Download remittance for invoice 1042 in Supplier Portal"), "Download remittance");
+        assert_eq!(without_purpose("Change view to list in Finder"), "Change view to list in Finder");
+        assert_eq!(without_purpose("For each supplier, approve"), "For each supplier, approve");
+        assert_eq!(without_purpose(""), "");
     }
 
     #[test]
