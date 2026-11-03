@@ -383,7 +383,8 @@ under `guide.html`'s heading.
 
 The ffmpeg binaries are built by `scripts/build-ffmpeg.sh` (ffmpeg and x264 from signed or
 checksummed sources, everything off but rawvideo in, libx264, the mp4 muxer and the file, pipe and
-fd protocols) and kept on the GitHub release `ffmpeg-<version>` with their sources;
+fd protocols) and kept on the release `ffmpeg-<version>` of the public repository
+`LikeClockworkOrg/handoff-ffmpeg`, with their sources;
 `scripts/fetch-ffmpeg.sh` puts the one for a target in `src-tauri/binaries/` and checks its sum.
 
 ## Branding

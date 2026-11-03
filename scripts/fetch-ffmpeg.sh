@@ -1,7 +1,7 @@
 #!/bin/sh
 # Put the bundled ffmpeg for a target in src-tauri/binaries/ as handoff-ffmpeg-<target>, where
 # Tauri expects it (docs/plan-video.md). Not plain "ffmpeg": the Linux packages install it in
-# /usr/bin, where it would clash with the system's own ffmpeg. Downloads it from the GitHub release ffmpeg-$VERSION, made by
+# /usr/bin, where it would clash with the system's own ffmpeg. Downloads it from the release ffmpeg-$VERSION of LikeClockworkOrg/handoff-ffmpeg, made by
 # scripts/build-ffmpeg.sh, and checks it against the sums below.
 #
 #   scripts/fetch-ffmpeg.sh [target...]     default: this computer's target
@@ -12,7 +12,9 @@ set -eu
 cd "$(dirname "$0")/.."
 
 VERSION=9.0.2
-REPO=LikeClockworkOrg/handoff
+# A public repository of its own: the builds read it without a token, and the GPL sources
+# are there for anyone who gets the binary.
+REPO=LikeClockworkOrg/handoff-ffmpeg
 SUMS='9138d3357b556e90e00edc459331991be3c9830efcb3f1ccf1b677a91e1f4a98  ffmpeg-aarch64-apple-darwin
 faeac04893f2e8b30b5029f35ffc9af4f989cac6000eff04ab2c692e9a635a5c  ffmpeg-x86_64-apple-darwin
 a228bf2dde9d38ae8923576e21e54dd7cf1e4a234cb0c41c6f9a07c56fd971b4  ffmpeg-x86_64-pc-windows-msvc.exe

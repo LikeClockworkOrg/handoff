@@ -13,7 +13,9 @@ and Linux and attaches them to a draft release, which is published by hand.
 
 The video overview's encoder is not built by the release workflow: `scripts/build-ffmpeg.sh`
 builds all four on a Mac (Docker for Linux, MinGW for Windows) and the binaries, their sources
-and licences go on a GitHub release `ffmpeg-<version>`. The workflows run
+and licences go on a release `ffmpeg-<version>` of the public repository
+`LikeClockworkOrg/handoff-ffmpeg` (public, so the builds read it without a token and the GPL
+sources are there for anyone). The workflows run
 `scripts/fetch-ffmpeg.sh`, which downloads the one each build needs and checks it against the
 sums written in that script. To update ffmpeg: change the versions and sums in
 `build-ffmpeg.sh`, run it, publish the new `ffmpeg-<version>` release, and update `VERSION` and
