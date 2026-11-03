@@ -177,9 +177,11 @@ heartbeat tick (2 s) ───────────────┘
    number the material does not contain; that step gets the template sentence instead, as it
    does without Ollama. User-edited steps survive re-analysis.
    A step is a **detour** when two of three judges say so: the model asked to list the detours
-   in the whole run, the model asked about every step in turn (both at temperature 0), and the
-   run's shape (a window appearing nowhere else in the run, under 20 s, echoing nothing of the
-   task name). When two-of-three would leave out more than two thirds of the run, all three
+   in the whole run, the model asked about every step in turn (both at temperature 0, shown
+   each step's app, window and title with any "for …" purpose cut off, since the writer knew
+   the task and tends to tie every step to it: "Check system settings for invoice
+   preferences" kept that detour in on qwen3:8b), and the run's shape (a window appearing
+   nowhere else in the run, under 20 s, echoing nothing of the task name). When two-of-three would leave out more than two thirds of the run, all three
    must agree. No note may cover the step. Without a model, the shape alone decides. Detours are
    stored with `detour = 1` and left out of the export and summary unless `keep` says
    otherwise.
