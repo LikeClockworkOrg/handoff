@@ -39,6 +39,14 @@
   }
 
   const guide = $derived(view?.guide ?? null);
+
+  // The guide's brand, from its export: its accent on the progress line and buttons (over the
+  // system's), and its logo in the header. Fonts and layout stay the window's own.
+  async function accent() {
+    await useSystemAccent();
+    const brand = view?.guide?.brand?.accent;
+    if (brand) document.documentElement.style.setProperty("--accent", brand);
+  }
   const page = $derived(guide && view ? guide.pages[view.page] : null);
   const total = $derived(guide?.pages.length ?? 0);
 
@@ -46,6 +54,7 @@
     try {
       view = await api.following();
       zoomed = false;
+      accent();
     } catch (e) {
       error = errorText(e);
     }
@@ -77,7 +86,7 @@
   }
 
   onMount(() => {
-    useSystemAccent();
+    accent();
     load();
     refreshRecording();
     const loaded = listen("follow-load", load);
@@ -112,7 +121,7 @@
 
 <svelte:window
   onfocus={() => {
-    useSystemAccent();
+    accent();
     refreshRecording();
   }}
 />
@@ -130,6 +139,7 @@
     </ul>
   {:else if page && view}
     <header>
+      {#if guide.brand?.logo}<img class="brand-logo" src={convertFileSrc(guide.brand.logo)} alt={guide.brand.organisation ?? "Logo"} />{/if}
       <h1>{guide.title}</h1>
       <div class="where">
         <span class="muted">Step {view.page + 1} of {total}</span>
@@ -238,6 +248,12 @@
     border-radius: 2px;
     background: var(--line);
     overflow: hidden;
+  }
+  .brand-logo {
+    display: block;
+    max-height: 28px;
+    max-width: 60%;
+    margin-bottom: 8px;
   }
   .fill {
     height: 100%;

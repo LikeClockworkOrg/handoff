@@ -287,7 +287,10 @@ pub fn save_guide_check(state: tauri::State<crate::state::AppState>, run_id: i64
     let date = chrono::DateTime::from_timestamp_millis(run.started_at)
         .map(|d| d.with_timezone(&chrono::Local).format("%-d %b %Y").to_string())
         .unwrap_or_default();
-    let pdf = handoff_export::follow::write_check_report(std::path::Path::new(&dest), &check.guide_title, &date, &check.findings).map_err(err)?;
+    // In the brand of the guide that was followed, else the default preset.
+    let followed = handoff_export::brand::Brand::read_from(std::path::Path::new(&check.guide_dir));
+    let brand = if followed.is_default() { super::brand::resolve(&store, None) } else { followed };
+    let pdf = handoff_export::follow::write_check_report(std::path::Path::new(&dest), &check.guide_title, &date, &check.findings, &brand).map_err(err)?;
     tracing::info!(run = run_id, findings = check.findings.len(), "guide check saved");
     Ok(pdf.display().to_string())
 }
@@ -338,6 +341,7 @@ mod tests {
             dir: String::new(),
             prerequisites: Vec::new(),
             pack: Vec::new(),
+            brand: Default::default(),
             pages: vec![page("core", "Open"), page("conditional", "Ask Finance"), page("core", "Download"), page("core", "Save")],
         };
         let click = |l: &str| Signal::Click(l.into());

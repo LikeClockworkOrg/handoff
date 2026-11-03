@@ -26,12 +26,71 @@ img { max-width:100%; border:1px solid var(--line); border-radius:8px; margin:10
 footer { margin-top:40px; font-size:13px; color:var(--muted); }
 "#;
 
+/// The stylesheet in a brand: today's exactly for the default brand, then the brand's colours
+/// (its accent lightened for dark mode) and fonts (embedded, so the file stands alone).
+pub(crate) fn style(brand: &crate::brand::Brand) -> String {
+    use crate::brand::hex;
+    let mut css = STYLE.to_string();
+    let mut root = String::new();
+    if let Some(c) = brand.text() {
+        root.push_str(&format!("--text:{};", hex(c)));
+    }
+    if let Some(c) = brand.muted() {
+        root.push_str(&format!("--muted:{};", hex(c)));
+    }
+    if let Some(c) = brand.accent() {
+        root.push_str(&format!("--accent:{};", hex(c)));
+    }
+    if !root.is_empty() {
+        css.push_str(&format!(":root {{ {root} }}\n"));
+    }
+    if let Some(c) = brand.dark_accent() {
+        css.push_str(&format!("@media (prefers-color-scheme: dark) {{ :root {{ --accent:{}; }} }}\n", hex(c)));
+    }
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let stack = r#"-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif"#;
+    if let Some(bytes) = brand.body_font_bytes() {
+        css.push_str(&format!("@font-face {{ font-family:\"BrandBody\"; src:url(data:font/ttf;base64,{}); }}\nbody {{ font-family:\"BrandBody\",{stack}; }}\n", b64.encode(bytes)));
+        if let Some(bold) = brand.body_bold_font_bytes().filter(|b| *b != bytes) {
+            css.push_str(&format!("@font-face {{ font-family:\"BrandBody\"; font-weight:bold; src:url(data:font/ttf;base64,{}); }}\n", b64.encode(bold)));
+        }
+    }
+    if let Some(bytes) = brand.heading_font_bytes() {
+        css.push_str(&format!("@font-face {{ font-family:\"BrandHeading\"; src:url(data:font/ttf;base64,{}); }}\nh1,h2,h3 {{ font-family:\"BrandHeading\",{stack}; }}\n", b64.encode(bytes)));
+    }
+    if brand.logo.is_some() {
+        css.push_str("img.brand-logo { display:block; height:44px; width:auto; max-width:40%; border:none; border-radius:0; margin:0 0 16px; }\n");
+    }
+    css
+}
+
+/// The brand's logo at the top of a page, embedded, from the export's `images/logo.png`.
+pub(crate) fn logo(brand: &crate::brand::Brand, export_dir: &Path) -> String {
+    if brand.logo.is_none() {
+        return String::new();
+    }
+    match std::fs::read(export_dir.join(crate::brand::LOGO)) {
+        Ok(bytes) => format!(
+            "<img class=\"brand-logo\" alt=\"{}\" src=\"data:image/png;base64,{}\">\n",
+            esc(brand.organisation.as_deref().unwrap_or("Logo")),
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        ),
+        Err(_) => String::new(),
+    }
+}
+
+/// "Made with Handoff", after the brand's own footer line when it has one.
+pub(crate) fn footer(brand: &crate::brand::Brand, rest: &str) -> String {
+    format!("<footer>{}Made with Handoff.{rest}</footer>\n", esc(&brand.footer_lead()))
+}
+
 /// Build the HTML. `export_dir` is where `images/` was written so the files can be embedded.
 pub fn guide(input: &ExportInput, export_dir: &Path) -> String {
     let mut h = String::new();
     h.push_str("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">");
     h.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-    h.push_str(&format!("<title>{}</title><style>{STYLE}</style></head><body>\n", esc(&input.task.name)));
+    h.push_str(&format!("<title>{}</title><style>{}</style></head><body>\n", esc(&input.task.name), style(&input.brand)));
+    h.push_str(&logo(&input.brand, export_dir));
     h.push_str(&format!("<h1>{}</h1>\n", esc(&input.task.name)));
     match &input.stats {
         Some(s) => h.push_str(&format!("<p class=\"lead\">{}.</p>\n", esc(&crate::markdown::capitalise(&summary_line(s))))),
@@ -48,7 +107,8 @@ pub fn guide(input: &ExportInput, export_dir: &Path) -> String {
         .map(|d| d.format("%-d %B %Y").to_string())
         .unwrap_or_default();
     h.push_str(&format!(
-        "<p class=\"muted\">Recorded {date} with Handoff: {}, {}.</p>\n",
+        "<p class=\"muted\">Recorded {date} {}: {}, {}.</p>\n",
+        esc(&input.brand.credit()),
         crate::markdown::plural(input.steps.len(), "step"),
         crate::markdown::plural(input.frames.len(), "screenshot")
     ));
@@ -100,7 +160,7 @@ pub fn guide(input: &ExportInput, export_dir: &Path) -> String {
         }
         let clicks = clicks_in(&input.events, step.started_at, step.ended_at).len();
         if clicks > 0 {
-            facts.push(format!("{clicks} click{} (marked in red)", if clicks == 1 { "" } else { "s" }));
+            facts.push(format!("{clicks} click{} ({})", if clicks == 1 { "" } else { "s" }, input.brand.marked()));
         }
         let shortcuts = crate::markdown::shortcuts_in(input, step.started_at, step.ended_at);
         if !shortcuts.is_empty() {
@@ -117,7 +177,9 @@ pub fn guide(input: &ExportInput, export_dir: &Path) -> String {
         }
         h.push_str("</li>\n");
     }
-    h.push_str("</ol>\n<footer>Made with Handoff. The same guide is in guide.md and playbook.json next to this file.</footer>\n</body></html>\n");
+    h.push_str("</ol>\n");
+    h.push_str(&footer(&input.brand, " The same guide is in guide.md and playbook.json next to this file."));
+    h.push_str("</body></html>\n");
     h
 }
 

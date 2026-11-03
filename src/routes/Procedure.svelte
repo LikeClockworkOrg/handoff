@@ -18,6 +18,7 @@
   import { nav } from "../lib/nav.svelte";
   import VideoOverview from "../lib/VideoOverview.svelte";
   import VideoSwitch from "../lib/VideoSwitch.svelte";
+  import BrandPicker from "../lib/BrandPicker.svelte";
 
   // One procedure from every recording of the task: the steps they share, the ones only some
   // have and when, and the alternatives. Questions ask about what nobody has explained yet.
@@ -33,6 +34,7 @@
   let exported = $state<ExportResult | null>(null);
   let exports = $state(0);
   let videoOn = $state(false);
+  let brandId = $state<number | null>(null);
   // What changed since an earlier version.
   let since = $state<number | null>(null);
   let changed = $state<ProcChange[] | null>(null);
@@ -156,7 +158,7 @@
     try {
       const dest = await chooseExportFolder("Where should the procedure go?");
       if (!dest) return;
-      exported = await api.exportProcedure(taskId, dest as string);
+      exported = await api.exportProcedure(taskId, dest as string, brandId);
       exports += 1;
     } catch (e) {
       error = errorText(e);
@@ -440,6 +442,7 @@
       <code>guide.md</code>, a screenshot for each step and <code>playbook.json</code> with how often each step occurs and when.
     </p>
     <VideoSwitch bind:on={videoOn} />
+    <BrandPicker bind:value={brandId} />
     <button class="secondary primary" onclick={exportIt}>Export procedure…</button>
     {#if exported}
       <div class="saved">

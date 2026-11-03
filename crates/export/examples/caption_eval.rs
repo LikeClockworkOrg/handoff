@@ -42,6 +42,7 @@ fn guide(titles: &[String]) -> Guide {
             })
             .collect(),
         pack: Vec::new(),
+        brand: Default::default(),
     }
 }
 

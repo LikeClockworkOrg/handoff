@@ -619,6 +619,46 @@ impl Store {
         Ok(())
     }
 
+    // ---- brands ----
+
+    pub fn brands(&self) -> Result<Vec<BrandRow>> {
+        let mut st = self.conn.prepare("SELECT id, name, settings, updated_at FROM brand ORDER BY name COLLATE NOCASE, id")?;
+        let rows = st.query_map([], |r| Ok(BrandRow { id: r.get(0)?, name: r.get(1)?, settings: r.get(2)?, updated_at: r.get(3)? }))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub fn brand(&self, id: i64) -> Result<Option<BrandRow>> {
+        Ok(self
+            .conn
+            .query_row("SELECT id, name, settings, updated_at FROM brand WHERE id = ?1", [id], |r| {
+                Ok(BrandRow { id: r.get(0)?, name: r.get(1)?, settings: r.get(2)?, updated_at: r.get(3)? })
+            })
+            .optional()?)
+    }
+
+    pub fn add_brand(&self, name: &str, settings: &str) -> Result<i64> {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+        self.conn.execute(
+            "INSERT INTO brand (name, settings, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
+            params![name.trim(), settings, now],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn update_brand(&self, id: i64, name: &str, settings: &str) -> Result<()> {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+        self.conn.execute("UPDATE brand SET name = ?2, settings = ?3, updated_at = ?4 WHERE id = ?1", params![id, name.trim(), settings, now])?;
+        Ok(())
+    }
+
+    pub fn delete_brand(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM brand WHERE id = ?1", [id])?;
+        if self.setting("brand")?.as_deref() == Some(id.to_string().as_str()) {
+            self.set_setting("brand", "")?;
+        }
+        Ok(())
+    }
+
     // ---- steps ----
 
     /// Write a run's steps afresh, keeping the ones the person edited: a new step that mostly
@@ -1071,10 +1111,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         {
             let s = Store::open(dir.path()).unwrap();
-            assert_eq!(s.schema_version().unwrap(), 10);
+            assert_eq!(s.schema_version().unwrap(), 11);
         }
         let s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.schema_version().unwrap(), 10);
+        assert_eq!(s.schema_version().unwrap(), 11);
     }
 
     #[test]
@@ -1504,6 +1544,22 @@ mod tests {
         assert!(s.search(" a ", 10).unwrap().is_empty(), "too short to search for");
         let hit = &s.search("approve", 10).unwrap()[0];
         assert_eq!((hit.run_id, hit.step_idx, hit.task_name.as_str()), (Some(run.id), Some(0), "Monthly supplier invoices"));
+    }
+
+    #[test]
+    fn brands_are_kept_and_the_default_forgotten_when_deleted() {
+        let (_d, s) = store();
+        let a = s.add_brand(" Acme ", r##"{"accent":"#0a7c3e"}"##).unwrap();
+        let b = s.add_brand("Beta", "{}").unwrap();
+        assert_eq!(s.brands().unwrap().iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), vec!["Acme", "Beta"]);
+        s.update_brand(a, "Acme Ltd", r##"{"accent":"#111111"}"##).unwrap();
+        assert_eq!(s.brand(a).unwrap().unwrap().settings, r##"{"accent":"#111111"}"##);
+        s.set_setting("brand", &a.to_string()).unwrap();
+        s.delete_brand(b).unwrap();
+        assert_eq!(s.setting("brand").unwrap().as_deref(), Some(a.to_string().as_str()), "another brand's delete leaves the default");
+        s.delete_brand(a).unwrap();
+        assert_eq!(s.setting("brand").unwrap().as_deref(), Some(""), "deleting the default goes back to Handoff's look");
+        assert!(s.brand(a).unwrap().is_none());
     }
 
     #[test]

@@ -331,6 +331,38 @@ export interface VideoEstimate {
   left_out: number;
 }
 
+/** A brand: colours, fonts, logo and words for exports. Unset parts stay as Handoff's. */
+export interface Brand {
+  name: string;
+  accent: string | null;
+  text: string | null;
+  muted: string | null;
+  marker: string | null;
+  /** A bundled font's id, or the path of an imported font file. */
+  heading_font: string | null;
+  body_font: string | null;
+  logo: string | null;
+  organisation: string | null;
+  footer: string | null;
+}
+
+export interface BrandPreset {
+  id: number;
+  name: string;
+  brand: Brand;
+  warnings: string[];
+  heading_family: string | null;
+  body_family: string | null;
+}
+
+export interface Brands {
+  presets: BrandPreset[];
+  /** Brand files in the shared library folder. */
+  shared: { path: string; name: string; imported: boolean }[];
+  default_id: number | null;
+  fonts: { id: string; family: string }[];
+}
+
 /** One step's caption in the video overview. */
 export interface CaptionRow {
   title: string;
@@ -450,6 +482,8 @@ export interface Guide {
   pages: FollowPage[];
   /** For a handover pack: its guides, to pick one. */
   pack: { name: string; dir: string }[];
+  /** The brand it was exported in: the Follow window shows its logo and accent. */
+  brand: { accent: string | null; logo: string | null; organisation: string | null };
 }
 
 export interface GuideCheck {
@@ -490,7 +524,8 @@ export const api = {
   answerQuestion: (runId: number, stepId: number, text: string, source: "typed" | "voice") =>
     invoke<unknown>("answer_question", { runId, stepId, text, source }),
   skipQuestion: (taskId: number, key: string) => invoke<void>("skip_question", { taskId, key }),
-  exportProcedure: (taskId: number, dest: string) => invoke<ExportResult>("export_procedure", { taskId, dest }),
+  exportProcedure: (taskId: number, dest: string, brand: number | null = null) =>
+    invoke<ExportResult>("export_procedure", { taskId, dest, brand }),
   search: (query: string) => invoke<SearchResult[]>("search", { query }),
   sharedGuides: () => invoke<SharedGuide[]>("shared_guides"),
   followGuide: (path: string) => invoke<void>("follow_guide", { path }),
@@ -502,8 +537,8 @@ export const api = {
   followStop: () => invoke<void>("follow_stop"),
   guideCheck: (runId: number) => invoke<GuideCheck | null>("guide_check", { runId }),
   saveGuideCheck: (runId: number, dest: string) => invoke<string>("save_guide_check", { runId, dest }),
-  exportPack: (taskIds: number[], dest: string, title: string) =>
-    invoke<PackResult>("export_pack", { taskIds, dest, title }),
+  exportPack: (taskIds: number[], dest: string, title: string, brand: number | null = null) =>
+    invoke<PackResult>("export_pack", { taskIds, dest, title, brand }),
   /** Read the mouse and keyboard for 20 s without recording, so the hook can be checked. */
   checkInput: () => invoke<void>("check_input"),
   testScreenshot: () =>
@@ -555,8 +590,17 @@ export const api = {
   stopVoice: () => invoke<string>("stop_voice"),
   cancelVoice: () => invoke<void>("cancel_voice"),
   downloadWhisperModel: () => invoke<VoiceStatus>("download_whisper_model"),
-  exportRun: (runId: number, dest: string, includeTyped: boolean) =>
-    invoke<ExportResult>("export_run", { runId, dest, includeTyped }),
+  exportRun: (runId: number, dest: string, includeTyped: boolean, brand: number | null = null) =>
+    invoke<ExportResult>("export_run", { runId, dest, includeTyped, brand }),
+  brands: () => invoke<Brands>("brands"),
+  saveBrand: (id: number | null, brand: Brand) => invoke<BrandPreset>("save_brand", { id, brand }),
+  deleteBrand: (id: number) => invoke<void>("delete_brand", { id }),
+  setDefaultBrand: (id: number | null) => invoke<void>("set_default_brand", { id }),
+  checkBrandFont: (path: string) => invoke<string>("check_brand_font", { path }),
+  brandLogoPreview: (path: string) => invoke<string>("brand_logo_preview", { path }),
+  brandSamplePdf: (brand: Brand) => invoke<string>("brand_sample_pdf", { request: { brand } }),
+  exportBrandFile: (id: number, dest: string) => invoke<string>("export_brand_file", { id, dest }),
+  importBrandFile: (path: string) => invoke<BrandPreset>("import_brand_file", { path }),
   setMaskActive: (runId: number, maskId: number, active: boolean) =>
     invoke<RunDetail>("set_mask_active", { runId, maskId, active }),
   blurFrameRegion: (runId: number, frameId: number, x: number, y: number, w: number, h: number) =>

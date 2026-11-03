@@ -231,6 +231,15 @@ impl ExclusionMode {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BrandRow {
+    pub id: i64,
+    pub name: String,
+    /// The export crate's `Brand`, as JSON.
+    pub settings: String,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Exclusion {
     pub id: i64,
     /// `global` or `task:<id>`.

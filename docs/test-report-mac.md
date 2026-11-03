@@ -197,6 +197,32 @@ Problems these found and fixed:
 Text recognition on macOS now uses Apple Vision: the README demo's portal screen, which ocrs read
 as "Monthlv supplier invoices" and "Safarl Sunplier Porta", reads correctly row by row in 0.2 s.
 
+## 3 November: the video overview and branding
+
+The cohort (`scripts/mac-cohort.sh`) now has fourteen suites, adding `mac-e2e-video.sh` (24
+checks: format, length, each step's caption read off its frame, the caption editor, lengths) and
+`mac-e2e-brand.sh` (38 checks: a brand made in Settings reaching the web page, PDF fonts and logo,
+Word styles, Markdown, the video and the Follow window, then Handoff's look again).
+
+What the new suites and a full cohort found:
+
+1. **The model made short captions worse**: "Open invoices in Acme supplier portal" became
+   "Scroll down to Open invoices. Click button 'Open invoices'". Titles of up to seven words are
+   now the captions as they are.
+2. **The caption editor's fields** shrank inside the shared library's list and hid behind the
+   Review screen's action bar. Fixed; Edit captions opens on the first caption.
+3. **A 30-step guide's video came to 90.4 s**, over the limit (frame rounding). Fixed.
+4. **Apple's on-device model wrote no captions**: it closes its JSON list with `}`. Its replies
+   are now mended (`apple::mend_brackets`).
+5. **The Notion zip lacked the brand's logo** its Markdown shows. Fixed.
+6. **The menu bar suite's note was lost**, which turned out to be the test kit: `hidkey` set
+   Control and Option only as flags on the key, so the system kept them held and everything typed
+   next arrived as Control-Option presses. It now presses and releases the modifier keys. On the
+   way: after the menu bar menu has been used, macOS withholds Control-Option-N until Handoff is
+   next activated, and activating it closes the menu (the 0.3.0 bug) or is refused in the
+   background; the note window then asks for a click, which now reaches the box
+   (`accept_first_mouse`) and gives its page the keyboard.
+
 ## Still open
 
 - **Apple's speech recogniser** is built and wired but not yet exercised live: the Mac's

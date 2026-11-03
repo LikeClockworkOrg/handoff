@@ -3,6 +3,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { nav } from "../lib/nav.svelte";
   import ConfirmButton from "../lib/ConfirmButton.svelte";
+  import BrandSettings from "../lib/BrandSettings.svelte";
   import {
     api,
     errorText,
@@ -665,6 +666,8 @@
       </div>
     </div>
   {/if}
+
+  <BrandSettings />
 
   <div class="panel">
     <h2>Storage</h2>

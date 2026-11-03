@@ -29,7 +29,7 @@ fn apps<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
 
 /// Export one task into the pack: its procedure when one is built from two or more recordings,
 /// otherwise its latest written guide. `None` when it has no written guide.
-fn pack_task(store: &Store, task: &Task, dir: &Path, typed: bool) -> Result<Option<PackTask>, String> {
+fn pack_task(store: &Store, task: &Task, dir: &Path, typed: bool, brand: &handoff_export::brand::Brand) -> Result<Option<PackTask>, String> {
     let mut finished: Vec<_> = store.runs_for_task(task.id).map_err(err)?.into_iter().filter(|r| r.ended_at.is_some()).collect();
     finished.sort_by_key(|r| std::cmp::Reverse(r.started_at));
     let mut latest = None;
@@ -48,12 +48,12 @@ fn pack_task(store: &Store, task: &Task, dir: &Path, typed: bool) -> Result<Opti
         .filter(|p: &Procedure| p.runs.len() >= 2);
     let (result, recordings, apps) = match &procedure {
         Some(p) => (
-            super::procedure::write_procedure(store, task.id, dir)?,
+            super::procedure::write_procedure(store, task.id, dir, brand)?,
             p.runs.len(),
             apps(p.steps.iter().map(|s| s.app.as_str())),
         ),
         None => (
-            super::analyze::write_run(store, latest.id, dir, typed)?,
+            super::analyze::write_run(store, latest.id, dir, typed, brand)?,
             1,
             apps(latest_steps.iter().map(|s| s.app.as_str())),
         ),
@@ -77,11 +77,12 @@ fn pack_task(store: &Store, task: &Task, dir: &Path, typed: bool) -> Result<Opti
 /// Export the chosen tasks into `dest/handover-<date>/`: each task's guide in its own folder,
 /// with the overview (`index.html`, `handover.md`), `handover.pdf` and `pack.json`.
 #[tauri::command]
-pub fn export_pack(state: State<AppState>, task_ids: Vec<i64>, dest: String, title: Option<String>) -> Result<PackResult, String> {
+pub fn export_pack(state: State<AppState>, task_ids: Vec<i64>, dest: String, title: Option<String>, brand: Option<i64>) -> Result<PackResult, String> {
     if task_ids.is_empty() {
         return Err("Choose at least one task for the pack.".into());
     }
     let store = state.store.lock().unwrap();
+    let brand = super::brand::resolve(&store, brand);
     let today = chrono::Local::now();
     let base = format!("handover-{}", today.format("%Y-%m-%d"));
     let mut dir = Path::new(&dest).join(&base);
@@ -96,7 +97,7 @@ pub fn export_pack(state: State<AppState>, task_ids: Vec<i64>, dest: String, tit
     let mut left_out = Vec::new();
     for id in task_ids {
         let task = store.task(id).map_err(err)?;
-        match pack_task(&store, &task, &dir, typed) {
+        match pack_task(&store, &task, &dir, typed, &brand) {
             Ok(Some(t)) => tasks.push(t),
             Ok(None) => left_out.push(format!("{}: no written guide yet", task.name)),
             Err(e) => left_out.push(format!("{}: {e}", task.name)),
@@ -107,7 +108,7 @@ pub fn export_pack(state: State<AppState>, task_ids: Vec<i64>, dest: String, tit
         return Err("None of the chosen tasks has a written guide yet. Write one on a recording's Review screen first.".into());
     }
     let title = title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| "Handover".into());
-    let result = write_pack(&dir, &title, &today.format("%-d %B %Y").to_string(), &tasks, &left_out).map_err(err)?;
+    let result = write_pack(&dir, &title, &today.format("%-d %B %Y").to_string(), &tasks, &left_out, &brand).map_err(err)?;
     tracing::info!(tasks = result.tasks, left_out = left_out.len(), "handover pack exported");
     Ok(result)
 }

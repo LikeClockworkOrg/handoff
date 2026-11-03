@@ -2,6 +2,7 @@
 //! playbook an agent can follow. HTML export follows in M3.
 
 pub mod annotate;
+pub mod brand;
 pub mod follow;
 mod docx;
 pub mod html;
@@ -34,6 +35,8 @@ pub struct ExportInput {
     pub run_dir: PathBuf,
     /// Areas of the frames to blur: text recognition found a personal detail there.
     pub masks: Vec<handoff_store::FrameMask>,
+    /// The colours, fonts, logo and words to export in; the default changes nothing.
+    pub brand: brand::Brand,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -263,6 +266,10 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
         .unwrap_or_else(|| "undated".into());
     let dir = dest.join(format!("{}-{}", slug(&input.task.name), date));
     std::fs::create_dir_all(dir.join("images"))?;
+    // The brand's logo goes into images/ and the brand into brand.json, for the guide's later
+    // readers: the video overview and the Follow window.
+    let exported_brand = input.brand.write_into(&dir)?;
+    let input = &ExportInput { brand: brand::Brand { logo: exported_brand.logo.clone(), ..input.brand.clone() }, ..input.clone() };
 
     let frames: HashMap<i64, &Frame> = input.frames.iter().map(|f| (f.id, f)).collect();
     let mut images = 0;
@@ -282,7 +289,7 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
             .iter()
             .filter_map(|e| frame.to_image_point(e.x?, e.y?))
             .collect();
-        annotate::mark_clicks(&mut img, &points);
+        annotate::mark_clicks_in(&mut img, &points, input.brand.marker());
         if let Some(m) = &step.markup {
             img = annotate::apply_markup(img, m);
         }
@@ -306,9 +313,9 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
     let md = markdown::guide(input);
     std::fs::write(&guide_path, &md)?;
     let pdf_path = dir.join("guide.pdf");
-    pdf::write(&md, &dir, &input.task.name, &pdf_path)?;
+    pdf::write(&md, &dir, &input.task.name, &pdf_path, &input.brand)?;
     let docx_path = dir.join("guide.docx");
-    docx::write(&md, &dir, &docx_path)?;
+    docx::write(&md, &dir, &docx_path, &input.brand)?;
     docx::write_markdown_zip(&dir, &dir.join("guide-for-notion.zip"))?;
     let playbook_path = dir.join("playbook.json");
     std::fs::write(
@@ -327,6 +334,34 @@ pub fn export(input: &ExportInput, dest: &Path) -> anyhow::Result<ExportResult> 
         playbook_path: playbook_path.display().to_string(),
         images,
     })
+}
+
+/// A short sample guide in `brand`, as `sample.pdf` in `dir`: what the settings' "Export a
+/// sample PDF" shows.
+pub fn brand_sample(dir: &Path, brand: &brand::Brand) -> anyhow::Result<PathBuf> {
+    std::fs::create_dir_all(dir.join("images"))?;
+    let exported = brand.write_into(dir)?;
+    let b = brand::Brand { logo: exported.logo, ..brand.clone() };
+    // A window-like screenshot with a click marked.
+    let mut img = image::RgbaImage::from_pixel(1200, 700, image::Rgba([246, 246, 248, 255]));
+    for (x, y, w, h, c) in [(0, 0, 1200, 56, 226u8), (60, 120, 520, 40, 210), (60, 190, 760, 40, 220), (60, 260, 400, 40, 220), (500, 330, 200, 50, 190)] {
+        for px in x..x + w {
+            for py in y..y + h {
+                img.put_pixel(px, py, image::Rgba([c, c, c.saturating_add(8), 255]));
+            }
+        }
+    }
+    annotate::mark_clicks_in(&mut img, &[(600, 355)], b.marker());
+    img.save(dir.join("images/sample.png"))?;
+    let md = format!(
+        "{}# Pay supplier invoices\n\n**Usually takes 14 min (9 to 22 min), 5 runs.**\n\nPays the month's supplier invoices through the portal.\n\nRecorded 3 November 2026 {}: 2 steps, 1 screenshot.\n\n## Before you start\n\n- A login for the supplier portal\n\n## Steps\n\n### 1. Open the supplier portal\n\nIn Safari, sign in with the finance account.\n\n> **Why:** the portal signs you out after 15 minutes, so have the invoices ready first.\n\n![Step 1](images/sample.png)\n\n*Where: Safari · 1 click ({})*\n\n### 2. Download the unpaid invoices\n\nExport them from the Invoices page as a CSV file.\n",
+        b.md_logo(),
+        b.credit(),
+        b.marked()
+    );
+    let out = dir.join("sample.pdf");
+    pdf::write(&md, dir, "Pay supplier invoices", &out, &b)?;
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -458,6 +493,7 @@ pub(crate) mod fixture {
             include_typed: true,
             run_dir,
             masks: Vec::new(),
+            brand: Default::default(),
         }
     }
 }
@@ -641,5 +677,112 @@ mod scrub_tests {
         }
         let md = std::fs::read_to_string(&r.guide_path).unwrap();
         assert!(md.contains("Only approve if the PO number matches"), "notes are left as written");
+    }
+}
+
+#[cfg(test)]
+mod brand_tests {
+    use super::*;
+    use crate::brand::Brand;
+
+    fn exported(brand: Brand) -> (tempfile::TempDir, ExportResult) {
+        let dir = tempfile::tempdir().unwrap();
+        let run_dir = dir.path().join("run");
+        std::fs::create_dir_all(&run_dir).unwrap();
+        for id in [1, 2] {
+            image::RgbaImage::from_pixel(200, 100, image::Rgba([240, 240, 240, 255])).save(run_dir.join(format!("{id:04}.webp"))).unwrap();
+        }
+        let input = ExportInput { brand, ..fixture::input(run_dir) };
+        let r = export(&input, &dir.path().join("out")).unwrap();
+        (dir, r)
+    }
+
+    fn read(p: &str) -> String {
+        std::fs::read_to_string(p).unwrap()
+    }
+
+    fn docx_part(path: &str, part: &str) -> String {
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name(part).unwrap(), &mut s).unwrap();
+        s
+    }
+
+    /// The default brand changes nothing: today's stylesheet, Word styles, wording and marker.
+    #[test]
+    fn the_default_brand_exports_as_before() {
+        let (_d, r) = exported(Brand::default());
+        let html = read(&r.html_path);
+        assert!(html.contains(&format!("<style>{}</style>", html::STYLE)), "the stylesheet is today's, nothing added");
+        assert!(!html.contains("brand-logo") && !html.contains("@font-face"));
+        assert!(html.contains("Recorded 14 November 2023 with Handoff:"));
+        assert!(html.contains("<footer>Made with Handoff. The same guide is in guide.md and playbook.json next to this file.</footer>"));
+        assert!(html.contains("(marked in red)"));
+        let md = read(&r.guide_path);
+        assert!(md.starts_with("# Pay supplier invoices\n"));
+        assert!(md.contains("Recorded 14 November 2023 with Handoff:"));
+        assert!(docx_part(&r.docx_path, "word/styles.xml").contains("w:ascii=\"Calibri\""));
+        assert!(!docx_part(&r.docx_path, "word/styles.xml").contains("<w:color"));
+        assert!(!Path::new(&r.dir).join(brand::FILE).exists(), "no brand.json for the default");
+        assert!(!Path::new(&r.dir).join(brand::LOGO).exists());
+    }
+
+    #[test]
+    fn a_brand_reaches_every_format() {
+        let logo_dir = tempfile::tempdir().unwrap();
+        let logo = logo_dir.path().join("acme.png");
+        image::RgbaImage::from_pixel(120, 40, image::Rgba([10, 124, 62, 255])).save(&logo).unwrap();
+        let brand = Brand {
+            name: "Acme".into(),
+            accent: Some("#0a7c3e".into()),
+            text: Some("#222222".into()),
+            muted: Some("#555555".into()),
+            marker: Some("#ff00ff".into()),
+            heading_font: Some("inter".into()),
+            body_font: Some("source-serif-4".into()),
+            logo: Some(logo.display().to_string()),
+            organisation: Some("Acme Ltd".into()),
+            footer: Some("Internal use only".into()),
+        };
+        let (_d, r) = exported(brand);
+        let dir = Path::new(&r.dir);
+
+        // HTML: colours, embedded fonts, the logo, the words.
+        let html = read(&r.html_path);
+        assert!(html.contains("--accent:#0a7c3e;") && html.contains("--text:#222222;"));
+        assert!(html.contains("font-family:\"BrandHeading\"") && html.contains("font-family:\"BrandBody\""));
+        assert!(html.contains("<img class=\"brand-logo\" alt=\"Acme Ltd\" src=\"data:image/png;base64,"));
+        assert!(html.contains("Recorded 14 November 2023 by Acme Ltd:"));
+        assert!(html.contains("<footer>Internal use only. Made with Handoff."));
+        assert!(html.contains("(marked)") && !html.contains("marked in red"));
+
+        // Markdown: the logo line and the credit; the logo is in the folder.
+        let md = read(&r.guide_path);
+        assert!(md.starts_with("![Logo](images/logo.png)\n\n# Pay supplier invoices"));
+        assert!(md.contains("by Acme Ltd"));
+        assert!(dir.join(brand::LOGO).exists());
+        let notion = zip::ZipArchive::new(std::fs::File::open(dir.join("guide-for-notion.zip")).unwrap()).unwrap();
+        assert!(notion.file_names().any(|n| n == brand::LOGO), "the Notion zip has the logo its Markdown shows");
+
+        // PDF: the brand's fonts are embedded.
+        let pdf = std::fs::read(&r.pdf_path).unwrap();
+        let has = |s: &[u8]| pdf.windows(s.len()).any(|w| w == s);
+        assert!(has(b"Inter-Bold") && has(b"SourceSerif4-Regular"), "brand fonts embedded");
+        assert!(!has(b"NotoSans"), "Noto Sans is not used");
+
+        // Word: the fonts and colours in its styles, the logo as its first picture.
+        let styles = docx_part(&r.docx_path, "word/styles.xml");
+        assert!(styles.contains("w:ascii=\"Source Serif 4\"") && styles.contains("w:ascii=\"Inter\""));
+        assert!(styles.contains("<w:color w:val=\"0A7C3E\"/>") && styles.contains("<w:color w:val=\"222222\"/>"));
+        assert!(docx_part(&r.docx_path, "word/document.xml").contains("<w:color w:val=\"555555\"/>") || !md.contains('*'), "muted words in the brand's colour");
+
+        // Screenshots: the click marker in the brand's colour.
+        let img = image::open(dir.join("images/step-01.webp")).unwrap().to_rgba8();
+        assert_eq!(img.get_pixel(100, 50), &image::Rgba([255, 0, 255, 255]));
+
+        // brand.json for the video and the Follow window.
+        let kept = Brand::read_from(dir);
+        assert_eq!((kept.accent.as_deref(), kept.organisation.as_deref()), (Some("#0a7c3e"), Some("Acme Ltd")));
+        assert_eq!(kept.logo_path(), Some(dir.join(brand::LOGO)));
     }
 }

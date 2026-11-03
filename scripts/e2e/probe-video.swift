@@ -41,3 +41,18 @@ if CommandLine.arguments.count >= 4, let t = Double(CommandLine.arguments[2]) {
         }
     }
 }
+
+// probe-video <file> <seconds> <out.png> pixel <x> <y>: also print that pixel of the frame as
+// "pixel R G B", in the frame's own pixels (1280x720).
+if CommandLine.arguments.count == 7 && CommandLine.arguments[4] == "pixel",
+   let x = Int(CommandLine.arguments[5]), let y = Int(CommandLine.arguments[6]) {
+    let gen = AVAssetImageGenerator(asset: asset)
+    gen.requestedTimeToleranceBefore = .zero
+    gen.requestedTimeToleranceAfter = .zero
+    let image = try gen.copyCGImage(at: CMTime(seconds: Double(CommandLine.arguments[2])!, preferredTimescale: 600), actualTime: nil)
+    let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.draw(image, in: CGRect(x: -x, y: y - image.height + 1, width: image.width, height: image.height))
+    let p = ctx.data!.assumingMemoryBound(to: UInt8.self)
+    print("pixel \(p[0]) \(p[1]) \(p[2])")
+}

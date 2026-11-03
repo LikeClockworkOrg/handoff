@@ -1,4 +1,5 @@
 pub mod analyze;
+pub mod brand;
 pub mod follow;
 pub mod library;
 pub mod notes;

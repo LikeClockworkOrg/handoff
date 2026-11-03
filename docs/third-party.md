@@ -3,6 +3,13 @@
 Handoff itself is under the MIT licence (`LICENSE`). Its Rust and JavaScript dependencies keep
 their own licences, listed in `Cargo.lock` and `package-lock.json`.
 
+## Fonts
+
+Exports can use four bundled font families, all under the SIL Open Font Licence 1.1, with their
+licences in `crates/export/fonts/`: Noto Sans and Noto Serif (the Noto Project Authors), Inter
+(the Inter Project Authors) and Source Serif 4 (Adobe). They are embedded, subset, in the PDFs and
+in full in the web pages that use them.
+
 ## ffmpeg and x264 (the video overview's encoder)
 
 Every Handoff installer includes a separate program, `handoff-ffmpeg` (`handoff-ffmpeg.exe` on Windows), which
