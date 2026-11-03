@@ -1,13 +1,15 @@
 # Handoff user guide
 
-For the person whose work is being handed over. No technical knowledge needed.
+For the person who does the process being documented. No technical knowledge needed.
 
 ## What Handoff does
 
-You do a task the way you always do it. Handoff watches, takes screenshots of the window you are
-working in when you click or switch windows, and notes which app was in front. Afterwards it turns that into a guide: the
-steps, with screenshots, and how long the task usually takes. You check the guide, fix any
-wording, remove anything private, and export a folder to give to whoever takes over.
+You work through a process the way you always do. Handoff watches, takes screenshots of the
+window you are working in when you click or switch windows, and notes which app was in front.
+Afterwards it turns that into a guide: the steps, with screenshots, and how long the process
+usually takes. You check the guide, fix any wording, remove anything private, and export it:
+for your wiki or process library, for training someone new, for an audit, as a starting point
+for automation, or for whoever takes the work over.
 
 Nothing leaves your computer. There is no account and no upload.
 

@@ -1,8 +1,9 @@
 # Handoff
 
-Records how you do a task on your computer and writes the handover guide: how long the task
-usually takes, and the steps to do it, with screenshots. For the person taking over your work,
-and for an AI agent that should be able to follow the same steps later.
+Documents a business process by watching you do it: record the process once on your computer
+and Handoff writes the step-by-step documentation, with screenshots and how long it usually
+takes. For training, audits, a process library, whoever does the work next, and an AI agent
+that should be able to follow the same steps. Its page: [likeclockwork.org/handoff](https://likeclockwork.org/handoff/).
 
 Everything stays on your machine: Handoff connects to the internet only to download a model you
 ask for, and with Offline mode on not even that (see [docs/network.md](docs/network.md)).
@@ -118,7 +119,7 @@ for the tools that were considered first.
 
 Installers are attached to each [release](https://github.com/LikeClockworkOrg/handoff/releases),
 and copied to the public [handoff-releases](https://github.com/LikeClockworkOrg/handoff-releases/releases)
-repository, which the download page on likeclockwork.org reads ([docs/download-page.md](docs/download-page.md)).
+repository, which the download page on [likeclockwork.org/handoff](https://likeclockwork.org/handoff/) reads ([docs/website.md](docs/website.md)).
 The macOS DMGs (Apple silicon and Intel) are signed and notarised by Apple and open like any other
 app. The Windows (`.exe`, `.msi`) and Linux (`.deb`, `.rpm`, AppImage) installers are previews:
 built and unit-tested, not yet tried by hand.
@@ -187,12 +188,13 @@ docs             user guide, export format, architecture, plans, test report, re
 
 | Document | For whom |
 |---|---|
+| [docs/getting-started.md](docs/getting-started.md) | Anyone new: installing, privacy, a model, the first guide (also on likeclockwork.org/handoff) |
 | [docs/user-guide.md](docs/user-guide.md) | The person recording: first run, recording, review, guide, export |
 | [docs/export-format.md](docs/export-format.md) | Whoever receives the handover folder, human or agent |
 | [docs/permissions-macos.md](docs/permissions-macos.md) | macOS grants and how to verify them |
 | [docs/network.md](docs/network.md) | Anyone asking what leaves the computer: every connection, how it is enforced and tested, how to check |
 | [docs/architecture.md](docs/architecture.md) | Developers: crates, data model, capture and analysis pipelines |
-| [docs/releasing.md](docs/releasing.md), [docs/download-page.md](docs/download-page.md) | Whoever makes a release: building, notarising, the public mirror and the download page |
+| [docs/releasing.md](docs/releasing.md), [docs/website.md](docs/website.md) | Whoever makes a release or changes the website: building, notarising, the public mirror, the pages on likeclockwork.org |
 | [docs/pilot-testers.md](docs/pilot-testers.md) | Pilot testers: installing, permissions, privacy, what to try, reporting |
 | [docs/playbook-schema.json](docs/playbook-schema.json), [docs/procedure-schema.json](docs/procedure-schema.json) | JSON Schemas of `playbook.json` for a recording and for a procedure |
 | [docs/releasing.md](docs/releasing.md) | Maintainers: versions, the release workflow, notarising on a Mac, the bundled ffmpeg |

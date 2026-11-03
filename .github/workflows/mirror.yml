@@ -2,7 +2,7 @@ name: Mirror release
 
 # When a release is published here, copy its installers and notes to the public repository
 # LikeClockworkOrg/handoff-releases, which the download page on likeclockwork.org reads
-# (docs/download-page.md). Run it by hand to mirror again after changing a release's files.
+# (docs/website.md). Run it by hand to mirror again after changing a release's files.
 on:
   release:
     types: [published]

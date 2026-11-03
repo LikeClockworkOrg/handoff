@@ -1,0 +1,501 @@
+/* Handoff's pages on likeclockwork.org: the product page (page.html) and the docs (docs.html).
+   Everything is scoped to .ho so the WordPress theme and these styles leave each other alone.
+   The site's blue and its two faces (Raleway for display, Roboto for text); square corners. */
+
+.ho {
+  --ground: #ffffff;
+  --paper: #edf2f6;
+  --paper-2: #e2e9ef;
+  --ink: #13202a;
+  --soft: #4b5661;
+  --accent: #1ea2ec;
+  --accent-down: #1590d4;
+  --dark: #1c1d20;
+  --dark-2: #2a2b2f;
+  --on-dark: #f1f3f5;
+  --on-dark-soft: #aab1b8;
+  --rec: #f05a4f;
+
+  --display: "Raleway", "Helvetica Neue", Arial, sans-serif;
+  --text: "Roboto", "Helvetica Neue", Arial, sans-serif;
+  --t-small: 14px;
+  --t-body: 18px;
+  --t-mid: clamp(24px, 2.1vw, 32px);
+  --t-display: clamp(40px, 4.6vw, 72px);
+  --t-giant: clamp(96px, 13vw, 210px);
+
+  --m: clamp(16px, 2.2vw, 32px);
+  --gap: 12px;
+  --section: clamp(96px, 14vw, 200px);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 var(--t-body)/1.55 var(--text);
+  -webkit-font-smoothing: antialiased;
+  text-align: left;
+  overflow-x: clip;
+}
+.ho *, .ho *::before, .ho *::after { box-sizing: border-box; }
+.ho :where(h1, h2, h3, p, ol, ul, figure, pre) { margin: 0; }
+.ho :where(h1, h2, h3) { font-family: var(--display); font-weight: 600; color: inherit; text-wrap: balance; letter-spacing: -0.01em; }
+.ho img, .ho video { display: block; max-width: 100%; height: auto; }
+.ho a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.ho a:hover { color: var(--accent-down); }
+.ho a:focus-visible, .ho summary:focus-visible, .ho input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.ho code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9em; }
+.ho-vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ho [hidden] { display: none !important; }
+
+/* The one button shape: square, flat, the site's blue with the ink on it. */
+.ho .ho-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 24px;
+  background: var(--accent);
+  color: var(--ink);
+  font: 500 var(--t-body)/1.2 var(--text);
+  text-decoration: none;
+  transition: background-color 160ms ease, transform 140ms var(--ease);
+}
+.ho .ho-btn:hover { background: var(--accent-down); color: var(--ink); }
+.ho .ho-btn:active { transform: scale(0.97); }
+.ho .ho-btn--ink { background: var(--ink); color: var(--ground); }
+.ho .ho-btn--ink:hover { background: #24384a; color: var(--ground); }
+.ho .ho-btn--bar { min-height: 40px; padding: 0 16px; font-size: var(--t-small); }
+
+.ho-small { font-size: var(--t-small); color: var(--soft); }
+
+/* Bar: the name, four links, one action. */
+.ho-bar {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 14px var(--m);
+}
+.ho-bar__name { font: 600 var(--t-mid)/1 var(--display); text-decoration: none; }
+.ho-bar__nav { display: flex; gap: 28px; margin-left: auto; font-size: var(--t-small); }
+.ho-bar__nav a { text-decoration: none; color: var(--soft); transition: color 160ms ease; }
+.ho-bar__nav a:hover { color: var(--ink); }
+
+/* The split stage: the reading column on the left, Handoff's window held on the right. */
+.ho-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+  padding: 0 var(--m);
+}
+.ho-read { min-width: 0; }
+.ho-stage { position: relative; }
+.ho-stage__pin {
+  position: sticky;
+  top: var(--gap);
+  height: calc(100svh - 2 * var(--gap));
+  min-height: 560px;
+  background: var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 24px 20px;
+}
+.ho-stage__window {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-height: 860px;
+}
+.ho-stage__window img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 1600ms ease-in-out;
+}
+.ho-stage__window img.is-on { opacity: 1; }
+.ho-stage__pin figcaption { font-size: var(--t-small); color: var(--ink); padding-top: 14px; }
+
+/* The recording strip: Handoff's own band, across the top of the card and above the footer. */
+.ho-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+  min-height: 56px;
+  padding: 12px clamp(20px, 3vw, 40px);
+  background: var(--dark);
+  color: var(--on-dark-soft);
+  font-size: var(--t-small);
+  font-variant-numeric: tabular-nums;
+}
+.ho-band__rec { color: var(--on-dark); font-weight: 500; display: inline-flex; align-items: center; gap: 10px; }
+.ho-band__rec::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--rec); }
+
+/* Hero card. */
+.ho-card { background: var(--paper); }
+.ho-hero {
+  min-height: calc(100svh - 68px - var(--gap));
+  display: flex;
+  flex-direction: column;
+}
+.ho-hero__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  padding: 56px clamp(24px, 5vw, 72px);
+}
+.ho-name { font: 600 var(--t-mid)/1 var(--display); color: var(--soft); margin-bottom: 20px; }
+.ho-hero h1 { font-size: var(--t-display); line-height: 1.02; letter-spacing: -0.025em; max-width: 12ch; }
+.ho-lede { margin-top: 36px; max-width: 40ch; font-size: var(--t-body); }
+.ho-get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 36px; }
+.ho-get__alt { font-size: var(--t-small); }
+.ho-hero .ho-small { margin-top: 14px; }
+.ho-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding: 0 clamp(24px, 5vw, 72px) 28px;
+  font-size: var(--t-small);
+}
+
+/* Privacy: small proofs beside text. */
+.ho-private { padding: var(--section) clamp(0px, 3vw, 48px) 0; }
+.ho-private h2 { font-size: var(--t-mid); line-height: 1.15; }
+.ho-private__lede { margin-top: 16px; max-width: 44ch; }
+.ho-proof {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 270px);
+  gap: 24px;
+  align-items: start;
+  margin-top: 72px;
+  max-width: 660px;
+}
+.ho-proof__pic { background: var(--dark); padding: 14px; }
+.ho-proof__text h3 { font: 500 var(--t-body)/1.3 var(--text); letter-spacing: 0; }
+.ho-proof__text p { margin-top: 8px; }
+.ho-proof__text p + p { color: var(--soft); }
+.ho-private__more { margin-top: 80px; max-width: 46ch; }
+
+/* How it works: four stages and a slider. */
+.ho-how { position: relative; margin-top: var(--section); padding: 0 var(--m); }
+.ho-how__stage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+  min-height: 88svh;
+}
+.ho-how__stage + .ho-how__stage { margin-top: var(--gap); }
+.ho-how__words {
+  background: var(--paper);
+  padding: clamp(32px, 5vw, 72px);
+  padding-bottom: 120px;
+}
+.ho-how__words h3 { font-size: var(--t-display); line-height: 1.02; letter-spacing: -0.025em; max-width: 11ch; }
+.ho-how__words p { margin-top: 28px; max-width: 38ch; }
+.ho-how__pic {
+  background: var(--accent);
+  display: grid;
+  place-items: center;
+  padding: 40px 24px 160px;
+}
+.ho-how__pic img { width: min(440px, 100%); }
+.ho-how__track {
+  position: absolute;
+  left: calc(var(--m) + 28px);
+  right: calc(var(--m) + 28px);
+  bottom: 28px;
+}
+.ho-how__track input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  --p: 0%;
+}
+.ho-how__track input::-webkit-slider-runnable-track { height: 8px; background: var(--paper-2); }
+.ho-how__track input::-moz-range-track { height: 8px; background: var(--paper-2); }
+.ho-how__track input::-moz-range-progress { height: 8px; background: var(--ink); }
+.ho-how__track input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 32px; height: 32px; margin-top: -12px;
+  background: var(--ink); border: 0; border-radius: 0;
+}
+.ho-how__track input::-moz-range-thumb { width: 32px; height: 32px; background: var(--ink); border: 0; border-radius: 0; }
+.ho-how__fill { position: absolute; left: 0; top: 16px; height: 8px; width: var(--p, 0%); background: var(--ink); pointer-events: none; }
+.ho-how__names {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  list-style: none;
+  padding: 0;
+  margin-top: 6px;
+  font-size: var(--t-small);
+  color: var(--soft);
+}
+.ho-how__names li:nth-child(2) { text-align: center; transform: translateX(-17%); }
+.ho-how__names li:nth-child(3) { text-align: center; transform: translateX(17%); }
+.ho-how__names li:last-child { text-align: right; }
+.ho-how__names li.is-on { color: var(--ink); font-weight: 500; }
+/* With the script, the four stages share one place and the slider swaps them. */
+.ho.js .ho-how__stages { display: grid; }
+.ho.js .ho-how__stage { grid-area: 1 / 1; margin: 0; opacity: 0; visibility: hidden; transition: opacity 200ms ease, visibility 0s 200ms; }
+.ho.js .ho-how__stage.is-on { opacity: 1; visibility: visible; transition: opacity 200ms ease; }
+
+/* What you did, what they get. */
+.ho-show {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto 1fr;
+  margin-top: var(--section);
+  min-height: 90svh;
+}
+.ho-show__in { background: var(--dark); color: var(--on-dark); padding: 40px var(--m) 96px max(var(--m), 8.33vw); }
+.ho-show__intro { color: var(--on-dark-soft); max-width: 34ch; }
+.ho-show__runs { margin-top: 28px; padding: 0; list-style: none; display: grid; gap: 24px; max-width: 36ch; }
+.ho-show__runs strong { color: var(--on-dark); font-weight: 500; }
+.ho-show__runs li { color: var(--on-dark-soft); }
+.ho-show__out { background: var(--paper); padding: 40px var(--m) 96px; display: flex; justify-content: center; align-items: flex-start; }
+.ho-show__h {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  font-size: var(--t-display);
+  line-height: 1;
+  letter-spacing: -0.025em;
+  pointer-events: none;
+}
+.ho-show__h span:first-child { color: var(--on-dark); background: var(--dark); padding: 96px var(--m) 0 max(var(--m), 8.33vw); }
+.ho-show__h span:last-child { color: var(--ink); background: var(--paper); text-align: right; padding: 96px var(--m) 0; }
+.ho-show__in, .ho-show__out { grid-row: 2; }
+
+/* The guide, as Handoff exports it. */
+.ho-guide {
+  width: min(500px, 100%);
+  background: #ffffff;
+  padding: 28px 28px 24px;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: #1f2328;
+}
+.ho-guide__title { font: 600 22px/1.2 var(--display); }
+.ho-guide__meta { margin-top: 6px; color: #5b636b; }
+.ho-guide__steps { margin-top: 18px; padding-left: 20px; display: grid; gap: 14px; }
+.ho-guide__steps li::marker { font-weight: 600; }
+.ho-guide__step { font-weight: 600; font-size: 15px; }
+.ho-guide__steps img { margin-top: 8px; width: 100%; height: auto; aspect-ratio: 1120 / 380; object-fit: cover; object-position: 0 0; }
+.ho-guide__time { margin-top: 6px; color: #5b636b; font-style: italic; }
+.ho-guide__tag { font-weight: 400; font-style: italic; color: #a1570f; }
+
+/* Exports: the giant word and filled bars, the video beside them. */
+.ho-gets {
+  display: grid;
+  grid-template-columns: minmax(0, 640px) minmax(0, 1fr);
+  gap: clamp(32px, 6vw, 112px);
+  margin-top: var(--section);
+  padding: 56px var(--m) 0;
+  align-items: start;
+}
+.ho-gets__list { container-type: inline-size; }
+.ho-giant {
+  font-size: var(--t-giant);
+  line-height: 0.8;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+.ho-gets .ho-giant { font-size: 25cqw; line-height: 0.9; text-transform: none; }
+.ho-gets__lede { margin: 28px 0 24px; max-width: 46ch; }
+.ho-gets details { background: var(--paper); margin-top: 6px; }
+.ho-gets summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 0 18px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+  transition: background-color 160ms ease;
+}
+.ho-gets summary::-webkit-details-marker { display: none; }
+.ho-gets summary::after { content: "+"; font: 400 26px/1 var(--text); transition: transform 200ms var(--ease); }
+.ho-gets details[open] summary::after { transform: rotate(45deg); }
+.ho-gets summary:hover { background: var(--paper-2); }
+.ho-gets details p { padding: 2px 18px 20px; max-width: 52ch; }
+.ho-gets__video { position: sticky; top: 10svh; background: var(--dark); padding: clamp(12px, 2vw, 28px); }
+.ho-gets__video video { width: 100%; }
+.ho-gets__video figcaption { margin-top: 14px; font-size: var(--t-small); color: var(--on-dark-soft); }
+
+/* Free, twice: two fields. */
+.ho-free {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  margin-top: var(--section);
+  min-height: 80svh;
+}
+.ho-free > div { display: flex; flex-direction: column; padding: 40px clamp(24px, 4vw, 56px); }
+.ho-free__you { background: var(--paper); }
+.ho-free__team { background: var(--accent); }
+.ho-free h3 { font-size: var(--t-display); line-height: 1; letter-spacing: -0.025em; }
+.ho-free__who { margin-top: 20px; font-size: var(--t-mid); line-height: 1.25; max-width: 26ch; }
+.ho-free__what { margin-top: 20px; max-width: 46ch; }
+.ho-free__foot { margin-top: auto; padding-top: 48px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.ho-free__price { font: 600 var(--t-giant)/0.8 var(--display); letter-spacing: -0.04em; }
+
+/* Questions, as reading text. */
+.ho-faq {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0 24px;
+  margin-top: var(--section);
+  padding: 0 var(--m);
+}
+.ho-faq h2 { grid-column: 1 / 4; font-size: var(--t-mid); line-height: 1.15; }
+.ho-faq__text { grid-column: 5 / 13; columns: 2; column-gap: 56px; }
+.ho-faq__text p { break-inside: avoid; margin-bottom: 22px; }
+.ho-faq__text strong { font-weight: 500; }
+
+/* The close: one sentence, one action, then every file. */
+.ho-cta { padding: 30svh var(--m) 18svh max(var(--m), 33.33vw); }
+.ho-cta__line { font-size: var(--t-mid); line-height: 1.25; max-width: 30ch; letter-spacing: -0.01em; }
+.ho-cta .ho-get { margin-top: 24px; }
+.ho-cta > .ho-small { margin-top: 12px; max-width: 60ch; }
+.ho-files { margin-top: 56px; max-width: 760px; }
+.ho-files > summary { cursor: pointer; font-weight: 500; }
+.ho-files__table { width: 100%; margin-top: 16px; border-collapse: collapse; }
+.ho-files__table th, .ho-files__table td { padding: 10px 8px; text-align: left; vertical-align: top; border: 0; background: transparent; }
+.ho-files__table tr:nth-child(odd) > * { background: var(--paper); }
+.ho-files__table th { font-weight: 500; white-space: nowrap; }
+.ho-files__table td:last-child { text-align: right; color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ho-files__table .ho-kind { color: var(--soft); }
+.ho-files__needs { margin-top: 24px; padding-left: 1.2em; display: grid; gap: 8px; }
+.ho-sums { margin-top: 20px; font-size: var(--t-small); }
+.ho-sums summary { cursor: pointer; }
+.ho-sums pre { margin-top: 8px; overflow-x: auto; font: 12.5px/1.7 ui-monospace, Menlo, Consolas, monospace; color: var(--soft); }
+.ho-files .ho-small { margin-top: 20px; }
+
+/* Footer: the guide, close up, and the docs set large. */
+.ho-foot__split { display: grid; grid-template-columns: 1fr 1fr; min-height: 100svh; }
+.ho-foot__pic { overflow: hidden; background: var(--paper-2); }
+.ho-foot__pic { position: relative; }
+.ho-foot__pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 30%; }
+.ho-foot__pic figcaption { position: absolute; left: 0; bottom: 0; margin: 0 0 var(--m) var(--m); padding: 10px 14px; background: var(--ink); color: var(--on-dark); font-size: var(--t-small); }
+.ho-foot__menu { background: var(--paper); padding: 48px clamp(24px, 5vw, 80px) 28px; display: flex; flex-direction: column; }
+.ho-foot__name { font-size: var(--t-small); color: var(--soft); }
+.ho-foot__name a:first-child { color: var(--ink); font-weight: 500; text-decoration: none; }
+.ho-foot__h { font: 600 var(--t-small)/1 var(--text); color: var(--soft); margin-top: 56px; letter-spacing: 0; }
+.ho-foot__menu ul { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 22px; }
+.ho-foot__menu li a { font: 600 var(--t-mid)/1.1 var(--display); text-decoration: none; display: inline-block; transition: transform 200ms var(--ease), color 160ms ease; }
+.ho-foot__menu ul:hover a { color: var(--soft); }
+.ho-foot__menu ul li a:hover { color: var(--ink); transform: translateX(12px); }
+.ho-foot__blocks { display: flex; flex-wrap: wrap; gap: 24px 64px; margin-top: 64px; font-size: var(--t-small); color: var(--soft); }
+.ho-foot__blocks a { color: var(--ink); }
+.ho-foot__legal { margin-top: auto; padding-top: 48px; font-size: var(--t-small); color: var(--soft); }
+
+/* Entrances: only with the script, so nothing stays hidden without it. */
+.ho.js .ho-reveal { opacity: 0; transform: translateY(24px); transition: opacity 700ms var(--ease), transform 700ms var(--ease); transition-delay: calc(var(--i, 0) * 80ms); }
+.ho.js .ho-reveal.is-in { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ho.js .ho-reveal { transform: none; transition: opacity 300ms ease; }
+  .ho-stage__window img { transition: none; }
+  .ho .ho-btn:active { transform: none; }
+  .ho-foot__menu ul li a:hover { transform: none; }
+}
+
+/* Tablet: the split keeps going, the 12-column parts loosen. */
+@media (max-width: 1080px) {
+  .ho-proof { grid-template-columns: 1fr; max-width: 420px; }
+  .ho-faq h2 { grid-column: 1 / -1; margin-bottom: 32px; }
+  .ho-faq__text { grid-column: 1 / -1; }
+  .ho-cta { padding-left: var(--m); }
+  .ho-gets { grid-template-columns: 1fr; }
+  .ho-gets__video { position: static; }
+}
+
+/* Phone: one column, each section its own composition. */
+@media (max-width: 900px) {
+  .ho-bar { gap: 16px; }
+  .ho-bar__nav { display: none; }
+  .ho-bar .ho-btn--bar { margin-left: auto; }
+  .ho-split { grid-template-columns: 1fr; }
+  .ho-stage { order: -1; }
+  .ho-stage__pin { position: relative; top: 0; height: 52svh; min-height: 380px; padding: 20px 16px 10px; }
+  .ho-hero { min-height: 0; margin-top: -24px; position: relative; }
+  .ho-hero__body { padding: 40px 20px; }
+  .ho-hero h1 { font-size: min(11vw, 64px); }
+  .ho-links { padding: 0 20px 24px; }
+  .ho-private { padding: 96px 4px 48px; }
+  .ho-proof { margin-top: 56px; gap: 14px; }
+  .ho-how__stage { grid-template-columns: 1fr; min-height: 0; }
+  .ho-how__pic { height: 46svh; padding: 16px; overflow: hidden; }
+  .ho-how__pic img { width: auto; height: 100%; }
+  .ho-how__words { padding: 32px 20px 40px; }
+  .ho-how__words h3 { font-size: min(11vw, 64px); }
+  .ho-how__track { position: relative; inset: auto; margin: 20px 12px 0; }
+  .ho.js .ho-how__stage .ho-how__words { padding-bottom: 32px; }
+  .ho-how__track input::-webkit-slider-thumb { width: 40px; height: 40px; margin-top: -16px; }
+  .ho-how__track input::-moz-range-thumb { width: 40px; height: 40px; }
+  .ho-how__names { grid-template-columns: 1fr 1fr; gap: 2px 12px; }
+  .ho-how__names li:nth-child(n) { text-align: left; transform: none; }
+  .ho-show { grid-template-columns: 1fr; min-height: 0; }
+  .ho-show__in { padding: 28px 20px 64px; }
+  .ho-show__out { padding: 104px 16px 48px; }
+  .ho-show__h { position: static; display: contents; font-size: min(11vw, 64px); }
+  .ho-show__h span:first-child { grid-row: 1; padding: 64px 20px 0; }
+  .ho-show__h span:last-child { grid-row: 3; text-align: left; padding: 48px 20px 0; }
+  .ho-show__in { grid-row: 2; }
+  .ho-show__out { grid-row: 4; padding-top: 32px; }
+  .ho-free { grid-template-columns: 1fr; min-height: 0; }
+  .ho-free > div { min-height: 70svh; padding: 32px 20px; }
+  .ho-free__team { order: -1; }
+  .ho-free h3 { font-size: min(11vw, 64px); }
+  .ho-free__price { font-size: min(24vw, 160px); }
+  .ho-free__foot .ho-btn { width: 100%; justify-content: center; }
+  .ho-faq__text { columns: 1; }
+  .ho-cta { padding: 20svh var(--m) 14svh; }
+  .ho-files__table th { white-space: normal; }
+  .ho-foot__split { grid-template-columns: 1fr; min-height: 0; }
+  .ho-foot__pic { height: 50svh; }
+  .ho-foot__pic { height: 50svh; }
+}
+
+/* The docs pages: the bar, a list of the docs, and the text. */
+.ho-docs { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 72ch); gap: clamp(32px, 6vw, 96px); padding: 48px var(--m) var(--section); }
+.ho-docs__nav { position: sticky; top: 24px; align-self: start; font-size: var(--t-small); }
+.ho-docs__nav p { color: var(--soft); }
+.ho-docs__nav ul { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 4px; }
+.ho-docs__nav a { display: block; padding: 8px 12px; text-decoration: none; }
+.ho-docs__nav a[aria-current="page"] { background: var(--paper); font-weight: 500; }
+.ho-docs__nav a:hover { background: var(--paper); color: var(--ink); }
+.ho-docs__get { margin-top: 28px; }
+.ho-doc h1 { font-size: var(--t-display); line-height: 1.05; letter-spacing: -0.025em; }
+.ho-doc h2 { font-size: var(--t-mid); line-height: 1.2; margin-top: 64px; }
+.ho-doc h3 { font: 500 var(--t-body)/1.35 var(--text); margin-top: 40px; letter-spacing: 0; }
+.ho-doc p, .ho-doc ul, .ho-doc ol, .ho-doc table, .ho-doc pre { margin-top: 16px; }
+.ho-doc li + li { margin-top: 6px; }
+.ho-doc ul ul, .ho-doc ol ul { margin-top: 6px; }
+.ho-doc table { border-collapse: collapse; width: 100%; font-size: 16px; display: block; overflow-x: auto; }
+.ho-doc th, .ho-doc td { text-align: left; vertical-align: top; padding: 10px 12px; border: 0; background: transparent; }
+.ho-doc tr:nth-child(odd) > * { background: var(--paper); }
+.ho-doc th { font-weight: 500; background: var(--paper-2) !important; }
+.ho-doc pre { background: var(--dark); color: var(--on-dark); padding: 16px 20px; overflow-x: auto; }
+.ho-doc pre code { font-size: 14px; }
+.ho-doc :not(pre) > code { background: var(--paper); padding: 1px 5px; }
+.ho-doc blockquote { margin: 16px 0 0; padding: 4px 20px; background: var(--paper); }
+@media (max-width: 860px) {
+  .ho-docs { grid-template-columns: 1fr; padding-top: 24px; }
+  .ho-docs__nav { position: static; }
+  .ho-doc h1 { font-size: 10vw; }
+}
