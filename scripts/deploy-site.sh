@@ -1,9 +1,10 @@
 #!/bin/sh
-# Publishes Handoff's pages on likeclockwork.org: the product page at /handoff/ and the docs under
-# it (/handoff/getting-started/, /handoff/guide/, ...), built by site/build.py from site/handoff/
-# and docs/. The site is WordPress in Docker on the media server (`ssh media`, container
+# Publishes the pages on likeclockwork.org: LikeClockwork's home page (site/likeclockwork/), set as
+# the site's front page, and Handoff's product page at /handoff/ with the docs under it
+# (/handoff/getting-started/, /handoff/guide/, ...), built by site/build.py from site/handoff/ and
+# docs/. The site is WordPress in Docker on the media server (`ssh media`, container
 # wordpress-wordpress-1, with WP-CLI as `wp`). The page's styles, script and pictures go to
-# /wp-content/uploads/handoff/; the pages use Elementor's Canvas template, as the home page does,
+# /wp-content/uploads/handoff/ (the home page's to /wp-content/uploads/likeclockwork/); the pages use Elementor's Canvas template, as the home page does,
 # so they draw their own bar and footer. docs/website.md.
 #
 #   scripts/deploy-site.sh
@@ -21,7 +22,10 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/assets"
 cp site/handoff/handoff.css site/handoff/handoff.js "$tmp/assets/"
 cp -R site/handoff/img "$tmp/assets/img"
-COPYFILE_DISABLE=1 tar --no-xattrs -C "$tmp" -czf "$tmp/site.tgz" wp assets
+mkdir "$tmp/home-assets"
+cp site/likeclockwork/home.css "$tmp/home-assets/"
+cp -R site/likeclockwork/img "$tmp/home-assets/img"
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$tmp" -czf "$tmp/site.tgz" wp assets home-assets
 
 scp -q "$tmp/site.tgz" "$host:/tmp/handoff-site.tgz"
 ssh -o BatchMode=yes "$host" sh -s "$container" <<'REMOTE'
@@ -33,11 +37,16 @@ rm -f /tmp/handoff-site.tgz
 docker exec -u 0 "$c" sh -c '
   set -e
   rm -rf /tmp/handoff-site && mkdir /tmp/handoff-site && tar -C /tmp/handoff-site -xzf /tmp/handoff-site.tgz
-  d=/var/www/html/wp-content/uploads/handoff
-  rm -rf $d.new && mkdir -p $d.new && cp -R /tmp/handoff-site/assets/. $d.new/
-  rm -rf $d.old && { [ ! -d $d ] || mv $d $d.old; } && mv $d.new $d && rm -rf $d.old
-  chown -R www-data:www-data $d /tmp/handoff-site
-  find $d -type f -exec chmod 644 {} + && find $d -type d -exec chmod 755 {} +'
+  put() {
+    d=/var/www/html/wp-content/uploads/$2
+    rm -rf $d.new && mkdir -p $d.new && cp -R /tmp/handoff-site/$1/. $d.new/
+    rm -rf $d.old && { [ ! -d $d ] || mv $d $d.old; } && mv $d.new $d && rm -rf $d.old
+    chown -R www-data:www-data $d
+    find $d -type f -exec chmod 644 {} + && find $d -type d -exec chmod 755 {} +
+  }
+  put assets handoff
+  put home-assets likeclockwork
+  chown -R www-data:www-data /tmp/handoff-site'
 
 # One page: create or update by slug under a parent, as an administrator (user 1) so WordPress
 # keeps the styles and script, on the Canvas template.
@@ -53,6 +62,10 @@ publish() {
   wp post meta update "$id" _wp_page_template elementor_canvas >/dev/null
   echo "$id"
 }
+front=$(publish home 0 "LikeClockwork" /tmp/handoff-site/wp/home.html)
+wp option update show_on_front page >/dev/null
+wp option update page_on_front "$front" >/dev/null
+echo "https://likeclockwork.org/ ($front)"
 home=$(publish handoff 0 "Handoff" /tmp/handoff-site/wp/page.html)
 echo "https://likeclockwork.org/handoff/ ($home)"
 while IFS="$(printf '\t')" read -r slug title; do

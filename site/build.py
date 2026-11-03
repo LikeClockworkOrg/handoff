@@ -1,9 +1,12 @@
-"""Builds Handoff's pages for likeclockwork.org from site/handoff/ and docs/.
+"""Builds the pages on likeclockwork.org: LikeClockwork's home page from site/likeclockwork/, and
+Handoff's page and docs from site/handoff/ and docs/.
 
     python site/build.py preview <dir>   whole pages to open or inspect locally (<dir>/index.html,
-                                         <dir>/docs/<slug>/index.html), with the files beside them
+                                         <dir>/docs/<slug>/index.html, <dir>/home/index.html),
+                                         with the files beside them
     python site/build.py wp <dir>        the content of each WordPress page (<dir>/page.html,
-                                         <dir>/docs/<slug>.html), for scripts/deploy-site.sh
+                                         <dir>/docs/<slug>.html, <dir>/home.html), for
+                                         scripts/deploy-site.sh
 
 Needs markdown-it-py and mdit-py-plugins (scripts/deploy-site.sh makes a virtual environment with
 them): CommonMark, so the docs read as they do on GitHub.
@@ -24,9 +27,11 @@ from mdit_py_plugins.anchors import anchors_plugin
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "site" / "handoff"
+HOME = ROOT / "site" / "likeclockwork"
 FONTS = "https://fonts.googleapis.com/css2?family=Raleway:wght@600&family=Roboto:wght@400;500&display=swap"
 LIVE_ASSETS = "/wp-content/uploads/handoff"
 LIVE_DOCS = "/handoff"
+LIVE_HOME_ASSETS = "/wp-content/uploads/likeclockwork"
 
 # slug, source, title in the docs list, what to leave out (headings of developer-only sections)
 DOCS = [
@@ -121,6 +126,15 @@ def page(assets, docs_base):
     return (SRC / "page.html").read_text().replace("{{a}}", assets).replace("{{d}}", docs_base)
 
 
+def home_page(assets):
+    return (HOME / "page.html").read_text().replace("{{a}}", assets)
+
+
+def home_links(assets):
+    v = version(HOME / "home.css")
+    return f'<link rel="stylesheet" href="{FONTS}">\n<link rel="stylesheet" href="{assets}/home.css?v={v}">\n'
+
+
 def head_links(assets, v):
     return (
         f'<link rel="stylesheet" href="{FONTS}">\n'
@@ -152,7 +166,18 @@ def preview(out):
         d = out / "docs" / slug
         d.mkdir(parents=True, exist_ok=True)
         (d / "index.html").write_text(doc(f"{title} – Handoff", docs_page(slug, body, "..", "../../index.html"), "../..", False))
+    home = out / "home"
+    home.mkdir(exist_ok=True)
+    shutil.copy(HOME / "home.css", home / "home.css")
+    shutil.copytree(HOME / "img", home / "img", dirs_exist_ok=True)
+    (home / "index.html").write_text(
+        '<!doctype html><html lang="en-GB"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>LikeClockwork</title>{home_links('.')}"
+        "<style>body{margin:0}</style></head><body>" + home_page(".") + "</body></html>"
+    )
     print(out / "index.html")
+    print(home / "index.html")
 
 
 def wp(out):
@@ -169,6 +194,7 @@ def wp(out):
         (out / "docs" / f"{slug}.html").write_text(wrap(links + docs_page(slug, body, LIVE_DOCS, LIVE_DOCS + "/")))
         titles.append(f"{slug}\t{title}")
     (out / "docs" / "titles.tsv").write_text("\n".join(titles) + "\n")
+    (out / "home.html").write_text(wrap(home_links(LIVE_HOME_ASSETS) + home_page(LIVE_HOME_ASSETS)))
     print(out)
 
 
