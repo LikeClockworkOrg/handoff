@@ -112,11 +112,13 @@ for the tools that were considered first.
 | Releases | Signed and notarised macOS DMGs (Apple silicon and Intel) built on a Mac ([docs/releasing.md](docs/releasing.md)); a note for pilot testers ([docs/pilot-testers.md](docs/pilot-testers.md)) |
 | M10 | Video overview: a short MP4 that walks through a guide, in three lengths, captions from the local model, ffmpeg bundled ([docs/plan-video.md](docs/plan-video.md)) |
 | M11 | Branding: saved brands of colours, fonts, logo and words for every export and the Follow window, shared as files ([docs/plan-branding.md](docs/plan-branding.md)) |
-| Next | Update checks, Windows and Linux by hand, clips of hover menus: see [docs/plan-later.md](docs/plan-later.md) |
+| Next | Updates that install themselves ([docs/plan-updates.md](docs/plan-updates.md)), Windows and Linux by hand, clips of hover menus ([docs/plan-later.md](docs/plan-later.md)) |
 
 ## Installing
 
-Installers are attached to each [release](https://github.com/LikeClockworkOrg/handoff/releases).
+Installers are attached to each [release](https://github.com/LikeClockworkOrg/handoff/releases),
+and copied to the public [handoff-releases](https://github.com/LikeClockworkOrg/handoff-releases/releases)
+repository, which the download page on likeclockwork.org reads ([docs/download-page.md](docs/download-page.md)).
 The macOS DMGs (Apple silicon and Intel) are signed and notarised by Apple and open like any other
 app. The Windows (`.exe`, `.msi`) and Linux (`.deb`, `.rpm`, AppImage) installers are previews:
 built and unit-tested, not yet tried by hand.
@@ -190,6 +192,7 @@ docs             user guide, export format, architecture, plans, test report, re
 | [docs/permissions-macos.md](docs/permissions-macos.md) | macOS grants and how to verify them |
 | [docs/network.md](docs/network.md) | Anyone asking what leaves the computer: every connection, how it is enforced and tested, how to check |
 | [docs/architecture.md](docs/architecture.md) | Developers: crates, data model, capture and analysis pipelines |
+| [docs/releasing.md](docs/releasing.md), [docs/download-page.md](docs/download-page.md) | Whoever makes a release: building, notarising, the public mirror and the download page |
 | [docs/pilot-testers.md](docs/pilot-testers.md) | Pilot testers: installing, permissions, privacy, what to try, reporting |
 | [docs/playbook-schema.json](docs/playbook-schema.json), [docs/procedure-schema.json](docs/procedure-schema.json) | JSON Schemas of `playbook.json` for a recording and for a procedure |
 | [docs/releasing.md](docs/releasing.md) | Maintainers: versions, the release workflow, notarising on a Mac, the bundled ffmpeg |

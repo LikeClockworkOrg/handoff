@@ -8,6 +8,10 @@ and Linux and attaches them to a draft release, which is published by hand.
    `Cargo.toml`, run `cargo update -w` and `npm install` so the lock files follow, and merge.
 2. `git tag -a v0.3.0 -m "Handoff 0.3.0" && git push origin v0.3.0`.
 3. When the four builds finish, check the draft on the Releases page and publish it.
+4. Publishing copies the installers and notes to the public repository
+   LikeClockworkOrg/handoff-releases (`.github/workflows/mirror.yml`, or by hand
+   `scripts/mirror-release.sh v0.3.0`), where the download page finds them
+   ([download-page.md](download-page.md)).
 
 ## The bundled ffmpeg
 
