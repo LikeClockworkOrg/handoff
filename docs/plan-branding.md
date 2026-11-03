@@ -1,6 +1,6 @@
 # Plan: branding (M11)
 
-Status: proposed 3 November 2026.
+Status: agreed 3 November 2026 (decisions below), being built.
 
 A **brand** is a saved set of colours, fonts, a logo and a few words, applied to everything
 Handoff exports, so a guide looks like the organisation's own document rather than Handoff's.
@@ -38,7 +38,11 @@ stays small and cannot be made inconsistent.
 | Screenshots | Click marker colour | none | none | none |
 | `playbook.json` | none | none | none | `generator` stays "handoff" (it names the format, for agents) |
 
-The app's own window keeps Handoff's look; branding is for what leaves it.
+The app's main window keeps Handoff's look (the system's accent, dark mode and font): the people
+recording do not need a client's colours, and colours chosen for documents on white often read
+badly in dark mode or on buttons. The one exception is the **Follow window**, which is the guide
+being used: it shows the followed guide's logo and accent colour (not its fonts), taken from the
+export, so a guide exported in a client's brand is followed in it.
 
 ## How it is built
 
@@ -73,6 +77,9 @@ The app's own window keeps Handoff's look; branding is for what leaves it.
 - **Export** (all three export panels): a **Brand** menu under the button, set to the default,
   for the odd export in another client's colours. The choice is remembered per task.
 - **Video overview:** uses the guide's brand; made again when the brand changes.
+- **Follow window:** the guide's logo in its header and its accent on the progress line and
+  buttons. An export records its brand's accent and logo in `brand.json` beside `playbook.json`,
+  so a guide from another computer or the shared library is followed in its own brand.
 
 ## Tests
 
@@ -103,7 +110,8 @@ About five days.
 
 1. **"Made with Handoff" stays** in every export for now (decided 3 November); a switch to
    leave it out (full white label) can come later.
-2. **Exports only:** the app's own window keeps Handoff's look.
+2. **Exports, and the Follow window:** the main window keeps Handoff's look; the Follow window
+   takes the followed guide's logo and accent (decided 3 November).
 3. **Four bundled open fonts plus import**, rather than any installed font: an installed font may
    not be licensed for embedding and would not be on the reader's computer for the HTML.
 4. **Word names the font rather than embedding it**, as embedding fonts in Word files is patchy

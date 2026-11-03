@@ -423,12 +423,14 @@ pub fn skip_question(state: State<AppState>, task_id: i64, key: String) -> Resul
 
 /// Write the procedure as a guide folder into `dest`.
 #[tauri::command]
-pub fn export_procedure(state: State<AppState>, task_id: i64, dest: String) -> Result<ExportResult, String> {
-    write_procedure(&state.store.lock().unwrap(), task_id, std::path::Path::new(&dest))
+pub fn export_procedure(state: State<AppState>, task_id: i64, dest: String, brand: Option<i64>) -> Result<ExportResult, String> {
+    let store = state.store.lock().unwrap();
+    let brand = super::brand::resolve(&store, brand);
+    write_procedure(&store, task_id, std::path::Path::new(&dest), &brand)
 }
 
 /// Write the task's procedure as a guide folder into `dest` (also used by the handover pack).
-pub(crate) fn write_procedure(store: &Store, task_id: i64, dest: &std::path::Path) -> Result<ExportResult, String> {
+pub(crate) fn write_procedure(store: &Store, task_id: i64, dest: &std::path::Path, brand: &handoff_export::brand::Brand) -> Result<ExportResult, String> {
     let v = view(store, task_id)?;
     let p = v.procedure.ok_or("Build the procedure first.")?;
     let task = store.task(task_id).map_err(err)?;
@@ -459,7 +461,7 @@ pub(crate) fn write_procedure(store: &Store, task_id: i64, dest: &std::path::Pat
         images.push(image);
     }
     let run_dates = p.runs.iter().map(|r| v.run_dates.get(r).cloned().unwrap_or_default()).collect();
-    let input = handoff_export::procedure::ProcedureInput { task_name: task.name, usually: v.usually, procedure: p, images, run_dates };
+    let input = handoff_export::procedure::ProcedureInput { task_name: task.name, usually: v.usually, procedure: p, images, run_dates, brand: brand.clone() };
     let input = ProcedureInput { procedure: scrub(input.procedure), ..input };
     let result = write_folder(&input, dest).map_err(err)?;
     tracing::info!(task = task_id, images = result.images, "procedure exported");

@@ -25,6 +25,7 @@ handoff-capture.workspace = true
 handoff-analyze.workspace = true
 handoff-export.workspace = true
 image.workspace = true
+base64 = "0.22"
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true

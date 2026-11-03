@@ -81,14 +81,39 @@ fn fit_rect(w: u32, h: u32) -> (u32, u32, u32, u32) {
     ((WIDTH - fw) / 2, PROGRESS + PAD + (ah - fh) / 2, fw, fh)
 }
 
+/// The fonts, colours and logo frames are drawn in: Handoff's, or the guide's brand's.
 struct Fonts {
     regular: FontRef<'static>,
     bold: FontRef<'static>,
+    accent: Rgba<u8>,
+    text: Rgba<u8>,
+    muted: Rgba<u8>,
+    /// The logo, scaled for the cards (at most 72 pixels high).
+    logo: Option<RgbaImage>,
 }
 
 impl Fonts {
+    #[cfg(test)]
     fn new() -> anyhow::Result<Self> {
-        Ok(Fonts { regular: FontRef::try_from_slice(REGULAR)?, bold: FontRef::try_from_slice(BOLD)? })
+        Self::of(&crate::brand::Brand::default())
+    }
+
+    fn of(brand: &crate::brand::Brand) -> anyhow::Result<Self> {
+        let rgba = |c: Option<(u8, u8, u8)>, d: Rgba<u8>| c.map(|(r, g, b)| Rgba([r, g, b, 255])).unwrap_or(d);
+        let logo = brand.logo_path().and_then(|p| image::open(p).ok()).map(|img| {
+            let img = img.to_rgba8();
+            let h = img.height().min(72).max(1);
+            let w = (img.width() as f32 * h as f32 / img.height().max(1) as f32).round().clamp(1.0, 480.0) as u32;
+            image::imageops::resize(&img, w, h, FilterType::Triangle)
+        });
+        Ok(Fonts {
+            regular: FontRef::try_from_slice(brand.body_font_bytes().unwrap_or(REGULAR))?,
+            bold: FontRef::try_from_slice(brand.heading_font_bytes().or_else(|| brand.body_bold_font_bytes()).unwrap_or(BOLD))?,
+            accent: rgba(brand.accent(), ACCENT),
+            text: rgba(brand.text(), TEXT),
+            muted: rgba(brand.muted(), MUTED),
+            logo,
+        })
     }
 }
 
@@ -143,30 +168,33 @@ fn centred(img: &mut RgbaImage, font: &FontRef, scale: PxScale, y: i32, colour: 
     draw_text_mut(img, colour, (WIDTH as i32 - w) / 2, y, scale, font, text);
 }
 
-fn progress(img: &mut RgbaImage, done: f32) {
+fn progress(img: &mut RgbaImage, done: f32, accent: Rgba<u8>) {
     draw_filled_rect_mut(img, Rect::at(0, 0).of_size(WIDTH, PROGRESS), TRACK);
     let w = ((WIDTH as f32 * done.clamp(0.0, 1.0)).round() as u32).max(1);
-    draw_filled_rect_mut(img, Rect::at(0, 0).of_size(w, PROGRESS), ACCENT);
+    draw_filled_rect_mut(img, Rect::at(0, 0).of_size(w, PROGRESS), accent);
 }
 
 fn card(fonts: &Fonts, title: &str, lines: &[String], done: f32) -> RgbaImage {
     let mut img = RgbaImage::from_pixel(WIDTH, HEIGHT, GROUND);
-    progress(&mut img, done);
+    progress(&mut img, done, fonts.accent);
     let big = PxScale::from(52.0);
     let title_lines = wrap(&fonts.bold, title, big, WIDTH - 200, 2);
     let small = PxScale::from(26.0);
     let height = title_lines.len() as i32 * 66 + lines.len() as i32 * 38 + 12;
     let mut y = (HEIGHT as i32 - height) / 2 - 20;
+    if let Some(logo) = &fonts.logo {
+        image::imageops::overlay(&mut img, logo, ((WIDTH - logo.width()) / 2) as i64, (y - logo.height() as i32 - 36).max(24) as i64);
+    }
     for l in &title_lines {
-        centred(&mut img, &fonts.bold, big, y, TEXT, l);
+        centred(&mut img, &fonts.bold, big, y, fonts.text, l);
         y += 66;
     }
     y += 12;
     for l in lines {
-        centred(&mut img, &fonts.regular, small, y, MUTED, l);
+        centred(&mut img, &fonts.regular, small, y, fonts.muted, l);
         y += 38;
     }
-    centred(&mut img, &fonts.regular, PxScale::from(18.0), HEIGHT as i32 - 52, MUTED, "Made with Handoff");
+    centred(&mut img, &fonts.regular, PxScale::from(18.0), HEIGHT as i32 - 52, fonts.muted, "Made with Handoff");
     img
 }
 
@@ -288,10 +316,11 @@ pub fn frame_count(o: &Overview) -> u32 {
 /// called as each step starts.
 pub fn render(
     o: &Overview,
+    brand: &crate::brand::Brand,
     mut emit: impl FnMut(&RgbaImage) -> anyhow::Result<()>,
     mut progress_of: impl FnMut(usize, usize),
 ) -> anyhow::Result<u32> {
-    let fonts = Fonts::new()?;
+    let fonts = Fonts::of(brand)?;
     let total = frame_count(o) as f32;
     let mut sent = 0u32;
     let mut last: Option<RgbaImage> = None;
@@ -351,7 +380,7 @@ pub fn render(
                 drawn = Some(key);
             }
             if i % 3 == 0 || i + 1 == n {
-                progress(&mut frame, sent as f32 / total);
+                progress(&mut frame, sent as f32 / total, fonts.accent);
             }
             send(&frame, i, &mut last, &mut sent)?;
         }
@@ -415,6 +444,23 @@ mod tests {
             let ratio = (fw as f32 / fh as f32) / (w as f32 / h as f32);
             assert!((ratio - 1.0).abs() < 0.02, "{w}x{h}");
         }
+    }
+
+    #[test]
+    fn the_brand_colours_the_progress_line_and_puts_its_logo_on_the_cards() {
+        let dir = tempfile::tempdir().unwrap();
+        let logo = dir.path().join("logo.png");
+        image::RgbaImage::from_pixel(160, 80, Rgba([255, 0, 255, 255])).save(&logo).unwrap();
+        let brand = crate::brand::Brand { accent: Some("#0a7c3e".into()), logo: Some(logo.display().to_string()), ..Default::default() };
+        let o = Overview { title: "Pay invoices".into(), subtitle: "1 step".into(), shots: Vec::new(), left_out: 0 };
+        let mut first: Option<RgbaImage> = None;
+        render(&o, &brand, |f| { first.get_or_insert_with(|| f.clone()); Ok(()) }, |_, _| {}).unwrap();
+        let f = first.unwrap();
+        assert_eq!(*f.get_pixel(0, 0), Rgba([10, 124, 62, 255]), "progress line in the accent");
+        assert!(f.pixels().any(|p| *p == Rgba([255, 0, 255, 255])), "the logo is on the opening card");
+        let mut plain: Option<RgbaImage> = None;
+        render(&o, &crate::brand::Brand::default(), |f| { plain.get_or_insert_with(|| f.clone()); Ok(()) }, |_, _| {}).unwrap();
+        assert_eq!(*plain.unwrap().get_pixel(0, 0), ACCENT, "Handoff's blue without a brand");
     }
 
     #[test]

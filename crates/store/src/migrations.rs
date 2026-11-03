@@ -11,6 +11,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0008_procedure_versions.sql"),
     include_str!("migrations/0009_run_follow.sql"),
     include_str!("migrations/0010_clip_frames.sql"),
+    include_str!("migrations/0011_brands.sql"),
 ];
 
 /// Migration 10: allow the frame trigger 'clip'. Widening a CHECK constraint breaks no row, so

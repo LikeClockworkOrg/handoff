@@ -19,7 +19,7 @@ pub(crate) fn shortcuts_in(input: &ExportInput, start: i64, end: i64) -> Vec<Str
 }
 
 pub fn guide(input: &ExportInput) -> String {
-    let mut md = String::new();
+    let mut md = input.brand.md_logo();
     md.push_str(&format!("# {}\n\n", input.task.name));
 
     match &input.stats {
@@ -38,7 +38,8 @@ pub fn guide(input: &ExportInput) -> String {
         .map(|d| d.format("%-d %B %Y").to_string())
         .unwrap_or_default();
     md.push_str(&format!(
-        "Recorded {date} with Handoff: {}, {}.\n\n",
+        "Recorded {date} {}: {}, {}.\n\n",
+        input.brand.credit(),
         plural(input.steps.len(), "step"),
         plural(input.frames.len(), "screenshot")
     ));
@@ -82,8 +83,9 @@ pub fn guide(input: &ExportInput) -> String {
         let clicks = clicks_in(&input.events, step.started_at, step.ended_at).len();
         if clicks > 0 {
             facts.push(format!(
-                "{clicks} click{} (marked in red)",
-                if clicks == 1 { "" } else { "s" }
+                "{clicks} click{} ({})",
+                if clicks == 1 { "" } else { "s" },
+                input.brand.marked()
             ));
         }
         let shortcuts = shortcuts_in(input, step.started_at, step.ended_at);

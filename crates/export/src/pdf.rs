@@ -38,8 +38,27 @@ const MUTED: (u8, u8, u8) = (0x6e, 0x6e, 0x73);
 const NOTE_BG: (u8, u8, u8) = (0xe9, 0xf1, 0xfc);
 const RULE: (u8, u8, u8) = (0xd2, 0xd2, 0xd7);
 
+/// The colours a PDF is drawn in: today's by default, a brand's where it sets them.
+#[derive(Clone, Copy)]
+struct Palette {
+    ink: (u8, u8, u8),
+    muted: (u8, u8, u8),
+    note: (u8, u8, u8),
+    rule: (u8, u8, u8),
+    heading: (u8, u8, u8),
+}
+
+impl Palette {
+    fn of(brand: &crate::brand::Brand) -> Palette {
+        let ink = brand.text().unwrap_or(INK);
+        Palette { ink, muted: brand.muted().unwrap_or(MUTED), note: brand.note_bg().unwrap_or(NOTE_BG), rule: RULE, heading: brand.accent().unwrap_or(ink) }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub(crate) enum Block {
+    /// The brand's logo, drawn small at the top: `![Logo](images/logo.png)`.
+    Logo(String),
     Title(String),
     Heading(String),
     Subheading(String),
@@ -70,6 +89,8 @@ pub(crate) fn blocks(md: &str) -> Vec<Block> {
             out.push(Block::Note(text.join(" ")));
         } else if t.lines().all(|l| l.trim_start().starts_with("- ")) {
             out.extend(t.lines().map(|l| Block::Bullet(l.trim_start()[2..].trim().into())));
+        } else if let Some(src) = image_src(t).filter(|_| t.starts_with("![Logo](")) {
+            out.push(Block::Logo(src));
         } else if let Some(src) = image_src(t) {
             out.push(Block::Image { src, indent });
         } else {
@@ -142,13 +163,17 @@ struct Fonts {
 }
 
 impl Fonts {
-    fn load() -> anyhow::Result<Self> {
+    /// Noto Sans, or the brand's fonts: its body font for text, its heading font for headings
+    /// and bold words (else the body family's bold).
+    fn load(brand: &crate::brand::Brand) -> anyhow::Result<Self> {
+        let regular = brand.body_font_bytes().unwrap_or(REGULAR);
+        let bold = brand.heading_font_bytes().or_else(|| brand.body_bold_font_bytes()).unwrap_or(BOLD);
         let font = |b: &'static [u8]| Font::new(b.into(), 0).ok_or_else(|| anyhow::anyhow!("font"));
         Ok(Self {
-            regular: font(REGULAR)?,
-            bold: font(BOLD)?,
-            regular_m: ttf_parser::Face::parse(REGULAR, 0)?,
-            bold_m: ttf_parser::Face::parse(BOLD, 0)?,
+            regular: font(regular)?,
+            bold: font(bold)?,
+            regular_m: ttf_parser::Face::parse(regular, 0)?,
+            bold_m: ttf_parser::Face::parse(bold, 0)?,
         })
     }
 
@@ -208,6 +233,7 @@ fn fill(c: (u8, u8, u8)) -> Fill {
 struct Layout<'a> {
     doc: Document,
     fonts: &'a Fonts,
+    pal: Palette,
     footer: String,
     // The open page's drawing commands: krilla needs a page's surface finished before the next.
     ops: Vec<Op>,
@@ -258,17 +284,17 @@ impl<'a> Layout<'a> {
             text: self.footer.clone(),
             style: Style::Plain,
             size: foot,
-            color: MUTED,
+            color: self.pal.muted,
         });
         let w = self.fonts.width(&n, Style::Plain, foot);
-        draw(&mut s, self.fonts, Op::Text { x: PAGE_W - MARGIN - w, y: PAGE_H - 32.0, text: n, style: Style::Plain, size: foot, color: MUTED });
+        draw(&mut s, self.fonts, Op::Text { x: PAGE_W - MARGIN - w, y: PAGE_H - 32.0, text: n, style: Style::Plain, size: foot, color: self.pal.muted });
         s.finish();
         page.finish();
     }
 
     /// Text inset on both sides, as inside a box.
     fn text_in(&mut self, text: &str, size: f32, inset: f32) {
-        self.text_wrapped(text, Style::Plain, size, INK, inset, WIDTH - 2.0 * inset);
+        self.text_wrapped(text, Style::Plain, size, self.pal.ink, inset, WIDTH - 2.0 * inset);
     }
 
     fn text(&mut self, text: &str, base: Style, size: f32, color: (u8, u8, u8), indent: f32) {
@@ -292,7 +318,7 @@ impl<'a> Layout<'a> {
             }
             for (run, style) in runs {
                 let w = self.fonts.width(&run, style, size);
-                let c = if style == Style::Muted { MUTED } else { color };
+                let c = if style == Style::Muted { self.pal.muted } else { color };
                 self.ops.push(Op::Text { x, y: baseline, text: run, style, size, color: c });
                 x += w;
             }
@@ -313,9 +339,19 @@ impl<'a> Layout<'a> {
         self.ensure(h + 8.0);
         let x = MARGIN + indent;
         self.y += 2.0;
-        self.ops.push(Op::Rect { x: x - 0.75, y: self.y - 0.75, w: w + 1.5, h: h + 1.5, color: RULE });
+        self.ops.push(Op::Rect { x: x - 0.75, y: self.y - 0.75, w: w + 1.5, h: h + 1.5, color: self.pal.rule });
         self.ops.push(Op::Image { x, y: self.y, w, h, image });
         self.y += h + 12.0;
+    }
+
+    /// The brand's logo: at most 36 pt high and a third of the width, no frame.
+    fn logo(&mut self, path: &Path) {
+        let Some((jpeg, pw, ph)) = print_jpeg(path) else { return };
+        let Ok(image) = Image::from_jpeg(jpeg.into(), true) else { return };
+        let scale = (36.0 / ph as f32).min(WIDTH / 3.0 / pw as f32);
+        let (w, h) = (pw as f32 * scale, ph as f32 * scale);
+        self.ops.push(Op::Image { x: MARGIN, y: self.y, w, h, image });
+        self.y += h + 14.0;
     }
 }
 
@@ -350,6 +386,7 @@ fn image_box(pw: u32, ph: u32, indent: f32) -> (f32, f32) {
 fn height(fonts: &Fonts, block: &Block, dir: &Path) -> f32 {
     let lines = |t: &str, style: Style, size: f32, width: f32| wrap(fonts, words(t, style), size, width).len() as f32 * size * LEADING;
     match block {
+        Block::Logo(_) => 50.0,
         Block::Title(t) => lines(t, Style::Bold, 22.0, WIDTH) + 6.0,
         Block::Heading(t) => lines(t, Style::Bold, 14.0, WIDTH) + 18.0,
         Block::Subheading(t) => lines(t, Style::Bold, 12.0, WIDTH) + 9.0,
@@ -388,14 +425,21 @@ fn draw(s: &mut Surface, fonts: &Fonts, op: Op) {
 }
 
 /// Lay out `md` (with its images under `dir`) as a PDF and write it to `out`.
-pub(crate) fn write(md: &str, dir: &Path, title: &str, out: &Path) -> anyhow::Result<()> {
-    let fonts = Fonts::load()?;
+pub(crate) fn write(md: &str, dir: &Path, title: &str, out: &Path, brand: &crate::brand::Brand) -> anyhow::Result<()> {
+    let fonts = Fonts::load(brand)?;
+    let pal = Palette::of(brand);
     let mut doc = Document::new();
     doc.set_metadata(Metadata::new().title(title.to_string()).creator("Handoff".to_string()));
+    // The page footer: the brand's own line when it has one, else the guide's title.
+    let footer = match brand.footer.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
+        Some(f) => f.to_string(),
+        None => title.to_string(),
+    };
     let mut l = Layout {
         doc,
         fonts: &fonts,
-        footer: title.chars().take(90).collect(),
+        pal,
+        footer: footer.chars().take(90).collect(),
         ops: Vec::new(),
         pages: 0,
         y: TOP,
@@ -421,23 +465,26 @@ pub(crate) fn write(md: &str, dir: &Path, title: &str, out: &Path) -> anyhow::Re
             h
         })
         .collect();
+    let mut after_logo = false;
     for (k, block) in all.into_iter().enumerate() {
+        let was_after_logo = std::mem::replace(&mut after_logo, matches!(block, Block::Logo(_)));
         match block {
+            Block::Logo(src) => l.logo(&dir.join(src)),
             Block::Title(t) => {
-                // A pack holds several guides: each starts a page.
-                if l.y > TOP || !l.ops.is_empty() {
+                // A pack holds several guides: each starts a page (the logo stays with the first).
+                if (l.y > TOP || !l.ops.is_empty()) && !was_after_logo {
                     l.new_page();
                 }
                 l.bookmark(&t);
-                l.text(&t, Style::Bold, 22.0, INK, 0.0);
+                l.text(&t, Style::Bold, 22.0, pal.heading, 0.0);
                 l.y += 6.0;
             }
             Block::Heading(t) => {
                 l.ensure(90.0);
                 l.y += 10.0;
                 l.bookmark(&t);
-                l.text(&t, Style::Bold, 14.0, INK, 0.0);
-                l.ops.push(Op::Rect { x: MARGIN, y: l.y, w: WIDTH, h: 0.6, color: RULE });
+                l.text(&t, Style::Bold, 14.0, pal.heading, 0.0);
+                l.ops.push(Op::Rect { x: MARGIN, y: l.y, w: WIDTH, h: 0.6, color: pal.rule });
                 l.y += 8.0;
             }
             Block::Subheading(t) => {
@@ -445,17 +492,17 @@ pub(crate) fn write(md: &str, dir: &Path, title: &str, out: &Path) -> anyhow::Re
                 l.ensure(if keep[k] < PAGE_H - TOP - BOTTOM { keep[k] } else { 140.0 });
                 l.y += 6.0;
                 l.bookmark(&t);
-                l.text(&t, Style::Bold, 12.0, INK, 0.0);
+                l.text(&t, Style::Bold, 12.0, pal.ink, 0.0);
                 l.y += 3.0;
             }
             Block::Para { text, indent } => {
-                l.text(&text, Style::Plain, BODY, INK, indent);
+                l.text(&text, Style::Plain, BODY, pal.ink, indent);
                 l.y += 6.0;
             }
             Block::Bullet(text) => {
                 l.ensure(BODY * LEADING);
-                l.ops.push(Op::Text { x: MARGIN + 2.0, y: l.y + BODY, text: "•".into(), style: Style::Plain, size: BODY, color: MUTED });
-                l.text(&text, Style::Plain, BODY, INK, 14.0);
+                l.ops.push(Op::Text { x: MARGIN + 2.0, y: l.y + BODY, text: "•".into(), style: Style::Plain, size: BODY, color: pal.muted });
+                l.text(&text, Style::Plain, BODY, pal.ink, 14.0);
                 l.y += 2.0;
             }
             Block::Note(text) => {
@@ -465,7 +512,7 @@ pub(crate) fn write(md: &str, dir: &Path, title: &str, out: &Path) -> anyhow::Re
                 let h = lines as f32 * BODY * LEADING + 2.0 * pad;
                 if h < PAGE_H - TOP - BOTTOM {
                     l.ensure(h);
-                    l.ops.push(Op::Rect { x: MARGIN, y: l.y, w: WIDTH, h, color: NOTE_BG });
+                    l.ops.push(Op::Rect { x: MARGIN, y: l.y, w: WIDTH, h, color: pal.note });
                 }
                 l.y += pad;
                 l.text_in(&text, BODY, inset);
@@ -473,7 +520,7 @@ pub(crate) fn write(md: &str, dir: &Path, title: &str, out: &Path) -> anyhow::Re
             }
             // A clip plays in the web guide; on paper, say so.
             Block::Image { src, indent } if src.ends_with(".gif") => {
-                l.text("*A short animation of this step is in guide.html.*", Style::Plain, BODY, INK, indent);
+                l.text("*A short animation of this step is in guide.html.*", Style::Plain, BODY, pal.ink, indent);
                 l.y += 6.0;
             }
             Block::Image { src, indent } => l.image(&dir.join(src), indent),
@@ -522,7 +569,7 @@ mod tests {
 
     #[test]
     fn wraps_within_the_width_and_splits_long_words() {
-        let fonts = Fonts::load().unwrap();
+        let fonts = Fonts::load(&Default::default()).unwrap();
         let text = "Open the Supplier Portal and approve each invoice that is due this month ".repeat(3)
             + &"x".repeat(200);
         for line in wrap(&fonts, words(&text, Style::Plain), BODY, 200.0) {
@@ -541,7 +588,7 @@ mod tests {
         let md = "# Pay invoices\n\n## Steps\n\n".to_string()
             + &(1..=6).map(|i| format!("### {i}. Step (1 min)\n\nDo it.\n\n> **Why:** only when the invoice is over 500 pounds, and the supplier is new this month.\n\n![Step](images/step-01.webp)\n\n")).collect::<String>();
         let out = dir.path().join("guide.pdf");
-        write(&md, dir.path(), "Pay invoices", &out).unwrap();
+        write(&md, dir.path(), "Pay invoices", &out, &Default::default()).unwrap();
         let bytes = std::fs::read(&out).unwrap();
         if let Ok(keep) = std::env::var("HANDOFF_PDF_SAMPLE") {
             std::fs::copy(&out, keep).unwrap();

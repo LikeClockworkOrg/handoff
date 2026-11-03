@@ -78,13 +78,50 @@ const STYLES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:style w:type="paragraph" w:styleId="Note"><w:name w:val="Note"/><w:basedOn w:val="Normal"/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="E9F1FC"/><w:ind w:left="120" w:right="120"/></w:pPr></w:style>
 </w:styles>"#;
 
-/// Lay out `md` (images under `dir`) as a Word document and write it to `out`.
-pub(crate) fn write(md: &str, dir: &Path, out: &Path) -> anyhow::Result<()> {
+/// The styles in a brand's fonts and colours; today's exactly for the default brand. Word names
+/// the fonts rather than embedding them: the reader's Word uses them when installed, else its
+/// fallback (the PDF is the exact copy).
+fn styles(brand: &crate::brand::Brand) -> String {
+    let hex = |c: (u8, u8, u8)| format!("{:02X}{:02X}{:02X}", c.0, c.1, c.2);
+    let fonts = |f: &str| format!("<w:rFonts w:ascii=\"{0}\" w:hAnsi=\"{0}\" w:cs=\"{0}\"/>", esc(f));
+    let mut s = STYLES.to_string();
+    if let Some(body) = brand.body_family() {
+        s = s.replace(&fonts("Calibri"), &fonts(&body));
+    }
+    if let Some(text) = brand.text() {
+        s = s.replace("<w:sz w:val=\"22\"/></w:rPr></w:rPrDefault>", &format!("<w:color w:val=\"{}\"/><w:sz w:val=\"22\"/></w:rPr></w:rPrDefault>", hex(text)));
+    }
+    let heading_font = brand.heading_family().map(|f| fonts(&f)).unwrap_or_default();
+    let heading_colour = brand.accent().map(|a| format!("<w:color w:val=\"{}\"/>", hex(a))).unwrap_or_default();
+    if !heading_font.is_empty() || !heading_colour.is_empty() {
+        for size in ["40", "30", "25"] {
+            // Headings 1 and 2 in the accent; a step's heading (3) in the text colour.
+            let colour = if size == "25" { "" } else { heading_colour.as_str() };
+            s = s.replace(&format!("<w:rPr><w:b/><w:sz w:val=\"{size}\"/></w:rPr>"), &format!("<w:rPr>{heading_font}<w:b/>{colour}<w:sz w:val=\"{size}\"/></w:rPr>"));
+        }
+    }
+    if let Some(note) = brand.note_bg() {
+        s = s.replace("w:fill=\"E9F1FC\"", &format!("w:fill=\"{}\"", hex(note)));
+    }
+    s
+}
+
+/// Lay out `md` (images under `dir`) as a Word document in `brand` and write it to `out`.
+pub(crate) fn write(md: &str, dir: &Path, out: &Path, brand: &crate::brand::Brand) -> anyhow::Result<()> {
     let mut body = String::new();
     let mut images: Vec<Vec<u8>> = Vec::new();
     let mut titles = 0;
     for b in blocks(md) {
         match b {
+            Block::Logo(src) => {
+                // At most 1 cm high and a third of the width.
+                let Some((jpeg, w, h)) = print_jpeg(&dir.join(&src)) else { continue };
+                let cy = 360_000u64.min(h as u64 * EMU_PER_PX);
+                let cx = (w as u64 * cy / h.max(1) as u64).min(MAX_W_EMU / 3);
+                let cy = cy.min(h as u64 * cx / w.max(1) as u64);
+                images.push(jpeg);
+                body.push_str(&para(None, "", &drawing(images.len(), cx, cy)));
+            }
             Block::Title(t) => {
                 // A pack holds several guides: each starts a page.
                 let brk = if titles > 0 { "<w:pageBreakBefore/>" } else { "" };
@@ -126,6 +163,11 @@ xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawin
 <w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr>\
 </w:body></w:document>"
     );
+    // Muted words in the brand's secondary colour.
+    let document = match brand.muted() {
+        Some(m) => document.replace("<w:color w:val=\"6E6E73\"/>", &format!("<w:color w:val=\"{:02X}{:02X}{:02X}\"/>", m.0, m.1, m.2)),
+        None => document,
+    };
     let mut rels = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
@@ -164,7 +206,7 @@ xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawin
 </Relationships>",
     )?;
     file("word/document.xml", document.as_bytes())?;
-    file("word/styles.xml", STYLES.as_bytes())?;
+    file("word/styles.xml", styles(brand).as_bytes())?;
     file("word/_rels/document.xml.rels", rels.as_bytes())?;
     for (i, img) in images.iter().enumerate() {
         file(&format!("word/media/image{}.jpeg", i + 1), img)?;
@@ -225,7 +267,7 @@ mod tests {
         let dir = guide_dir();
         let md = std::fs::read_to_string(dir.path().join("guide.md")).unwrap();
         let out = dir.path().join("guide.docx");
-        write(&md, dir.path(), &out).unwrap();
+        write(&md, dir.path(), &out, &Default::default()).unwrap();
         let doc = String::from_utf8(entry(&out, "word/document.xml")).unwrap();
         assert!(doc.contains("<w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t xml:space=\"preserve\">Pay &lt;invoices&gt; &amp; more</w:t>"));
         assert!(doc.contains("<w:pStyle w:val=\"Heading3\"/>"));

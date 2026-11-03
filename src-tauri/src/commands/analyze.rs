@@ -603,15 +603,19 @@ pub fn set_step_markup(
     store.steps(run_id).map_err(err)
 }
 
-/// Write the guide folder for a run into `dest`.
+/// Write the guide folder for a run into `dest`, in the brand `brand` (a preset's id), else the
+/// default preset.
 #[tauri::command]
 pub fn export_run(
     state: State<AppState>,
     run_id: i64,
     dest: String,
     include_typed: bool,
+    brand: Option<i64>,
 ) -> Result<ExportResult, String> {
-    write_run(&state.store.lock().unwrap(), run_id, std::path::Path::new(&dest), include_typed)
+    let store = state.store.lock().unwrap();
+    let brand = super::brand::resolve(&store, brand);
+    write_run(&store, run_id, std::path::Path::new(&dest), include_typed, &brand)
 }
 
 /// Write a run's guide folder into `dest` (also used by the handover pack).
@@ -620,6 +624,7 @@ pub(crate) fn write_run(
     run_id: i64,
     dest: &std::path::Path,
     include_typed: bool,
+    brand: &handoff_export::brand::Brand,
 ) -> Result<ExportResult, String> {
     let run = store.run(run_id).map_err(err)?;
     let task = store.task(run.task_id).map_err(err)?;
@@ -639,6 +644,7 @@ pub(crate) fn write_run(
         run,
         steps,
         include_typed,
+        brand: brand.clone(),
     };
     let result = handoff_export::export(&input, dest).map_err(err)?;
     tracing::info!(run = run_id, images = result.images, "exported");

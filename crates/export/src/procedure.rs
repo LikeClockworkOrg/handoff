@@ -3,7 +3,7 @@
 //! read as usual; a step only some runs had says how often and when; alternatives read as "one
 //! of these".
 
-use crate::html::{esc, STYLE};
+use crate::html::esc;
 use crate::{annotate, ExportResult};
 use base64::Engine;
 use handoff_analyze::duration::humanize_ms;
@@ -12,12 +12,14 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 
 /// A step's screenshot: the file, the clicks to mark on it and the areas to blur (image pixels).
+#[derive(Clone)]
 pub struct StepImage {
     pub src: PathBuf,
     pub points: Vec<(i32, i32)>,
     pub blur: Vec<(i32, i32, u32, u32)>,
 }
 
+#[derive(Clone)]
 pub struct ProcedureInput {
     pub task_name: String,
     /// "usually takes 14 min (9 to 22), 5 runs", when the task has counted runs.
@@ -27,6 +29,8 @@ pub struct ProcedureInput {
     pub images: Vec<Option<StepImage>>,
     /// The dates of the runs it was built from, most recent first ("30 Oct").
     pub run_dates: Vec<String>,
+    /// The colours, fonts, logo and words to export in.
+    pub brand: crate::brand::Brand,
 }
 
 fn image_name(i: usize) -> String {
@@ -61,7 +65,8 @@ fn blocks(p: &Procedure) -> Vec<Vec<usize>> {
 pub fn markdown(input: &ProcedureInput) -> String {
     let p = &input.procedure;
     let of = p.runs.len();
-    let mut md = format!("# {}\n\n", input.task_name);
+    let mut md = input.brand.md_logo();
+    md.push_str(&format!("# {}\n\n", input.task_name));
     if let Some(u) = &input.usually {
         md.push_str(&format!("**{}.**\n\n", crate::markdown::capitalise(u)));
     }
@@ -110,8 +115,10 @@ pub fn html(input: &ProcedureInput, dir: &Path) -> String {
             .unwrap_or_default()
     };
     let mut h = format!(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{0}</title><style>{STYLE}</style></head><body>\n<h1>{0}</h1>\n",
-        esc(&input.task_name)
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{0}</title><style>{1}</style></head><body>\n{2}<h1>{0}</h1>\n",
+        esc(&input.task_name),
+        crate::html::style(&input.brand),
+        crate::html::logo(&input.brand, dir)
     );
     if let Some(u) = &input.usually {
         h.push_str(&format!("<p class=\"lead\">{}.</p>\n", esc(&crate::markdown::capitalise(u))));
@@ -152,7 +159,8 @@ pub fn html(input: &ProcedureInput, dir: &Path) -> String {
         }
         h.push_str("</li>\n");
     }
-    h.push_str("</ol>\n<footer>Written by Handoff from several recordings of the task.</footer>\n</body></html>\n");
+    h.push_str("</ol>\n");
+    h.push_str(&format!("<footer>{}Written by Handoff from several recordings of the task.</footer>\n</body></html>\n", esc(&input.brand.footer_lead())));
     h
 }
 
@@ -195,6 +203,9 @@ pub fn export_procedure(input: &ProcedureInput, dest: &Path) -> anyhow::Result<E
         .unwrap_or_else(|| "undated".into());
     let dir = dest.join(format!("{}-procedure-{date}", crate::slug(&input.task_name)));
     std::fs::create_dir_all(dir.join("images"))?;
+    let exported_brand = input.brand.write_into(&dir)?;
+    let branded = ProcedureInput { brand: crate::brand::Brand { logo: exported_brand.logo.clone(), ..input.brand.clone() }, ..input.clone() };
+    let input = &branded;
     let mut images = 0;
     for (i, image) in input.images.iter().enumerate() {
         let Some(image) = image else { continue };
@@ -203,7 +214,7 @@ pub fn export_procedure(input: &ProcedureInput, dest: &Path) -> anyhow::Result<E
         for &(x, y, w, h) in &image.blur {
             annotate::pixelate(&mut img, x, y, w, h);
         }
-        annotate::mark_clicks(&mut img, &image.points);
+        annotate::mark_clicks_in(&mut img, &image.points, input.brand.marker());
         img.save(dir.join(image_name(i)))?;
         images += 1;
     }
@@ -211,9 +222,9 @@ pub fn export_procedure(input: &ProcedureInput, dest: &Path) -> anyhow::Result<E
     let md = markdown(input);
     std::fs::write(&guide_path, &md)?;
     let pdf_path = dir.join("guide.pdf");
-    crate::pdf::write(&md, &dir, &input.task_name, &pdf_path)?;
+    crate::pdf::write(&md, &dir, &input.task_name, &pdf_path, &input.brand)?;
     let docx_path = dir.join("guide.docx");
-    crate::docx::write(&md, &dir, &docx_path)?;
+    crate::docx::write(&md, &dir, &docx_path, &input.brand)?;
     crate::docx::write_markdown_zip(&dir, &dir.join("guide-for-notion.zip"))?;
     let playbook_path = dir.join("playbook.json");
     std::fs::write(&playbook_path, serde_json::to_string_pretty(&playbook(input))?)?;
@@ -274,6 +285,7 @@ mod tests {
                 ],
             },
             images: (0..5).map(|_| None).collect(),
+            brand: Default::default(),
             run_dates: vec!["30 Oct".into(), "2 Oct".into(), "4 Sep".into()],
         }
     }

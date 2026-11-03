@@ -4,7 +4,8 @@
 //! as `index.html` and `handover.md`, one `handover.pdf` with the overview and every guide, and
 //! `pack.json` for an agent.
 
-use crate::html::{esc, STYLE};
+use crate::brand::Brand;
+use crate::html::esc;
 use crate::markdown::capitalise;
 use serde::Serialize;
 use std::path::Path;
@@ -59,10 +60,12 @@ fn source(t: &PackTask) -> String {
 }
 
 /// The overview as Markdown. `left_out` names tasks that could not be included and why.
-pub fn overview(title: &str, date: &str, tasks: &[PackTask], left_out: &[String]) -> String {
-    let mut md = format!("# {title}\n\n");
+pub fn overview(title: &str, date: &str, tasks: &[PackTask], left_out: &[String], brand: &Brand) -> String {
+    let mut md = brand.md_logo();
+    md.push_str(&format!("# {title}\n\n"));
     md.push_str(&format!(
-        "Prepared {date} with Handoff: {} task{}. Each has its own folder with its guide.\n\n",
+        "Prepared {date} {}: {} task{}. Each has its own folder with its guide.\n\n",
+        brand.credit(),
         tasks.len(),
         if tasks.len() == 1 { "" } else { "s" }
     ));
@@ -95,14 +98,16 @@ pub fn overview(title: &str, date: &str, tasks: &[PackTask], left_out: &[String]
     md
 }
 
-fn overview_html(title: &str, date: &str, tasks: &[PackTask], left_out: &[String]) -> String {
+fn overview_html(title: &str, date: &str, tasks: &[PackTask], left_out: &[String], brand: &Brand, dir: &Path) -> String {
     let mut h = String::from("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">");
     h.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-    h.push_str(&format!("<title>{}</title><style>{STYLE}</style></head><body>\n", esc(title)));
+    h.push_str(&format!("<title>{}</title><style>{}</style></head><body>\n", esc(title), crate::html::style(brand)));
+    h.push_str(&crate::html::logo(brand, dir));
     h.push_str(&format!("<h1>{}</h1>\n", esc(title)));
     h.push_str(&format!(
-        "<p class=\"muted\">Prepared {} with Handoff: {} task{}.</p>\n<ol class=\"steps\">\n",
+        "<p class=\"muted\">Prepared {} {}: {} task{}.</p>\n<ol class=\"steps\">\n",
         esc(date),
+        esc(&brand.credit()),
         tasks.len(),
         if tasks.len() == 1 { "" } else { "s" }
     ));
@@ -140,27 +145,32 @@ fn overview_html(title: &str, date: &str, tasks: &[PackTask], left_out: &[String
         }
         h.push_str("</ul>\n");
     }
-    h.push_str("<footer>Made with Handoff. Everything was recorded and written on the recorder's computer.</footer>\n</body></html>\n");
+    h.push_str(&crate::html::footer(brand, " Everything was recorded and written on the recorder's computer."));
+    h.push_str("</body></html>\n");
     h
 }
 
 /// Write the overview, the combined PDF and `pack.json` into `dir`, where each task's guide was
 /// already exported to its `folder`.
-pub fn write_pack(dir: &Path, title: &str, date: &str, tasks: &[PackTask], left_out: &[String]) -> anyhow::Result<PackResult> {
-    let md = overview(title, date, tasks, left_out);
+pub fn write_pack(dir: &Path, title: &str, date: &str, tasks: &[PackTask], left_out: &[String], brand: &Brand) -> anyhow::Result<PackResult> {
+    let exported = brand.write_into(dir)?;
+    let brand = &Brand { logo: exported.logo.clone(), ..brand.clone() };
+    let md = overview(title, date, tasks, left_out, brand);
     std::fs::write(dir.join("handover.md"), &md)?;
     let index_path = dir.join("index.html");
-    std::fs::write(&index_path, overview_html(title, date, tasks, left_out))?;
+    std::fs::write(&index_path, overview_html(title, date, tasks, left_out, brand, dir))?;
     // The PDF: the overview, then each guide from its own folder, its images found there.
     let mut all = md;
     for t in tasks {
         let Ok(guide) = std::fs::read_to_string(dir.join(&t.folder).join("guide.md")) else { continue };
         all.push_str("\n\n");
+        // The logo is on the overview's first page, not before every guide.
+        let guide = guide.strip_prefix(&brand.md_logo()).unwrap_or(&guide).to_string();
         all.push_str(&guide.replace("](images/", &format!("]({}/images/", t.folder)));
     }
     let pdf_path = dir.join("handover.pdf");
-    crate::pdf::write(&all, dir, title, &pdf_path)?;
-    crate::docx::write(&all, dir, &dir.join("handover.docx"))?;
+    crate::pdf::write(&all, dir, title, &pdf_path, brand)?;
+    crate::docx::write(&all, dir, &dir.join("handover.docx"), brand)?;
     let json = serde_json::json!({ "title": title, "prepared": date, "tasks": tasks, "not_included": left_out });
     std::fs::write(dir.join("pack.json"), serde_json::to_string_pretty(&json)?)?;
     Ok(PackResult {
@@ -190,7 +200,7 @@ mod tests {
 
     #[test]
     fn the_overview_says_how_long_how_often_and_what_each_task_needs() {
-        let md = overview("Handover to Sam", "30 October 2026", &[task("Monthly invoices", "monthly-invoices-procedure-2026-10-30", 5)], &["Payroll: no written guide yet".into()]);
+        let md = overview("Handover to Sam", "30 October 2026", &[task("Monthly invoices", "monthly-invoices-procedure-2026-10-30", 5)], &["Payroll: no written guide yet".into()], &Brand::default());
         assert!(md.contains("### 1. Monthly invoices"));
         assert!(md.contains("Usually takes 14 min (9 min to 22 min), 5 runs. Monthly, last done 3 Oct 2026."));
         assert!(md.contains("Apps: Safari, Mail."));
@@ -214,7 +224,7 @@ mod tests {
             .unwrap();
         }
         let tasks = [task("Monthly invoices", "a", 5), task("Weekly report", "b", 1)];
-        let r = write_pack(dir.path(), "Handover", "30 October 2026", &tasks, &[]).unwrap();
+        let r = write_pack(dir.path(), "Handover", "30 October 2026", &tasks, &[], &Brand::default()).unwrap();
         assert_eq!(r.tasks, 2);
         let html = std::fs::read_to_string(&r.index_path).unwrap();
         assert!(html.contains("<a href=\"a/guide.html\">Monthly invoices</a>"));

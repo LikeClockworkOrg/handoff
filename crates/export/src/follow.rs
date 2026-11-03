@@ -19,6 +19,21 @@ pub struct Guide {
     pub pages: Vec<Page>,
     /// For a handover pack: the guides in it, to pick one. Pages are then empty.
     pub pack: Vec<PackEntry>,
+    /// The brand it was exported in, for the Follow window: accent and logo only.
+    pub brand: GuideBrand,
+}
+
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct GuideBrand {
+    /// "#RRGGBB".
+    pub accent: Option<String>,
+    /// Absolute path of the logo.
+    pub logo: Option<String>,
+}
+
+fn guide_brand(dir: &Path) -> GuideBrand {
+    let b = crate::brand::Brand::read_from(dir);
+    GuideBrand { accent: b.accent().map(crate::brand::hex), logo: b.logo_path().map(|p| p.display().to_string()) }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -100,7 +115,7 @@ pub fn read_guide(dir: &Path) -> anyhow::Result<Guide> {
                     .collect()
             })
             .unwrap_or_default();
-        return Ok(Guide { title: s(&v["title"]), dir: dir.display().to_string(), prerequisites: Vec::new(), pages: Vec::new(), pack });
+        return Ok(Guide { title: s(&v["title"]), dir: dir.display().to_string(), prerequisites: Vec::new(), pages: Vec::new(), pack, brand: guide_brand(dir) });
     }
     let path = dir.join("playbook.json");
     let v: Value = serde_json::from_str(
@@ -153,7 +168,7 @@ pub fn read_guide(dir: &Path) -> anyhow::Result<Guide> {
     if pages.is_empty() {
         anyhow::bail!("This guide has no steps.");
     }
-    Ok(Guide { title, dir: dir.display().to_string(), prerequisites: strings(&v["prerequisites"]), pages, pack: Vec::new() })
+    Ok(Guide { title, dir: dir.display().to_string(), prerequisites: strings(&v["prerequisites"]), pages, pack: Vec::new(), brand: guide_brand(dir) })
 }
 
 /// A procedure's steps as pages: alternatives of one group become one page of choices.
@@ -358,12 +373,14 @@ pub fn check_report(guide_title: &str, date: &str, findings: &[handoff_analyze::
 }
 
 /// Write the report as `check-<date>.md` and `.pdf` into `dir`; returns the PDF's path.
-pub fn write_check_report(dir: &Path, guide_title: &str, date: &str, findings: &[handoff_analyze::check::Finding]) -> anyhow::Result<std::path::PathBuf> {
+/// In the brand's colours and fonts; without its logo, as the report goes in any folder.
+pub fn write_check_report(dir: &Path, guide_title: &str, date: &str, findings: &[handoff_analyze::check::Finding], brand: &crate::brand::Brand) -> anyhow::Result<std::path::PathBuf> {
     let md = check_report(guide_title, date, findings);
     let stem = format!("check-{}-{}", crate::slug(guide_title), crate::slug(date));
     std::fs::write(dir.join(format!("{stem}.md")), &md)?;
     let pdf = dir.join(format!("{stem}.pdf"));
-    crate::pdf::write(&md, dir, &format!("Checking {guide_title}"), &pdf)?;
+    let brand = crate::brand::Brand { logo: None, ..brand.clone() };
+    crate::pdf::write(&md, dir, &format!("Checking {guide_title}"), &pdf, &brand)?;
     Ok(pdf)
 }
 
@@ -385,7 +402,7 @@ mod report_tests {
         assert!(!md.contains("Steps not done"));
         assert!(check_report("X", "today", &[]).contains("Nothing to change"));
         let dir = tempfile::tempdir().unwrap();
-        let pdf = write_check_report(dir.path(), "Approve a new supplier", "31 Oct 2026", &f).unwrap();
+        let pdf = write_check_report(dir.path(), "Approve a new supplier", "31 Oct 2026", &f, &Default::default()).unwrap();
         assert!(std::fs::read(pdf).unwrap().starts_with(b"%PDF-"));
     }
 }

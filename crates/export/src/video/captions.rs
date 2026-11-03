@@ -189,6 +189,7 @@ mod tests {
                 })
                 .collect(),
             pack: Vec::new(),
+            brand: Default::default(),
         }
     }
 

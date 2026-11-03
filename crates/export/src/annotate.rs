@@ -11,12 +11,17 @@ const RING: Rgba<u8> = Rgba([255, 255, 255, 255]);
 /// A filled red dot with a white ring at each point. Radius scales a little with image size so
 /// markers stay visible on large screens.
 pub fn mark_clicks(img: &mut RgbaImage, points: &[(i32, i32)]) {
+    mark_clicks_in(img, points, MARKER);
+}
+
+/// [`mark_clicks`] in another colour (a brand's marker).
+pub fn mark_clicks_in(img: &mut RgbaImage, points: &[(i32, i32)], colour: Rgba<u8>) {
     let (w, _) = img.dimensions();
     let r = (w as i32 / 110).clamp(8, 18);
     for &(x, y) in points {
         draw_filled_circle_mut(img, (x, y), r + 3, RING);
-        draw_filled_circle_mut(img, (x, y), r, MARKER);
-        draw_hollow_circle_mut(img, (x, y), r + 4, MARKER);
+        draw_filled_circle_mut(img, (x, y), r, colour);
+        draw_hollow_circle_mut(img, (x, y), r + 4, colour);
     }
 }
 

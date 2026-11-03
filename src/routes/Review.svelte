@@ -23,6 +23,7 @@
   import StorageNotice from "../lib/StorageNotice.svelte";
   import VideoOverview from "../lib/VideoOverview.svelte";
   import VideoSwitch from "../lib/VideoSwitch.svelte";
+  import BrandPicker from "../lib/BrandPicker.svelte";
 
   let { runId }: { runId: number } = $props();
 
@@ -60,6 +61,8 @@
   let exports = $state(0);
   // Make the video overview with every export (Settings remembers it).
   let videoOn = $state(false);
+  // The brand to export in: the default preset unless another is chosen.
+  let brandId = $state<number | null>(null);
   let typedOn = $state(false);
 
   const counted = $derived(detail?.run.status === "final");
@@ -238,7 +241,7 @@
     try {
       const dest = await chooseExportFolder("Where should the guide go?");
       if (!dest) return;
-      exported = await api.exportRun(runId, dest as string, typedOn);
+      exported = await api.exportRun(runId, dest as string, typedOn, brandId);
       exports += 1;
       if (countRun && !counted) await api.finalizeRun(runId);
       detail = await api.runDetail(runId);
@@ -486,6 +489,7 @@
         </label>
       {/if}
       <VideoSwitch bind:on={videoOn} />
+      <BrandPicker bind:value={brandId} />
       {#if exported}
         <div class="done" role="status">
           <p><strong>Guide saved.</strong> {plural(exported.images, "screenshot")} in <code class="path">{exported.dir}</code></p>

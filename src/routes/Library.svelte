@@ -3,6 +3,7 @@
   import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import VideoOverview from "../lib/VideoOverview.svelte";
+  import BrandPicker from "../lib/BrandPicker.svelte";
   import { api, humanize, when, errorText, type TaskSummary, type Run, type PackResult, type SearchResult, type SharedGuide } from "../lib/api";
   import { openReview, openProcedure } from "../lib/nav.svelte";
   import ConfirmButton from "../lib/ConfirmButton.svelte";
@@ -92,6 +93,7 @@
   let packing = $state(false);
   let chosen = $state(new Set<number>());
   let packTitle = $state("");
+  let packBrand = $state<number | null>(null);
   let exporting = $state(false);
   let pack = $state<PackResult | null>(null);
 
@@ -116,7 +118,7 @@
       exporting = true;
       // In the order the Library lists them.
       const ids = tasks.map((t) => t.task.id).filter((id) => chosen.has(id));
-      pack = await api.exportPack(ids, dest as string, packTitle);
+      pack = await api.exportPack(ids, dest as string, packTitle, packBrand);
     } catch (e) {
       error = errorText(e);
     } finally {
@@ -231,6 +233,7 @@
       <span>Title</span>
       <input type="text" placeholder="Handover" bind:value={packTitle} maxlength="120" />
     </label>
+    <BrandPicker bind:value={packBrand} />
     <div class="pack-actions">
       <button class="secondary primary" disabled={chosen.size === 0 || exporting} onclick={exportPack}>
         {exporting ? "Exporting…" : chosen.size === 0 ? "Export pack…" : `Export ${chosen.size} ${chosen.size === 1 ? "task" : "tasks"}…`}

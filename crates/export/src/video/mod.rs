@@ -43,7 +43,9 @@ pub fn make(guide: &Guide, captions: &[String], length: Length, ffmpeg: &Path, p
     let out = dir.join(FILE);
     let overview = timeline::plan(guide, captions, length);
     let mut encoder: Box<dyn encode::Encoder> = Box::new(encode::Ffmpeg::start(ffmpeg, &out)?);
-    frames::render(&overview, |f| encoder.push(f), progress)?;
+    // In the brand the guide was exported in (its brand.json), if any.
+    let brand = crate::brand::Brand::read_from(dir);
+    frames::render(&overview, &brand, |f| encoder.push(f), progress)?;
     encoder.finish()?;
     show_in_html(dir)?;
     Ok(out)
