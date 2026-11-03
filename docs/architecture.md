@@ -324,12 +324,14 @@ and hidden again on save; when it closes, the app that was in front gets the foc
 
 macOS has a quirk here: after a menu bar menu has been open (tray-icon runs it inside the
 status item's click), the app's Carbon hot keys stop arriving until the app is next activated;
-registering them again does not help. So when the icon is clicked, `wake_hot_keys` activates
-Handoff once the menu has closed (the click is user input, so macOS allows it) and hands
-activation straight back to the app that was in front. As a further net, `shortcut.rs` watches
-the input tap for the two shortcuts and acts when the hot key has not arrived within 250 ms; a
-note window opened that way says "Click in the box to type", because macOS only gives the
-keyboard to an app on input delivered to it. Clicks on Handoff itself (its icon, menu and
+registering them again does not help. Activating Handoff to wake them closes the menu while it is
+open (0.3.0's menu vanished on every click) and is refused in the background once it has closed,
+so Handoff does not try. Instead `shortcut.rs` watches the input tap for the two shortcuts and
+acts when the hot key has not arrived within 250 ms; a note window opened that way says "Click in
+the box to type", because macOS only gives the keyboard to an app on input delivered to it. That
+click reaches the box (`accept_first_mouse`), and when it makes Handoff active
+(`NSApplicationDidBecomeActiveNotification`) `focus_note` makes the note's web view the window's
+first responder, without which the typing went nowhere. Clicks on Handoff itself (its icon, menu and
 windows) are found with `AXUIElementGetPid` at the click point and never recorded.
 On Linux the tray needs an AppIndicator host (GNOME needs an extension) and has no title text.
 

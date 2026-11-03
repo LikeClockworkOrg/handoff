@@ -184,7 +184,8 @@ Problems these found and fixed:
 4. **Stop hung the app** once the menu bar updated from the capture thread (each thread waited
    for the other). Menu updates now run from a task.
 5. **Shortcuts stopped after the menu bar menu was used**: macOS withholds an app's hot keys until
-   it is activated again. Handoff activates and hands back once the menu closes.
+   it is activated again. Handoff activated and handed back once the menu closed (since replaced:
+   activating closed the menu on other Macs; see "3 November" below).
 6. **Clicks on Handoff's own menu were recorded** as part of the task. They are found through the
    accessibility API and dropped.
 7. **A note about one step also landed on the steps before and after it**: notes over a span
@@ -233,10 +234,10 @@ What the new suites and a full cohort found:
   steps and every piece of clear noise each time; it varies on the ambiguous ones (the inbox,
   the expense policy, Calculator, Finder), which a reviewer could keep or drop too. The Guide
   step shows what was left out so a person can correct it.
-- **Notarisation** is wired into the release workflow and needs a Developer ID certificate and
-  six repository secrets (`docs/releasing.md`).
+- **Notarisation** is done on the Mac with `scripts/mac-release.sh` (Developer ID certificate and
+  a stored notarytool profile); the release workflow can do it too once the six repository
+  secrets are set (`docs/releasing.md`).
 - **Windows and Linux** were not run by hand. CI builds and tests both; Linux on Wayland now reads
   input from `/dev/input` and Settings → This desktop shows what works, which needs a run on a
   Wayland desktop.
-- Next, from `docs/plan-next.md`: the notarised release (Apple secrets, Actions minutes), then
-  follow along, testing a guide by following it, clips, and Windows and Linux by hand.
+- Next (`docs/plan-later.md`): update checks, Windows and Linux by hand, clips of hover menus.
