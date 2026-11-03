@@ -1,6 +1,7 @@
 #!/bin/sh
-# Put the bundled ffmpeg for a target in src-tauri/binaries/, where Tauri expects it
-# (docs/plan-video.md). Downloads it from the GitHub release ffmpeg-$VERSION, made by
+# Put the bundled ffmpeg for a target in src-tauri/binaries/ as handoff-ffmpeg-<target>, where
+# Tauri expects it (docs/plan-video.md). Not plain "ffmpeg": the Linux packages install it in
+# /usr/bin, where it would clash with the system's own ffmpeg. Downloads it from the GitHub release ffmpeg-$VERSION, made by
 # scripts/build-ffmpeg.sh, and checks it against the sums below.
 #
 #   scripts/fetch-ffmpeg.sh [target...]     default: this computer's target
@@ -36,7 +37,7 @@ mkdir -p src-tauri/binaries
 for target in ${*:-$(host)}; do
   name=ffmpeg-$target
   case $target in *windows*) name=$name.exe ;; esac
-  dest=src-tauri/binaries/$name
+  dest=src-tauri/binaries/handoff-$name
   want=$(echo "$SUMS" | awk -v n="$name" '$2 == n { print $1 }')
   [ -n "$want" ] || { echo "error: no sum for $name" >&2; exit 1; }
   if [ -f "$dest" ] && [ "$(sum "$dest")" = "$want" ]; then

@@ -5,7 +5,7 @@ their own licences, listed in `Cargo.lock` and `package-lock.json`.
 
 ## ffmpeg and x264 (the video overview's encoder)
 
-Every Handoff installer includes a separate program, `ffmpeg` (`ffmpeg.exe` on Windows), which
+Every Handoff installer includes a separate program, `handoff-ffmpeg` (`handoff-ffmpeg.exe` on Windows), which
 Handoff runs to turn the video overview's frames into an MP4. It is
 [FFmpeg](https://ffmpeg.org) 9.0.2 built with [x264](https://www.videolan.org/developers/x264.html)
 (commit `b35605ace3ddf7c1a5d67a2eb553f034aef41d55`), configured with everything off except what

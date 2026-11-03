@@ -35,10 +35,11 @@ pub struct CaptionRow {
     pub caption: String,
 }
 
-/// The bundled ffmpeg: Tauri puts it beside the app's own executable.
+/// The bundled ffmpeg: Tauri puts it beside the app's own executable. It is called
+/// handoff-ffmpeg because on Linux that is /usr/bin, where a system ffmpeg may already be.
 fn ffmpeg() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(err)?;
-    let name = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+    let name = if cfg!(windows) { "handoff-ffmpeg.exe" } else { "handoff-ffmpeg" };
     let path = exe.parent().map(|d| d.join(name)).ok_or("no folder for the app")?;
     if !path.exists() {
         return Err("The video encoder is missing from this copy of Handoff. Reinstall Handoff to make videos.".into());

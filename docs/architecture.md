@@ -368,7 +368,8 @@ fitted above a caption band, the camera easing from the whole picture to the fir
 2×, and not past 1.25× the screenshot's own pixels), a drag's GIF played in its place, 300 ms
 cross-fades; a frame is drawn again only when the camera moves. `encode::Encoder` takes the
 frames; `encode::Ffmpeg` pipes them as raw RGBA to the bundled ffmpeg (Tauri `externalBin`,
-beside the app's executable), which writes H.264 to a `.part` file renamed when complete.
+`handoff-ffmpeg` beside the app's executable, so the Linux packages' `/usr/bin` copy cannot clash
+with a system ffmpeg), which writes H.264 to a `.part` file renamed when complete.
 `captions` holds the prompt, the check (at most nine words, numbers and names only from the
 step's own text) and the fallback (the title, up to twelve words); the model call itself is in
 `src-tauri/src/commands/video.rs`, one call per 40 steps. `video::show_in_html` adds the video
