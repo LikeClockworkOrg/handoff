@@ -1,0 +1,74 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Supplier Portal</title><link rel="stylesheet" href="demo.css"><style>
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; height: 100%; }
+.tabs { display: flex; gap: 20px; margin-bottom: 14px; border-bottom: 1px solid #e5e7eb; }
+.tabs span { padding: 0 2px 10px; color: #6b7280; }
+.tabs span.on { color: #1f2937; font-weight: 600; box-shadow: inset 0 -2px #2563eb; }
+.who { display: flex; align-items: center; gap: 10px; }
+.detail { padding: 18px; display: flex; flex-direction: column; gap: 14px; align-self: start; }
+.detail h2 { margin: 0; font-size: 17px; }
+.amt { font-size: 26px; font-weight: 650; }
+dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; }
+dt { color: #6b7280; } dd { margin: 0; }
+.match { color: #166534; font-weight: 550; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; }
+label { font-size: 12px; font-weight: 550; color: #374151; display: block; margin-bottom: 6px; }
+.hint { font-size: 12px; color: #6b7280; margin-top: 6px; }
+td, th { padding-left: 10px; padding-right: 10px; }
+</style></head><body>
+<div class="app">
+  <nav class="side">
+    <div class="brand"><span class="mark" style="background:#2563eb">S</span>Supplier Portal</div>
+    <a href="#">Dashboard</a>
+    <a href="#" class="on">Invoices <span class="n">4</span></a>
+    <a href="#">Suppliers</a>
+    <a href="#">Purchase orders</a>
+    <a href="#">Payments</a>
+    <a href="#">Reports</a>
+    <div class="sec">Workspace</div>
+    <a href="#">Northwind Finance</a>
+    <div class="me"><span class="av" style="background:#7c3aed">PS</span><span>Priya Shah<br><span class="muted" style="font-size:12px">Accounts payable</span></span></div>
+  </nav>
+  <div class="main">
+    <header class="top"><h1>Invoices</h1><span class="crumb">/ All invoices</span>
+      <label class="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><input aria-label="Search invoices" placeholder="Search invoices, suppliers, POs"></label>
+    </header>
+    <div class="body">
+      <div class="grid">
+        <div>
+          <div class="tabs"><span>Awaiting approval (4)</span><span>Approved</span><span>Paid</span><span class="on">All invoices</span></div>
+          <div class="card" style="overflow:hidden">
+          <table>
+            <tr><th>Supplier</th><th>Invoice</th><th>Due</th><th style="text-align:right">Amount</th><th>Status</th></tr>
+            <tr class="sel"><td><span class="who"><span class="av" style="background:#ea580c">AL</span>Acme Ltd</span></td><td class="num">1042</td><td>14 Nov</td><td class="num" style="text-align:right">£1,250.00</td><td><span class="pill due" id="st">Due</span></td></tr>
+            <tr><td><span class="who"><span class="av" style="background:#0891b2">BC</span>Brightwater Co</span></td><td class="num">1044</td><td>18 Nov</td><td class="num" style="text-align:right">£482.20</td><td><span class="pill info">In review</span></td></tr>
+            <tr><td><span class="who"><span class="av" style="background:#4f46e5">GX</span>Globex</span></td><td class="num">1039</td><td>9 Nov</td><td class="num" style="text-align:right">£2,315.00</td><td><span class="pill late">Overdue</span></td></tr>
+            <tr><td><span class="who"><span class="av" style="background:#059669">HP</span>Harbour Print</span></td><td class="num">1046</td><td>22 Nov</td><td class="num" style="text-align:right">£96.00</td><td><span class="pill info">In review</span></td></tr>
+            <tr><td><span class="who"><span class="av" style="background:#db2777">KS</span>Kestrel Supplies</span></td><td class="num">1031</td><td>30 Oct</td><td class="num" style="text-align:right">£760.00</td><td><span class="pill ok">Paid</span></td></tr>
+            <tr><td><span class="who"><span class="av" style="background:#65a30d">OW</span>Oakwood Facilities</span></td><td class="num">1028</td><td>27 Oct</td><td class="num" style="text-align:right">£1,980.40</td><td><span class="pill ok">Paid</span></td></tr>
+            <tr><td><span class="who"><span class="av" style="background:#9333ea">NC</span>Nimbus Cloud</span></td><td class="num">1036</td><td>15 Nov</td><td class="num" style="text-align:right">£640.00</td><td><span class="pill ok">Approved</span></td></tr>
+            <tr><td><span class="who"><span class="av" style="background:#ca8a04">FC</span>Fernhill Catering</span></td><td class="num">1027</td><td>28 Oct</td><td class="num" style="text-align:right">£215.40</td><td><span class="pill ok">Paid</span></td></tr>
+            <tr><td><span class="who"><span class="av" style="background:#0284c7">LE</span>Lumen Energy</span></td><td class="num">1047</td><td>25 Nov</td><td class="num" style="text-align:right">£312.75</td><td><span class="pill info">In review</span></td></tr>
+          </table>
+          <div style="display:flex;justify-content:space-between;padding:10px 12px;font-size:12px" class="muted"><span>Showing 9 of 24 invoices</span><span>Page 1 of 3</span></div>
+          </div>
+        </div>
+        <aside class="card detail" aria-label="Invoice 1042">
+          <div class="who"><span class="av" style="background:#ea580c;width:34px;height:34px;font-size:13px">AL</span><div><h2>Acme Ltd</h2><span class="muted">Invoice 1042 · received 31 Oct</span></div></div>
+          <div class="amt num">£1,250.00</div>
+          <dl><dt>Purchase order</dt><dd>PO-7731 <span class="match">· matches</span></dd><dt>Due</dt><dd>14 Nov 2026</dd><dt>Terms</dt><dd>30 days</dd><dt>Cost centre</dt><dd>Facilities</dd></dl>
+          <div class="acts">
+            <button class="btn primary" id="ap" onclick="st.textContent='Approved';st.className='pill ok';ap.className='btn done';ap.textContent='Approved'">Approve invoice 1042</button>
+            <button class="btn" onclick="toast('remittance-1042.pdf downloaded')">Download remittance</button>
+          </div>
+          <div><label for="ref">Remittance reference</label><input class="field" id="ref" aria-label="Reference" placeholder="Reference"><div class="hint">⌘S saves it to the ledger.</div></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="t"></div>
+<script>
+function toast(s) { t.textContent = s; t.classList.add('on'); setTimeout(function () { t.classList.remove('on'); }, 2600); }
+addEventListener('keydown', function (e) { if (e.metaKey && e.key === 's') { e.preventDefault(); toast('Saved to the ledger'); } });
+</script>
+</body></html>

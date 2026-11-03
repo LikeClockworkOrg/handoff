@@ -20,6 +20,12 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 SHOTS = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/handoff-readme/shots")
+# Pixels per point in the shots: 2 on a Retina display, 1 on a standard one (displays.json, written
+# by scripts/readme-shots.sh beside the shots folder).
+try:
+    SCALE = json.loads((SHOTS.parent / "displays.json").read_text())[0]["scale"]
+except (OSError, ValueError, KeyError, IndexError):
+    SCALE = 2
 T = 61.0
 W, H = 1000, 640
 EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)"
@@ -129,11 +135,13 @@ _clip_ids = 0
 defs: list[str] = []
 
 
-def shot(name, crop, x, y, w, scale_px=2, radius=10, src=None):
+def shot(name, crop, x, y, w, scale_px=None, radius=10, src=None):
     """A screenshot cropped to `crop` (points: x y w h), drawn at x y with width w.
 
-    The PNGs are at 2 px per point; each is re-encoded at about twice its drawn size.
+    The PNGs are at SCALE px per point; each is re-encoded at SCALE times its drawn size (twice
+    on a Retina display), never larger than the shot itself.
     """
+    scale_px = scale_px or SCALE
     global _clip_ids
     cx, cy, cw, ch = crop
     h = w * ch / cw
@@ -142,7 +150,7 @@ def shot(name, crop, x, y, w, scale_px=2, radius=10, src=None):
         path = src or SHOTS / f"{name}.png"
         px = [round(v * scale_px) for v in crop]
         subprocess.run(
-            ["cwebp", "-quiet", "-q", "80", "-crop", *map(str, px), "-resize", str(round(w * 2)), "0",
+            ["cwebp", "-quiet", "-q", "80", "-crop", *map(str, px), "-resize", str(round(w * min(2, scale_px))), "0",
              str(path), "-o", str(out)],
             check=True,
         )
@@ -260,8 +268,8 @@ HX, HY, HS = 610, 100, 0.76        # Handoff window, top 640 points
 HAND_CROP = (0, 0, 500, 690)
 # Review scenes: the whole Handoff window on the left, callouts on the right.
 FX, FY, FS = 40, 104, 0.8
-CROP_Y = 120                       # below the title bar and tabs
-FULL_CROP = (0, CROP_Y, 500, 780 - CROP_Y)
+CROP_Y = 100                       # below the title bar and tabs, from the task name
+FULL_CROP = (0, CROP_Y, 500, 660)
 CX = 470                           # callout cards
 
 
@@ -315,12 +323,12 @@ parts.append(g(sequence(hand, (HAND_CROP, HX, HY, 500 * HS, REC_END)), "shadow")
 
 # Handoff's counters change as things are kept.
 for t in (3.0, 7.0, 13.1):
-    x, y = hp(14, 292)
-    parts.append(ring(x, y, 470 * HS, 64 * HS, t, t + 1.6))
-x, y = hp(14, 366)
-parts.append(ring(x, y, 470 * HS, 32 * HS, 21.7, 23.2))
-x, y = hp(22, 134)
-parts.append(ring(x, y, 360 * HS, 30 * HS, 27.3, 31.0))
+    x, y = hp(40, 298)
+    parts.append(ring(x, y, 418 * HS, 74 * HS, t, t + 1.6))
+x, y = hp(40, 371)
+parts.append(ring(x, y, 418 * HS, 37 * HS, 21.7, 23.2))
+x, y = hp(44, 142)
+parts.append(ring(x, y, 236 * HS, 28 * HS, 27.3, 31.0))
 
 # Clicks, typing and the shortcut in the portal; then the note; then the news headline.
 ax, ay = wp(*targets["approve"])
@@ -371,38 +379,40 @@ parts.append(log_rows([
 
 parts.append(g(sequence([("finished", 31.6), ("review-check", 33.8)], (FULL_CROP, FX, FY, 500 * FS, 38.5)), "shadow"))
 parts.append(callout(["Stopped: 2 min active, 9 screenshots,", "12 clicks and keys, 11 s paused."],
-                     (20, 140, 460, 90), 140, 31.9, 33.5, CROP_Y))
+                     (32, 148, 436, 80), 140, 31.9, 33.5, CROP_Y))
 parts.append(callout(["Apps with anything captured.", "Remove everything from one in one go."],
-                     (20, 296, 460, 78), 210, 34.2, 38.4, CROP_Y))
+                     (33, 288, 434, 72), 210, 34.2, 38.4, CROP_Y))
 parts.append(callout(["Every window title the guide will show.", "Leave out any that name a person or a file."],
-                     (20, 406, 460, 210), 330, 35.2, 38.4, CROP_Y))
+                     (33, 392, 434, 180), 330, 35.2, 38.4, CROP_Y))
 parts.append(callout(["Breaks: the 11 s while the payslip", "was in front, not counted."],
-                     (20, 650, 460, 72), 470, 36.2, 38.4, CROP_Y))
+                     (33, 590, 434, 92), 470, 36.2, 38.4, CROP_Y))
 
 # 5. Guide -------------------------------------------------------------------------------------
 
 parts.append(g(sequence([("review-guide", 38.6), ("review-guide-2", 43.6)], (FULL_CROP, FX, FY, 500 * FS, 50.5)), "shadow"))
-parts.append(callout(["Written on this Mac: text recognition and a local", "model (qwen3:4b through Ollama). Nothing is uploaded."],
-                     (20, 252, 460, 230), 230, 39.3, 43.4, CROP_Y))
+parts.append(callout(["Written on this Mac: text recognition and a local", "model (qwen3:8b through Ollama). Nothing is uploaded."],
+                     (33, 226, 434, 160), 230, 39.3, 43.4, CROP_Y))
 parts.append(callout(["Each step: its screenshot, what to do and", "how long it took."],
-                     (20, 512, 460, 262), 470, 40.6, 43.4, CROP_Y))
-parts.append(callout(["Not always right: step 4 is the ledger, not an", "approval. Edit any step; your edits are kept."],
-                     (186, 214, 294, 34), 120, 44.2, 50.4, CROP_Y))
+                     (33, 512, 434, 170), 470, 40.6, 43.4, CROP_Y))
+parts.append(callout(["Check each step: change a title or what to do,", "or leave a step out. Your edits are kept."],
+                     (200, 224, 240, 44), 120, 44.2, 50.4, CROP_Y))
 parts.append(callout(["Your note, on the step it was made in,", "as the Why."],
-                     (190, 364, 264, 96), 290, 45.4, 50.4, CROP_Y))
+                     (202, 328, 246, 90), 290, 45.4, 50.4, CROP_Y))
 parts.append(callout(["The news visit looked like a detour:", "folded, and left out of the guide."],
-                     (20, 640, 460, 36), 470, 46.6, 50.4, CROP_Y))
+                     (33, 646, 434, 30), 470, 46.6, 50.4, CROP_Y))
 
 # 6. Export ------------------------------------------------------------------------------------
 
 parts.append(g(sequence([("review-export", 50.6)], (FULL_CROP, FX, FY, 500 * FS, 59.5)), "shadow"))
 parts.append(callout(["Counted: this task usually takes 1 min", "(1 min to 2 min), 3 runs."],
-                     (20, 138, 460, 34), 104, 51.2, 59.4, CROP_Y))
+                     (28, 150, 440, 28), 104, 51.2, 59.4, CROP_Y))
 # An exported screenshot: the Safari window from step 2, with the clicks marked in red.
 step2 = SHOTS / "export-images" / "step-02.webp"
 step2_png = _tmp / "step-02.png"
 subprocess.run(["dwebp", "-quiet", str(step2), "-o", str(step2_png)], check=True)
-marked = shot("step-02", (38, 60, 1125, 783), CX, 186, 300, scale_px=1, radius=8, src=step2_png)
+# The exported screenshot is the work window at the display's scale; show the invoice panel,
+# where the click on Approve invoice 1042 is marked.
+marked = shot("step-02", (540, 100, 562.5, 391.5), CX, 186, 300, radius=8, src=step2_png)
 label = (
     text(CX + 316, 210, "screenshots/", 15, "t-text mono", 600)
     + text(CX + 316, 234, "Each click marked", 14, "t-muted")
