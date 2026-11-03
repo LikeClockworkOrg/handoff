@@ -15,5 +15,5 @@ INC=$(dirname "$(find "$(brew --prefix mingw-w64)/" -path "*x86_64-w64-mingw32/i
 export BINDGEN_EXTRA_CLANG_ARGS_x86_64_pc_windows_gnu="--target=x86_64-w64-mingw32 -I$INC"
 # Tauri checks the bundled ffmpeg is there, under the name of the target being built.
 scripts/fetch-ffmpeg.sh x86_64-pc-windows-msvc >/dev/null
-cp src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe src-tauri/binaries/ffmpeg-x86_64-pc-windows-gnu.exe
+cp src-tauri/binaries/handoff-ffmpeg-x86_64-pc-windows-msvc.exe src-tauri/binaries/handoff-ffmpeg-x86_64-pc-windows-gnu.exe
 cargo check --target x86_64-pc-windows-gnu --workspace --tests "$@"

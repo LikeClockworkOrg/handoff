@@ -43,7 +43,7 @@
       "minimumSystemVersion": "12.0",
       "entitlements": "Entitlements.plist"
     },
-    "externalBin": ["binaries/ffmpeg"],
+    "externalBin": ["binaries/handoff-ffmpeg"],
     "resources": ["licenses/*"]
   }
 }
