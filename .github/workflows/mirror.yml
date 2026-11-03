@@ -1,0 +1,36 @@
+name: Mirror release
+
+# When a release is published here, copy its installers and notes to the public repository
+# LikeClockworkOrg/handoff-releases, which the download page on likeclockwork.org reads
+# (docs/download-page.md). Run it by hand to mirror again after changing a release's files.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to mirror, e.g. v0.5.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # RELEASES_TOKEN: a fine-grained token with Contents read and write on
+      # LikeClockworkOrg/handoff-releases only. Without it the job says so and stops.
+      - name: Mirror
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          SOURCE_GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::No RELEASES_TOKEN secret, so $TAG was not mirrored: run scripts/mirror-release.sh $TAG on a computer signed in to gh."
+            exit 0
+          fi
+          scripts/mirror-release.sh "$TAG"

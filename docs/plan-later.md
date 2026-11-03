@@ -7,8 +7,9 @@ all of M9: the shared library, and short clips (of drags; animated GIF rather th
 the image library cannot write; hover menus are not filmed yet). Expands the "Later" part of [plan-next.md](plan-next.md).
 M5 and M6 are built. Since: notarised macOS releases built on a Mac (`scripts/mac-release.sh`;
 0.3.0 to 0.5.0 published), Apple's on-device model, the video overview ([plan-video.md](plan-video.md))
-and branding ([plan-branding.md](plan-branding.md)). Still to do from here: update checks (agreed:
-opt-in, weekly, notify only), Windows and Linux by hand, clips of hover menus.
+and branding ([plan-branding.md](plan-branding.md)). Still to do from here: updates (now planned to
+install themselves, after asking once: [plan-updates.md](plan-updates.md), replacing item 10),
+Windows and Linux by hand, clips of hover menus.
 
 The rules stay the same: nothing leaves the computer unless the person asks for that one thing;
 input is read only while recording (and, new here, while following a guide, when the person
@@ -176,6 +177,9 @@ guide and keep a link to update the page later.
 - **Recommendation:** not now. Revisit if people ask for it after using the Word and Notion files.
 
 ### 10. Update checks (half a day)
+
+Replaced by [plan-updates.md](plan-updates.md): updates that install themselves.
+
 
 - **How:** opt-in and off by default, in Settings → Network: "Check for updates once a week"
   against GitHub Releases, listed on the network page and allowed in the allowlist only when on.

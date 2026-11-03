@@ -1,0 +1,262 @@
+<!--
+  Handoff download block for likeclockwork.org (WordPress): paste all of this into a Custom HTML
+  block, or an Elementor HTML widget, on the download page. It reads the latest release of the
+  public repository LikeClockworkOrg/handoff-releases (scripts/mirror-release.sh puts each
+  Handoff release there) from GitHub's API when the page opens, so a new release shows up with no
+  change to the page. Without JavaScript, or if GitHub cannot be reached, it links to the
+  releases page instead. Styles are scoped to #handoff-download and follow the site's fonts.
+  Preview it locally: scripts/preview-download-page.sh (docs/download-page.md).
+-->
+<div id="handoff-download" data-repo="LikeClockworkOrg/handoff-releases">
+<style>
+#handoff-download {
+  --hd-text: #3f4449;
+  --hd-muted: #6a7077;
+  --hd-line: #e3e6ea;
+  --hd-soft: #f4f7fa;
+  --hd-accent: #0b72b5;
+  --hd-accent-hover: #095d94;
+  --hd-accent-text: #ffffff;
+  max-width: 760px;
+  margin: 0 auto;
+  color: var(--hd-text);
+  font: inherit;
+  line-height: 1.55;
+  text-align: left;
+}
+#handoff-download * { box-sizing: border-box; }
+#handoff-download a { color: var(--hd-accent); text-decoration: underline; text-underline-offset: 2px; }
+#handoff-download a:hover { color: var(--hd-accent-hover); }
+#handoff-download h2, #handoff-download h3 {
+  font-family: "Raleway", inherit;
+  font-weight: 600;
+  color: var(--hd-text);
+  text-wrap: balance;
+  margin: 0;
+}
+#handoff-download h2 { font-size: 1.9rem; line-height: 1.2; }
+#handoff-download h3 { font-size: 1.1rem; margin-top: 2.25rem; }
+#handoff-download p { margin: 0; }
+#handoff-download .hd-lede { margin-top: .5rem; font-size: 1.05rem; color: var(--hd-muted); max-width: 60ch; }
+#handoff-download .hd-meta { margin-top: 1.25rem; font-size: .95rem; color: var(--hd-muted); }
+#handoff-download .hd-meta strong { color: var(--hd-text); font-weight: 600; }
+#handoff-download .hd-primary {
+  margin-top: 1.25rem;
+  padding: 1.5rem;
+  background: var(--hd-soft);
+  border: 1px solid var(--hd-line);
+  border-radius: 12px;
+  display: grid;
+  gap: .9rem;
+}
+#handoff-download .hd-buttons { display: flex; flex-wrap: wrap; gap: .6rem; }
+#handoff-download a.hd-button {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 3.25rem;
+  padding: .55rem 1.2rem;
+  border-radius: 8px;
+  background: var(--hd-accent);
+  color: var(--hd-accent-text);
+  text-decoration: none;
+  font-weight: 600;
+  line-height: 1.25;
+  transition: background-color 150ms ease, transform 120ms ease-out;
+}
+#handoff-download a.hd-button:hover { background: var(--hd-accent-hover); color: var(--hd-accent-text); }
+#handoff-download a.hd-button:active { transform: scale(0.97); }
+#handoff-download a.hd-button small { font-weight: 400; font-size: .8rem; opacity: .9; }
+#handoff-download a.hd-button.hd-second {
+  background: #ffffff;
+  color: var(--hd-accent);
+  box-shadow: inset 0 0 0 1px var(--hd-line);
+}
+#handoff-download a.hd-button.hd-second:hover { background: #ffffff; color: var(--hd-accent-hover); box-shadow: inset 0 0 0 1px var(--hd-accent); }
+#handoff-download a:focus-visible { outline: 3px solid color-mix(in srgb, var(--hd-accent) 45%, transparent); outline-offset: 2px; }
+#handoff-download .hd-note { font-size: .9rem; color: var(--hd-muted); max-width: 65ch; }
+#handoff-download .hd-files { width: 100%; margin-top: .75rem; border-collapse: collapse; font-size: .95rem; }
+#handoff-download .hd-files th, #handoff-download .hd-files td {
+  padding: .6rem .5rem;
+  border-bottom: 1px solid var(--hd-line);
+  text-align: left;
+  vertical-align: top;
+}
+#handoff-download .hd-files th { font-weight: 600; color: var(--hd-text); white-space: nowrap; }
+#handoff-download .hd-files td.hd-size { color: var(--hd-muted); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+#handoff-download .hd-files .hd-kind { display: block; font-size: .85rem; color: var(--hd-muted); }
+#handoff-download details { margin-top: 1rem; font-size: .9rem; color: var(--hd-muted); }
+#handoff-download summary { cursor: pointer; color: var(--hd-text); }
+#handoff-download .hd-sums { margin-top: .5rem; overflow-x: auto; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .78rem; line-height: 1.7; white-space: pre; }
+#handoff-download ul.hd-reqs { margin: .5rem 0 0; padding-left: 1.2rem; }
+#handoff-download ul.hd-reqs li { margin: .2rem 0; }
+#handoff-download [hidden] { display: none !important; }
+@media (max-width: 560px) {
+  #handoff-download h2 { font-size: 1.55rem; }
+  #handoff-download .hd-primary { padding: 1.1rem; }
+  #handoff-download a.hd-button { flex: 1 1 100%; }
+  #handoff-download .hd-files th { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #handoff-download a.hd-button { transition: background-color 150ms ease; }
+  #handoff-download a.hd-button:active { transform: none; }
+}
+</style>
+
+<h2>Download Handoff</h2>
+<p class="hd-lede">Record a task once and Handoff writes the guide, on your computer: recordings, notes and guides never leave it.</p>
+
+<p class="hd-meta" data-hd="meta">The latest version is on <a href="https://github.com/LikeClockworkOrg/handoff-releases/releases/latest">the releases page</a>, for Mac, Windows and Linux.</p>
+
+<div class="hd-primary" data-hd="primary" hidden>
+  <div class="hd-buttons" data-hd="buttons"></div>
+  <p class="hd-note" data-hd="hint"></p>
+</div>
+
+<div data-hd="all" hidden>
+  <h3>All downloads</h3>
+  <table class="hd-files"><tbody data-hd="rows"></tbody></table>
+  <details data-hd="sums-box" hidden>
+    <summary>SHA-256 checksums</summary>
+    <div class="hd-sums" data-hd="sums"></div>
+  </details>
+</div>
+
+<h3>What you need</h3>
+<ul class="hd-reqs">
+  <li><strong>Mac:</strong> macOS 12 or later, Apple silicon or Intel. Signed and notarised by Apple.</li>
+  <li><strong>Windows:</strong> Windows 10 or 11, 64-bit. A preview: not yet tried by hand, and not yet signed, so Windows may say it protected your PC. Choose <em>More info</em>, then <em>Run anyway</em>.</li>
+  <li><strong>Linux:</strong> 64-bit, as an AppImage, .deb or .rpm. A preview: not yet tried by hand. On Wayland, add yourself to the input group once (<code>sudo usermod -aG input $USER</code>, then log out and in).</li>
+  <li>For writing guides: <a href="https://ollama.com">Ollama</a> with a local model, or Apple's on-device model on macOS 26. Handoff offers to set this up.</li>
+</ul>
+<p class="hd-note" style="margin-top:1rem" data-hd="older">Older versions: <a href="https://github.com/LikeClockworkOrg/handoff-releases/releases">all releases</a>.</p>
+
+<script>
+(function () {
+  var root = document.getElementById('handoff-download');
+  if (!root || !window.fetch) return;
+  var repo = root.getAttribute('data-repo');
+  function part(name) { return root.querySelector('[data-hd="' + name + '"]'); }
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    for (var k in attrs || {}) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function size(bytes) { return (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB'; }
+
+  // What each file is, in the order the table lists them.
+  var KINDS = [
+    { key: 'mac-arm', re: /_aarch64\.dmg$/, os: 'Mac', label: 'Apple silicon (M1 and later)', kind: 'Disk image' },
+    { key: 'mac-intel', re: /_x64\.dmg$/, os: 'Mac', label: 'Intel', kind: 'Disk image' },
+    { key: 'win-exe', re: /-setup\.exe$/, os: 'Windows', label: 'Installer', kind: 'For most people' },
+    { key: 'win-msi', re: /\.msi$/, os: 'Windows', label: 'MSI package', kind: 'For IT to deploy' },
+    { key: 'linux-appimage', re: /\.AppImage$/, os: 'Linux', label: 'AppImage', kind: 'Runs on most distributions' },
+    { key: 'linux-deb', re: /\.deb$/, os: 'Linux', label: '.deb', kind: 'Debian, Ubuntu' },
+    { key: 'linux-rpm', re: /\.rpm$/, os: 'Linux', label: '.rpm', kind: 'Fedora, openSUSE' },
+    { key: 'video', re: /whats-new\.mp4$/, os: 'Video', label: "What's new", kind: 'About a minute' }
+  ];
+
+  // The platform the browser reports, then its user agent: iPads and phones get the list.
+  function platform() {
+    var ua = navigator.userAgent || '';
+    var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+    if (/iPhone|iPad|iPod|Android|CrOS|Chrome OS/i.test(p + ' ' + ua) || (/Mac/i.test(p) && navigator.maxTouchPoints > 1)) return 'other';
+    if (/Mac/i.test(p)) return 'mac';
+    if (/Win/i.test(p)) return 'win';
+    if (/Linux|X11/i.test(p)) return 'linux';
+    if (/Macintosh/.test(ua)) return 'mac';
+    if (/Windows/.test(ua)) return 'win';
+    if (/Linux/.test(ua)) return 'linux';
+    return 'other';
+  }
+  // Only Chromium browsers tell an Apple silicon Mac from an Intel one; elsewhere both are shown.
+  function macChip() {
+    var d = navigator.userAgentData;
+    if (!d || !d.getHighEntropyValues) return Promise.resolve(null);
+    return d.getHighEntropyValues(['architecture']).then(function (v) {
+      return v.architecture === 'arm' ? 'arm' : v.architecture === 'x86' ? 'intel' : null;
+    }, function () { return null; });
+  }
+
+  function button(file, title, sub, second) {
+    var a = el('a', { href: file.browser_download_url, class: 'hd-button' + (second ? ' hd-second' : '') });
+    a.appendChild(document.createTextNode(title));
+    a.appendChild(el('small', null, (sub ? sub + ' · ' : '') + size(file.size)));
+    return a;
+  }
+
+  function render(release, chip) {
+    var files = {};
+    release.assets.forEach(function (a) {
+      KINDS.forEach(function (k) { if (k.re.test(a.name) && !files[k.key]) files[k.key] = a; });
+    });
+    var date = new Date(release.published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    var version = release.tag_name.replace(/^v/, '');
+
+    var meta = part('meta');
+    meta.textContent = '';
+    meta.appendChild(el('strong', null, 'Version ' + version));
+    meta.appendChild(document.createTextNode(', ' + date + '. '));
+    meta.appendChild(el('a', { href: release.html_url }, "What's new"));
+    if (files.video) {
+      meta.appendChild(document.createTextNode(' (also as a '));
+      meta.appendChild(el('a', { href: files.video.browser_download_url }, 'short video'));
+      meta.appendChild(document.createTextNode(')'));
+    }
+    meta.appendChild(document.createTextNode('.'));
+
+    var buttons = part('buttons'), hint = part('hint'), os = platform();
+    if (os === 'mac' && (files['mac-arm'] || files['mac-intel'])) {
+      var intelFirst = chip === 'intel';
+      var arm = files['mac-arm'] && (intelFirst
+        ? button(files['mac-arm'], 'Apple silicon Mac', '', true)
+        : button(files['mac-arm'], 'Download for Mac', 'Apple silicon', false));
+      var intel = files['mac-intel'] && (intelFirst
+        ? button(files['mac-intel'], 'Download for Mac', 'Intel', false)
+        : button(files['mac-intel'], 'Intel Mac', '', true));
+      if (intelFirst) { intel && buttons.appendChild(intel); arm && buttons.appendChild(arm); }
+      else { arm && buttons.appendChild(arm); intel && buttons.appendChild(intel); }
+      hint.textContent = chip
+        ? 'This Mac has ' + (chip === 'arm' ? 'Apple silicon' : 'an Intel processor') + '. Open the disk image and drag Handoff to Applications.'
+        : 'Not sure which? Apple menu → About This Mac: “Chip” means Apple silicon, “Processor” means Intel. Open the disk image and drag Handoff to Applications.';
+    } else if (os === 'win' && files['win-exe']) {
+      buttons.appendChild(button(files['win-exe'], 'Download for Windows', 'Installer, 64-bit', false));
+      hint.textContent = 'A preview, not yet signed: if Windows says it protected your PC, choose More info, then Run anyway.';
+    } else if (os === 'linux' && (files['linux-appimage'] || files['linux-deb'])) {
+      if (files['linux-appimage']) buttons.appendChild(button(files['linux-appimage'], 'Download for Linux', 'AppImage', false));
+      if (files['linux-deb']) buttons.appendChild(button(files['linux-deb'], '.deb', 'Debian, Ubuntu', true));
+      if (files['linux-rpm']) buttons.appendChild(button(files['linux-rpm'], '.rpm', 'Fedora, openSUSE', true));
+      hint.textContent = 'A preview. Make the AppImage executable (chmod +x) and run it, or install the package.';
+    } else {
+      hint.textContent = 'Handoff runs on Mac, Windows and Linux computers. Pick a download below on the computer you will record on.';
+    }
+    buttons.hidden = !buttons.children.length;
+    part('primary').hidden = false;
+
+    var rows = part('rows'), sums = [];
+    KINDS.forEach(function (k) {
+      var f = files[k.key];
+      if (!f) return;
+      var tr = el('tr');
+      tr.appendChild(el('th', { scope: 'row' }, k.os));
+      var td = el('td');
+      td.appendChild(el('a', { href: f.browser_download_url }, k.label));
+      td.appendChild(el('span', { class: 'hd-kind' }, k.kind));
+      tr.appendChild(td);
+      tr.appendChild(el('td', { class: 'hd-size' }, size(f.size)));
+      rows.appendChild(tr);
+      if (f.digest && /^sha256:/.test(f.digest)) sums.push(f.digest.slice(7) + '  ' + f.name);
+    });
+    part('all').hidden = false;
+    if (sums.length) { part('sums').textContent = sums.join('\n'); part('sums-box').hidden = false; }
+  }
+
+  Promise.all([
+    fetch('https://api.github.com/repos/' + repo + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+      .then(function (r) { if (!r.ok) throw new Error('GitHub answered ' + r.status); return r.json(); }),
+    macChip()
+  ]).then(function (v) { render(v[0], v[1]); }, function () { /* the releases-page link stays */ });
+})();
+</script>
+</div>
