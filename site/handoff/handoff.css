@@ -184,7 +184,7 @@
 .ho-proof__text p + p { color: var(--soft); }
 .ho-private__more { margin-top: 80px; max-width: 46ch; }
 
-/* How it works: four stages and a slider. */
+/* How it works: four stages. Without the script, or on a phone, they follow one another. */
 .ho-how { position: relative; margin-top: var(--section); padding: 0 var(--m); }
 .ho-how__stage {
   display: grid;
@@ -202,16 +202,41 @@
 .ho-how__words p { margin-top: 28px; max-width: 38ch; }
 .ho-how__pic {
   background: var(--accent);
-  display: grid;
-  place-items: center;
-  padding: 40px 24px 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
 }
 .ho-how__pic img { width: min(440px, 100%); }
+
+/* With the script on a large enough screen, the section holds still while the page scrolls
+   through its four stages, then lets go. The slider under the words shows where you are and
+   scrolls to a stage. */
+.ho-how--pinned { height: calc(100svh + 3 * 85svh); }
+.ho-how--pinned .ho-how__pin {
+  position: sticky;
+  top: var(--gap);
+  height: calc(100svh - 2 * var(--gap));
+  min-height: 560px;
+  display: grid;
+}
+.ho-how--pinned .ho-how__stages { display: grid; min-height: 0; }
+.ho-how--pinned .ho-how__stage {
+  grid-area: 1 / 1;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 200ms ease, visibility 0s 200ms;
+}
+.ho-how--pinned .ho-how__stage.is-on { opacity: 1; visibility: visible; transition: opacity 200ms ease; }
+.ho-how--pinned .ho-how__pic { min-height: 0; overflow: hidden; }
+.ho-how--pinned .ho-how__pic img { width: auto; height: auto; max-width: min(440px, 100%); max-height: 100%; }
 .ho-how__track {
   position: absolute;
-  left: calc(var(--m) + 28px);
-  right: calc(var(--m) + 28px);
-  bottom: 28px;
+  left: clamp(32px, 5vw, 72px);
+  right: calc(50% + var(--gap) / 2 + clamp(32px, 5vw, 72px));
+  bottom: clamp(28px, 4svh, 48px);
 }
 .ho-how__track input {
   -webkit-appearance: none;
@@ -222,18 +247,25 @@
   margin: 0;
   background: transparent;
   cursor: pointer;
-  --p: 0%;
 }
 .ho-how__track input::-webkit-slider-runnable-track { height: 8px; background: var(--paper-2); }
 .ho-how__track input::-moz-range-track { height: 8px; background: var(--paper-2); }
-.ho-how__track input::-moz-range-progress { height: 8px; background: var(--ink); }
 .ho-how__track input::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 32px; height: 32px; margin-top: -12px;
   background: var(--ink); border: 0; border-radius: 0;
+  position: relative; z-index: 1;
 }
 .ho-how__track input::-moz-range-thumb { width: 32px; height: 32px; background: var(--ink); border: 0; border-radius: 0; }
-.ho-how__fill { position: absolute; left: 0; top: 16px; height: 8px; width: var(--p, 0%); background: var(--ink); pointer-events: none; }
+.ho-how__fill {
+  position: absolute; left: 0; top: 16px; height: 8px;
+  width: calc(100% - 16px);
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 250ms var(--ease);
+  pointer-events: none;
+}
 .ho-how__names {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -243,14 +275,14 @@
   font-size: var(--t-small);
   color: var(--soft);
 }
+.ho-how__names li { cursor: pointer; }
 .ho-how__names li:nth-child(2) { text-align: center; transform: translateX(-17%); }
 .ho-how__names li:nth-child(3) { text-align: center; transform: translateX(17%); }
 .ho-how__names li:last-child { text-align: right; }
 .ho-how__names li.is-on { color: var(--ink); font-weight: 500; }
-/* With the script, the four stages share one place and the slider swaps them. */
-.ho.js .ho-how__stages { display: grid; }
-.ho.js .ho-how__stage { grid-area: 1 / 1; margin: 0; opacity: 0; visibility: hidden; transition: opacity 200ms ease, visibility 0s 200ms; }
-.ho.js .ho-how__stage.is-on { opacity: 1; visibility: visible; transition: opacity 200ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .ho-how__fill { transition: none; }
+}
 
 /* What you did, what they get. */
 .ho-show {
@@ -443,12 +475,6 @@
   .ho-how__pic img { width: auto; height: 100%; }
   .ho-how__words { padding: 32px 20px 40px; }
   .ho-how__words h3 { font-size: min(11vw, 64px); }
-  .ho-how__track { position: relative; inset: auto; margin: 20px 12px 0; }
-  .ho.js .ho-how__stage .ho-how__words { padding-bottom: 32px; }
-  .ho-how__track input::-webkit-slider-thumb { width: 40px; height: 40px; margin-top: -16px; }
-  .ho-how__track input::-moz-range-thumb { width: 40px; height: 40px; }
-  .ho-how__names { grid-template-columns: 1fr 1fr; gap: 2px 12px; }
-  .ho-how__names li:nth-child(n) { text-align: left; transform: none; }
   .ho-show { grid-template-columns: 1fr; min-height: 0; }
   .ho-show__in { padding: 28px 20px 64px; }
   .ho-show__out { padding: 104px 16px 48px; }
