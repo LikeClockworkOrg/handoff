@@ -39,22 +39,9 @@ trap close_test_tabs EXIT   # even when a check stops the run early
 preflight
 
 WORK_B=(60 80 1180 860)
-page() { # page <file> <title> <body html>
-  cat >"$WORK/$1" <<EOF
-<!doctype html><html><head><meta charset="utf-8"><title>$2</title><style>
-body{font:19px/1.45 -apple-system,sans-serif;margin:0;color:#1d1d1f}header{background:#0f3d57;color:#fff;padding:16px 36px;font-weight:600}
-main{padding:22px 36px}button{font:inherit;padding:11px 20px;margin:8px 12px 8px 0;border-radius:8px;border:1px solid #c8c8cd}
-input{font:inherit;padding:9px 12px;border:1px solid #c8c8cd;border-radius:8px}.status{font-weight:600;color:#1a6531}</style></head><body>$3</body></html>
-EOF
-}
-page portal.html "Supplier Portal" '<header>Supplier Portal</header><main><h1>Invoices awaiting approval</h1><p>Acme Ltd, invoice 1042, £1,250.00</p>
-<button onclick="s.textContent=&quot;Approved&quot;">Approve invoice</button><button onclick="s.textContent=&quot;Downloaded&quot;">Download remittance</button><span class="status" id="s"></span></main>'
-page approvals.html "Finance approvals" '<header>Finance approvals</header><main><h1>Second approval</h1><p>Invoices over £500 need a second approver.</p>
-<button onclick="s.textContent=&quot;Requested&quot;">Request second approval</button><span class="status" id="s"></span></main>'
-page email.html "Remittance advice - Inbox" '<header>Inbox</header><main><h1>Remittance advice</h1><p>From: accounts@acme.example</p>
-<button onclick="s.textContent=&quot;Saved&quot;">Save attachment</button><span class="status" id="s"></span></main>'
-page ledger.html "Remittance ledger" '<header>Remittance ledger</header><main><h1>Ledger</h1><input id="ref" aria-label="Reference" placeholder="Reference"><span class="status" id="sv"></span>
-<script>addEventListener("keydown",e=>{if(e.metaKey&&e.key==="s"){e.preventDefault();sv.textContent="Saved"}})</script></main>'
+# The apps the task is done in: made-up companies, made to look like the web apps people use at
+# work (scripts/e2e/demo-apps/), the same ones the README's screenshots are taken in.
+cp "$E2E"/demo-apps/*.html "$E2E"/demo-apps/*.css "$WORK/"
 
 has_win() { [ "$(osascript -e "tell application \"System Events\" to tell process \"$1\" to count (windows whose name contains \"$2\")" 2>/dev/null)" -gt 0 ] 2>/dev/null; }
 close_own() { has_win "$1" "$2" && close_win "$1" "$2"; return 0; }

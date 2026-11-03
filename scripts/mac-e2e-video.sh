@@ -39,19 +39,8 @@ clang -O2 -framework ApplicationServices -o "$BIN/hiddrag" "$E2E/hiddrag.c" || d
 clang -O2 -framework ApplicationServices -o "$BIN/hidscroll" "$E2E/hidscroll.c" || die "building the scroll helper"
 swiftc -O -o "$BIN/probe-video" "$E2E/probe-video.swift" 2>/dev/null || die "building the video probe"
 
-cat >"$WORK/portal.html" <<'HTML'
-<!doctype html><html><head><meta charset="utf-8"><title>Acme supplier portal</title><style>
-body{font:20px -apple-system,sans-serif;margin:60px;color:#1d1d1f}input[type=range]{width:600px}
-button{font:inherit;padding:10px 22px}.spacer{height:1400px}</style></head>
-<body><h1>Acme supplier portal</h1>
-<p><button onclick="inv.hidden=false">Open invoices</button></p>
-<div id="inv" hidden><p>Invoice 1042 from Northwind: £4,200</p>
-<p>Approval limit: <input type="range" min="0" max="10000" step="100" value="0" aria-label="Approval limit"
- oninput="v.textContent=this.value"> £<span id="v">0</span></p></div>
-<div class="spacer"></div>
-<p><button onclick="st.textContent='Payment confirmed'">Confirm payment</button> <span id="st"></span></p>
-</body></html>
-HTML
+# Its pages: made-up apps made to look like the ones people use at work (scripts/e2e/demo-apps/).
+cp "$E2E/demo-apps/demo.css" "$E2E/demo-apps/video/"*.html "$WORK/"
 
 start_handoff
 front Handoff

@@ -1,0 +1,26 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Supplier payment</title><link rel="stylesheet" href="demo.css"><style>
+.side { background: #0f2a3d; }
+.panel { padding: 20px 22px; }
+.panel h2 { margin: 0 0 12px; font-size: 16px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.status { font-weight: 600; color: #166534; }
+dl { margin: 0; display: grid; grid-template-columns: 150px 1fr; gap: 10px 16px; } dt { color: #6b7280; } dd { margin: 0; }
+html, body { height: auto; } .app { min-height: 100vh; height: auto; } .side { position: sticky; top: 0; height: 100vh; }</style></head><body>
+<div class="app">
+  <nav class="side">
+    <div class="brand"><span class="mark" style="background:#2563eb">S</span>Supplier Portal</div>
+    <a href="#">Dashboard</a><a href="#">Invoices</a><a href="#">Suppliers</a><a href="#">Purchase orders</a><a href="#" class="on">Payments</a><a href="#">Reports</a>
+    <div class="me"><span class="av" style="background:#7c3aed">PS</span><span>Priya Shah<br><span class="muted" style="font-size:12px">Accounts payable</span></span></div>
+  </nav>
+  <div class="main">
+    <header class="top"><h1>Payments</h1><span class="crumb">/ Payment run</span><label class="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><input aria-label="Search" placeholder="Search"></label></header>
+    <div class="body" style="overflow:visible">
+<section class="card panel" style="max-width:720px"><h2 style="font-size:20px">Acme Ltd: payment run</h2>
+  <div class="row"><button class="btn primary" onclick="opened.textContent='Opened'">Open the payment</button> <span id="opened" class="status"></span></div></section>
+  <section class="card panel" style="max-width:720px;margin-top:16px;height:2600px"><h2>Invoice lines</h2><table><tr><th>Line</th><th>Description</th></tr><tr><td>1</td><td>Line 1: consulting</td></tr><tr><td>2</td><td>Line 2: travel</td></tr></table></section>
+  <section class="card panel" style="max-width:720px;margin-top:16px"><h2>Payment details</h2><p>Amount: 1,250.00</p>
+  <div class="row"><button class="btn primary" onclick="done.textContent='Confirmed'">Confirm payment</button> <span id="done" class="status"></span></div></section>
+    </div>
+  </div>
+</div>
+</body></html>

@@ -36,19 +36,8 @@ trap close_test_tabs EXIT
 preflight
 
 # Two pages: the supplier list, and the supplier, with its title in the window.
-cat >"$WORK/suppliers.html" <<'HTML'
-<!doctype html><html><head><meta charset="utf-8"><title>Suppliers</title><style>
-body{font:20px -apple-system,sans-serif;margin:60px;color:#1d1d1f}button{font:inherit;padding:10px 22px}</style></head>
-<body><h1>New suppliers</h1><p>Acme Ltd, waiting for approval</p>
-<button onclick="location.href='acme.html'">Open Acme</button></body></html>
-HTML
-cat >"$WORK/acme.html" <<'HTML'
-<!doctype html><html><head><meta charset="utf-8"><title>Acme Ltd – Supplier</title><style>
-body{font:20px -apple-system,sans-serif;margin:60px;color:#1d1d1f}button{font:inherit;padding:10px 22px;margin-right:12px}</style></head>
-<body><h1>Acme Ltd</h1><p>Bank details checked.</p>
-<button onclick="st.textContent='Approved'">Approve supplier</button>
-<button onclick="st.textContent='Sent'">Send confirmation</button> <span id="st"></span></body></html>
-HTML
+# Its pages: made-up apps made to look like the ones people use at work (scripts/e2e/demo-apps/).
+cp "$E2E/demo-apps/demo.css" "$E2E/demo-apps/follow/"*.html "$WORK/"
 
 follow_text() { AX_WIN="Follow the guide" osascript -l JavaScript "$E2E/ax.js" text Handoff 2>/dev/null; }
 follow_press() { AX_WIN="Follow the guide" osascript -l JavaScript "$E2E/ax.js" press Handoff "$@" >/dev/null; }
@@ -134,12 +123,6 @@ grep -q "following: moved on by itself" "$DATA"/logs/*.log && ok "the log says i
 # ---- record while following: the guide's check ------------------------------------------------
 # Do a step the guide does not have (connect to the VPN), then the guide without its last step.
 
-cat >"$WORK/vpn.html" <<'HTML'
-<!doctype html><html><head><meta charset="utf-8"><title>Company VPN</title><style>
-body{font:20px -apple-system,sans-serif;margin:60px;color:#1d1d1f}button{font:inherit;padding:10px 22px}</style></head>
-<body><h1>Company VPN</h1><button onclick="st.textContent='Connected'">Connect</button> <span id="st"></span>
-<p><a href="suppliers.html">Supplier list</a></p></body></html>
-HTML
 close_test_tabs
 follow_press AXButton "Record while I follow" || die "Record while I follow"
 wait_for 10 sh -c "[ \$(sqlite3 'file:$DB?mode=ro' 'select count(*) from run_follow') = 1 ]" \

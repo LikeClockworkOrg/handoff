@@ -48,15 +48,8 @@ chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.
 open(sys.argv[1], 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 PY
 
-cat >"$WORK/portal.html" <<'HTML'
-<!doctype html><html><head><meta charset="utf-8"><title>Acme supplier portal</title><style>
-body{font:20px -apple-system,sans-serif;margin:60px;color:#1d1d1f}button{font:inherit;padding:10px 22px}</style></head>
-<body><h1>Acme supplier portal</h1>
-<p><button onclick="inv.hidden=false">Open invoices</button></p>
-<div id="inv" hidden><p>Invoice 1042 from Northwind: £4,200</p>
-<p><button onclick="st.textContent='Approved'">Approve invoice</button> <span id="st"></span></p></div>
-</body></html>
-HTML
+# Its pages: made-up apps made to look like the ones people use at work (scripts/e2e/demo-apps/).
+cp "$E2E/demo-apps/demo.css" "$E2E/demo-apps/brand/"*.html "$WORK/"
 
 start_handoff
 
