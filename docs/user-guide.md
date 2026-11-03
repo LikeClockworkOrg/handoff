@@ -167,8 +167,8 @@ Leave **Count this run** ticked so the recording counts toward how long the task
 ### A video overview
 
 Turn on **Also make a video overview** before exporting (Handoff remembers it), or press **Make
-a video overview** after. Handoff makes `overview.mp4`, about a minute long, in the guide's
-folder, and `guide.html` shows it at the top. It walks through the steps: each screenshot, the
+a video overview** after. Handoff makes `overview.mp4` in the guide's folder, and `guide.html`
+shows it at the top. It walks through the steps: each screenshot, the
 view moving in to where you clicked, and a short caption ("Open the supplier portal"). Someone
 taking the task over can watch it once to see the shape of the task before following the guide.
 
@@ -178,8 +178,12 @@ taking the task over can watch it once to see the shape of the task before follo
   model, in a few seconds; without a model, or where its caption is not good enough, the title is
   used. **Edit captions** lets you change any of them, then **Make again** (the model is not
   asked again).
-- Long guides are kept to about a minute and a half: steps done only sometimes are left out first
-  (the closing card says how many), then each step is shown a little shorter.
+- Choose its length first: **Short** (about 30 to 45 seconds: only the steps always done, about
+  two seconds each), **Standard** (about a minute, at most a minute and a half: steps done only
+  sometimes are left out first if it would run longer, then each step is shown a little shorter)
+  or **Full** (every step at reading speed, however long). Before it is made, the panel says how
+  long it will be and how many steps it will show; the closing card says how many were left out.
+  **Change length** makes it again at another length, with the same captions.
 - Making it takes 10 to 40 seconds and nothing leaves the computer. A guide in the shared
   library gets its video from the **Video** button in the Library.
 

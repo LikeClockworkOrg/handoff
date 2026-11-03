@@ -361,9 +361,11 @@ added, and a shared step that took more than three times as long, and a minute l
 
 `export::video` (docs/plan-video.md) makes `overview.mp4` from an exported folder, read with
 `follow::read_guide`, which also returns each step's click points (a procedure's playbook now
-carries them too) and clip. `timeline::plan` decides the shots: an opening card, 2.2 to 4.5 s a
-step by caption length, a closing card, and at most 90 s (sometimes-steps dropped first, then
-every step shortened). `frames::render` draws 1280×720 frames at 30 a second: the screenshot
+carries them too) and clip. `timeline::plan` decides the shots at a `Length`: an opening card,
+2.2 to 4.5 s a step by caption length, a closing card; Standard at most 90 s (sometimes-steps
+dropped first, then every step shortened to whole frames), Short always without sometimes-steps,
+1.8 to 3 s a step and at most 45 s, Full without a limit. `video::estimate` gives the length and
+steps before making, for the panel. `frames::render` draws 1280×720 frames at 30 a second: the screenshot
 fitted above a caption band, the camera easing from the whole picture to the first click (at most
 2×, and not past 1.25× the screenshot's own pixels), a drag's GIF played in its place, 300 ms
 cross-fades; a frame is drawn again only when the camera moves. `encode::Encoder` takes the

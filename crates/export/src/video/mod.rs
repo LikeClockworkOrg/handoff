@@ -18,13 +18,30 @@ pub const FILE: &str = "overview.mp4";
 /// Where `guide.html` gets the video: after its heading.
 const HTML_MARK: &str = "<!-- handoff:overview -->";
 
-/// Make `overview.mp4` in the guide's folder with these captions (one per page), using the
-/// ffmpeg at `ffmpeg`. `progress(step, steps)` as each step is drawn. Then `guide.html`, when
-/// the folder has one, shows the video at the top.
-pub fn make(guide: &Guide, captions: &[String], ffmpeg: &Path, progress: impl FnMut(usize, usize)) -> anyhow::Result<PathBuf> {
+pub use timeline::Length;
+
+/// What a video of the guide at a length would be, before making it: for the panel's estimate.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Estimate {
+    pub secs: f32,
+    /// Steps shown, of `steps`; `left_out` of them are done only sometimes.
+    pub shown: usize,
+    pub steps: usize,
+    pub left_out: usize,
+}
+
+pub fn estimate(guide: &Guide, captions: &[String], length: Length) -> Estimate {
+    let o = timeline::plan(guide, captions, length);
+    Estimate { secs: frames::frame_count(&o) as f32 / frames::FPS as f32, shown: o.shots.len(), steps: guide.pages.len(), left_out: o.left_out }
+}
+
+/// Make `overview.mp4` in the guide's folder at `length` with these captions (one per page),
+/// using the ffmpeg at `ffmpeg`. `progress(step, steps)` as each step is drawn. Then
+/// `guide.html`, when the folder has one, shows the video at the top.
+pub fn make(guide: &Guide, captions: &[String], length: Length, ffmpeg: &Path, progress: impl FnMut(usize, usize)) -> anyhow::Result<PathBuf> {
     let dir = Path::new(&guide.dir);
     let out = dir.join(FILE);
-    let overview = timeline::plan(guide, captions);
+    let overview = timeline::plan(guide, captions, length);
     let mut encoder: Box<dyn encode::Encoder> = Box::new(encode::Ffmpeg::start(ffmpeg, &out)?);
     frames::render(&overview, |f| encoder.push(f), progress)?;
     encoder.finish()?;

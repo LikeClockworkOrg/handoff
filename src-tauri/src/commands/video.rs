@@ -4,7 +4,7 @@
 use super::err;
 use crate::AppState;
 use handoff_export::follow::{read_guide, Guide};
-use handoff_export::video::{self, captions};
+use handoff_export::video::{self, captions, Estimate, Length};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, State};
@@ -27,6 +27,9 @@ pub struct Overview {
     pub model: Option<String>,
     /// How many of the captions the model wrote; the others are step titles.
     pub from_model: usize,
+    pub length: Length,
+    /// How long the video is.
+    pub secs: f32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -93,12 +96,18 @@ async fn from_model(state: &State<'_, AppState>, guide: &Guide) -> (Vec<Option<S
     (out, (written > 0).then(|| engine.label()), written)
 }
 
-async fn render(app: &AppHandle, guide: Guide, caps: Vec<String>) -> Result<String, String> {
+/// The length asked for, else the one remembered in Settings, else Standard.
+fn length_or_setting(state: &State<'_, AppState>, length: Option<String>) -> Length {
+    let chosen = length.or_else(|| state.store.lock().unwrap().setting("video_length").ok().flatten());
+    Length::parse(chosen.as_deref().unwrap_or(""))
+}
+
+async fn render(app: &AppHandle, guide: Guide, caps: Vec<String>, length: Length) -> Result<String, String> {
     let ffmpeg = ffmpeg()?;
     let dir = guide.dir.clone();
     let app = app.clone();
     let path = tauri::async_runtime::spawn_blocking(move || {
-        video::make(&guide, &caps, &ffmpeg, |step, steps| {
+        video::make(&guide, &caps, length, &ffmpeg, |step, steps| {
             let _ = app.emit("video-progress", VideoProgress { dir: guide.dir.clone(), phase: "video", step, steps });
         })
     })
@@ -112,10 +121,12 @@ async fn render(app: &AppHandle, guide: Guide, caps: Vec<String>) -> Result<Stri
     Ok(path.display().to_string())
 }
 
-/// Make the video overview of the guide exported to `dir`: captions saved with the guide when
-/// they still fit its steps, else written now by the local model (or the step titles).
+/// Make the video overview of the guide exported to `dir` at `length` (else the remembered
+/// one): captions saved with the guide when they still fit its steps, else written now by the
+/// local model (or the step titles).
 #[tauri::command]
-pub async fn make_overview(app: AppHandle, state: State<'_, AppState>, dir: String) -> Result<Overview, String> {
+pub async fn make_overview(app: AppHandle, state: State<'_, AppState>, dir: String, length: Option<String>) -> Result<Overview, String> {
+    let length = length_or_setting(&state, length);
     let guide = guide_in(&dir)?;
     let gdir = PathBuf::from(&guide.dir);
     let (caps, model, from_model) = match captions::load(&gdir, &guide) {
@@ -126,10 +137,11 @@ pub async fn make_overview(app: AppHandle, state: State<'_, AppState>, dir: Stri
             (captions::complete(&guide, &written), model, n)
         }
     };
-    captions::save(&gdir, &guide, &caps).map_err(err)?;
+    captions::save(&gdir, &guide, &caps, length).map_err(err)?;
     let rows = rows(&guide, &caps);
-    let path = render(&app, guide, caps).await?;
-    Ok(Overview { path, captions: rows, model, from_model })
+    let secs = video::estimate(&guide, &caps, length).secs;
+    let path = render(&app, guide, caps, length).await?;
+    Ok(Overview { path, captions: rows, model, from_model, length, secs })
 }
 
 /// The captions of the guide's video, to edit: saved ones, else the step titles.
@@ -140,10 +152,15 @@ pub fn overview_captions(dir: String) -> Result<Vec<CaptionRow>, String> {
     Ok(rows(&guide, &caps))
 }
 
-/// Save edited captions and make the video again with them, without the model.
+/// Save edited captions and make the video again with them, without the model, at `length`
+/// (else the length it was made at).
 #[tauri::command]
-pub async fn remake_overview(app: AppHandle, dir: String, edited: Vec<String>) -> Result<Overview, String> {
+pub async fn remake_overview(app: AppHandle, dir: String, edited: Vec<String>, length: Option<String>) -> Result<Overview, String> {
     let guide = guide_in(&dir)?;
+    let length = match length {
+        Some(l) => Length::parse(&l),
+        None => captions::saved(Path::new(&guide.dir), &guide).map(|s| s.length).unwrap_or_default(),
+    };
     if edited.len() != guide.pages.len() {
         return Err("The guide's steps have changed: make the video again from the start.".into());
     }
@@ -156,10 +173,21 @@ pub async fn remake_overview(app: AppHandle, dir: String, edited: Vec<String>) -
             if c.is_empty() { captions::fallback(p.choices.first().map(|s| s.title.as_str()).unwrap_or("")) } else { c.to_string() }
         })
         .collect();
-    captions::save(Path::new(&guide.dir), &guide, &caps).map_err(err)?;
+    captions::save(Path::new(&guide.dir), &guide, &caps, length).map_err(err)?;
     let rows = rows(&guide, &caps);
-    let path = render(&app, guide, caps).await?;
-    Ok(Overview { path, captions: rows, model: None, from_model: 0 })
+    let secs = video::estimate(&guide, &caps, length).secs;
+    let path = render(&app, guide, caps, length).await?;
+    Ok(Overview { path, captions: rows, model: None, from_model: 0, length, secs })
+}
+
+/// How long the video would be at `length`, and how many steps it would show, before making it.
+/// With the captions saved with the guide, else the step titles (the model's shorter captions
+/// can make it a little shorter).
+#[tauri::command]
+pub fn overview_estimate(dir: String, length: String) -> Result<Estimate, String> {
+    let guide = guide_in(&dir)?;
+    let caps = captions::load(Path::new(&guide.dir), &guide).unwrap_or_else(|| captions::complete(&guide, &[]));
+    Ok(video::estimate(&guide, &caps, Length::parse(&length)))
 }
 
 /// The guide's video, if it has one.

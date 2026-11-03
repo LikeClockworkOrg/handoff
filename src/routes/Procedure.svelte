@@ -17,6 +17,7 @@
   import { chooseExportFolder } from "../lib/folders";
   import { nav } from "../lib/nav.svelte";
   import VideoOverview from "../lib/VideoOverview.svelte";
+  import VideoSwitch from "../lib/VideoSwitch.svelte";
 
   // One procedure from every recording of the task: the steps they share, the ones only some
   // have and when, and the alternatives. Questions ask about what nobody has explained yet.
@@ -32,12 +33,6 @@
   let exported = $state<ExportResult | null>(null);
   let exports = $state(0);
   let videoOn = $state(false);
-  api.getSettings().then((s) => (videoOn = s.video_overview)).catch(() => {});
-
-  function setVideo(on: boolean) {
-    videoOn = on;
-    api.setSetting("video_overview", String(on)).catch((e) => (error = errorText(e)));
-  }
   // What changed since an earlier version.
   let since = $state<number | null>(null);
   let changed = $state<ProcChange[] | null>(null);
@@ -444,10 +439,7 @@
       <code>guide.docx</code> (for Confluence, SharePoint or Google Docs), a Notion import zip and
       <code>guide.md</code>, a screenshot for each step and <code>playbook.json</code> with how often each step occurs and when.
     </p>
-    <label class="switch">
-      <input type="checkbox" checked={videoOn} onchange={(e) => setVideo((e.currentTarget as HTMLInputElement).checked)} />
-      Also make a video overview, about a minute long
-    </label>
+    <VideoSwitch bind:on={videoOn} />
     <button class="secondary primary" onclick={exportIt}>Export procedure…</button>
     {#if exported}
       <div class="saved">

@@ -2,6 +2,7 @@
 //! the same guide and captions always make the same video (docs/plan-video.md, "Plan").
 
 use crate::follow::Guide;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// Seconds of the opening card (the task's name and how many steps).
@@ -11,8 +12,57 @@ pub const OUTRO_SECS: f32 = 2.0;
 /// A step is on screen for at least this long, and at most `MAX_STEP_SECS`.
 pub const MIN_STEP_SECS: f32 = 2.2;
 pub const MAX_STEP_SECS: f32 = 4.5;
-/// The whole video aims to stay under this.
+/// The whole video aims to stay under this (Standard length).
 pub const MAX_SECS: f32 = 90.0;
+/// Short: a quick look, main steps only.
+pub const SHORT_MAX_SECS: f32 = 45.0;
+pub const SHORT_MIN_STEP_SECS: f32 = 1.8;
+pub const SHORT_MAX_STEP_SECS: f32 = 3.0;
+
+/// How long a video the person asked for, chosen before it is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Length {
+    /// About 30 to 45 seconds: the steps always done, about two seconds each.
+    Short,
+    /// About a minute: every step at reading speed, at most 90 seconds.
+    #[default]
+    Standard,
+    /// Every step at reading speed, however long that is.
+    Full,
+}
+
+impl Length {
+    /// "short", "standard" or "full"; anything else is Standard.
+    pub fn parse(s: &str) -> Length {
+        match s {
+            "short" => Length::Short,
+            "full" => Length::Full,
+            _ => Length::Standard,
+        }
+    }
+
+    /// The most the video runs to; `None` for no limit.
+    pub fn max_secs(self) -> Option<f32> {
+        match self {
+            Length::Short => Some(SHORT_MAX_SECS),
+            Length::Standard => Some(MAX_SECS),
+            Length::Full => None,
+        }
+    }
+
+    fn min_step(self) -> f32 {
+        if self == Length::Short { SHORT_MIN_STEP_SECS } else { MIN_STEP_SECS }
+    }
+
+    /// How long a step with this caption stays on screen at this length.
+    pub fn step_secs(self, caption: &str) -> f32 {
+        match self {
+            Length::Short => (1.2 + 0.25 * caption.split_whitespace().count() as f32).clamp(SHORT_MIN_STEP_SECS, SHORT_MAX_STEP_SECS),
+            _ => step_secs(caption),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Overview {
@@ -54,8 +104,9 @@ impl Overview {
     }
 }
 
-/// The video for `guide`, one caption per page of the guide (missing captions are the titles).
-pub fn plan(guide: &Guide, captions: &[String]) -> Overview {
+/// The video for `guide` at `length`, one caption per page of the guide (missing captions are
+/// the titles).
+pub fn plan(guide: &Guide, captions: &[String], length: Length) -> Overview {
     let of = guide.pages.len();
     let mut shots: Vec<(bool, Shot)> = guide
         .pages
@@ -77,7 +128,7 @@ pub fn plan(guide: &Guide, captions: &[String]) -> Overview {
                 Shot {
                     number: i + 1,
                     of,
-                    secs: step_secs(&caption),
+                    secs: length.step_secs(&caption),
                     caption,
                     tag,
                     image: step.image.as_ref().map(PathBuf::from),
@@ -89,21 +140,31 @@ pub fn plan(guide: &Guide, captions: &[String]) -> Overview {
         .collect();
 
     let total = |shots: &[(bool, Shot)]| INTRO_SECS + OUTRO_SECS + shots.iter().map(|(_, s)| s.secs).sum::<f32>();
-    // Too long: steps done only sometimes go first, then every step gets shorter, but never
-    // shorter than it takes to read a short caption.
+    // Short shows only the steps always done. Otherwise, when too long, steps done only
+    // sometimes go first, then every step gets shorter, but never shorter than it takes to read
+    // a short caption. Full has no limit.
     let mut left_out = 0;
-    if total(&shots) > MAX_SECS {
+    let drop_sometimes = match length.max_secs() {
+        _ if length == Length::Short => true,
+        Some(max) => total(&shots) > max,
+        None => false,
+    };
+    if drop_sometimes {
         let before = shots.len();
         shots.retain(|(sometimes, _)| !sometimes);
         left_out = before - shots.len();
     }
-    let over = total(&shots) - MAX_SECS;
+    let min = length.min_step();
+    let over = length.max_secs().map_or(0.0, |max| total(&shots) - max);
     if over > 0.0 {
-        let room: f32 = shots.iter().map(|(_, s)| s.secs - MIN_STEP_SECS).sum();
+        let room: f32 = shots.iter().map(|(_, s)| s.secs - min).sum();
         if room > 0.0 {
             let keep = (1.0 - over / room).max(0.0);
+            // Rounded down to whole frames: rounded to the nearest, the steps' frames could add
+            // up to a little over the limit (a 30-step guide came to 90.4 s).
+            let fps = super::frames::FPS as f32;
             for (_, s) in &mut shots {
-                s.secs = MIN_STEP_SECS + (s.secs - MIN_STEP_SECS) * keep;
+                s.secs = ((min + (s.secs - min) * keep) * fps).floor().max(min * fps) / fps;
             }
         }
     }
@@ -166,7 +227,7 @@ mod tests {
     #[test]
     fn each_page_is_a_shot_with_its_caption_or_title() {
         let g = guide(&["core", "conditional", "alternatives"]);
-        let o = plan(&g, &["Open the portal".into(), String::new()]);
+        let o = plan(&g, &["Open the portal".into(), String::new()], Length::Standard);
         assert_eq!(o.subtitle, "3 steps");
         assert_eq!(o.shots.len(), 3);
         assert_eq!(o.shots[0].caption, "Open the portal");
@@ -184,10 +245,11 @@ mod tests {
         kinds.extend(vec!["conditional"; 10]);
         // Seven-word captions: about 3.9 s a step, 30 steps are well over 90 s.
         let captions = vec!["Open the supplier portal in Safari now".to_string(); 30];
-        let o = plan(&guide(&kinds), &captions);
+        let o = plan(&guide(&kinds), &captions, Length::Standard);
         assert_eq!(o.left_out, 10);
         assert_eq!(o.shots.len(), 20);
         assert!(o.secs() <= MAX_SECS + 0.01, "{}", o.secs());
+        assert!(super::super::frames::frame_count(&o) as f32 / 30.0 <= MAX_SECS, "whole frames stay within the limit");
         assert!(o.shots.iter().all(|s| s.secs >= MIN_STEP_SECS));
         // Numbers stay those of the guide.
         assert_eq!(o.shots.last().unwrap().number, 20);
@@ -196,14 +258,46 @@ mod tests {
 
     #[test]
     fn a_very_long_guide_keeps_every_step_at_the_shortest() {
-        let o = plan(&guide(&vec!["core"; 60]), &[]);
+        let o = plan(&guide(&vec!["core"; 60]), &[], Length::Standard);
         assert_eq!(o.shots.len(), 60);
         assert!(o.shots.iter().all(|s| (s.secs - MIN_STEP_SECS).abs() < 0.001));
     }
 
     #[test]
+    fn short_shows_the_steps_always_done_in_about_45_seconds() {
+        let mut kinds = vec!["core"; 20];
+        kinds.extend(vec!["conditional"; 4]);
+        let captions = vec!["Open the supplier portal in Safari now".to_string(); 24];
+        let o = plan(&guide(&kinds), &captions, Length::Short);
+        assert_eq!((o.shots.len(), o.left_out), (20, 4), "sometimes-steps always left out");
+        assert!(super::super::frames::frame_count(&o) as f32 / 30.0 <= SHORT_MAX_SECS);
+        assert!(o.shots.iter().all(|s| s.secs >= SHORT_MIN_STEP_SECS - 0.001));
+        // A short guide is short anyway, and still leaves out its sometimes-step.
+        let o = plan(&guide(&["core", "conditional"]), &[], Length::Short);
+        assert_eq!((o.shots.len(), o.left_out), (1, 1));
+    }
+
+    #[test]
+    fn full_shows_every_step_at_reading_speed() {
+        let mut kinds = vec!["core"; 40];
+        kinds.extend(vec!["conditional"; 10]);
+        let captions = vec!["Open the supplier portal in Safari now".to_string(); 50];
+        let o = plan(&guide(&kinds), &captions, Length::Full);
+        assert_eq!((o.shots.len(), o.left_out), (50, 0));
+        assert!(o.secs() > MAX_SECS, "no limit: {}", o.secs());
+        assert!(o.shots.iter().all(|s| (s.secs - step_secs(&captions[0])).abs() < 0.001));
+    }
+
+    #[test]
+    fn lengths_read_from_settings() {
+        assert_eq!(Length::parse("short"), Length::Short);
+        assert_eq!(Length::parse("full"), Length::Full);
+        assert_eq!(Length::parse(""), Length::Standard);
+    }
+
+    #[test]
     fn a_short_guide_is_left_as_it_is() {
-        let o = plan(&guide(&["core", "conditional"]), &[]);
+        let o = plan(&guide(&["core", "conditional"]), &[], Length::Standard);
         assert_eq!(o.left_out, 0);
         assert_eq!(o.shots.len(), 2);
     }
