@@ -1,17 +1,54 @@
 # Releasing
 
-A release is built by `.github/workflows/release.yml` when a tag `v<version>` is pushed (or run
-by hand from the Actions tab). It builds installers for macOS (Apple Silicon and Intel), Windows
-and Linux and attaches them to a draft release, which is published by hand.
+Every installer is built on a Mac, without GitHub Actions, by `scripts/release-local.sh`:
 
 1. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and the workspace
    `Cargo.toml`, run `cargo update -w` and `npm install` so the lock files follow, and merge.
-2. `git tag -a v0.3.0 -m "Handoff 0.3.0" && git push origin v0.3.0`.
-3. When the four builds finish, check the draft on the Releases page and publish it.
-4. Publishing copies the installers and notes to the public repository
-   LikeClockworkOrg/handoff-releases (`.github/workflows/mirror.yml`, or by hand
-   `scripts/mirror-release.sh v0.3.0`), where the download page finds them
-   ([website.md](website.md)).
+2. On a clean checkout of that commit, write the release notes to a file and run
+   `scripts/release-local.sh v0.6.0 notes.md`. It builds into `target/release-local/v0.6.0/`,
+   skipping what is already there, so a failed step can be run again alone
+   (`scripts/release-local.sh v0.6.0 notes.md linux`):
+
+   | Part | Script | Makes | Time |
+   |---|---|---|---|
+   | `mac` | `mac-release.sh`, twice | `Handoff_<v>_aarch64.dmg`, `Handoff_<v>_x64.dmg`, signed and notarised | notarising: minutes to an hour |
+   | `windows` | `windows-release.sh` | `Handoff_<v>_x64-setup.exe` (NSIS), cross-built with cargo-xwin | a few minutes |
+   | `linux` | `linux-release.sh` | `.deb`, `.rpm`, AppImage for x86_64, in Docker (amd64, emulated) | 15 minutes, about an hour the first time |
+
+   Then it creates the draft release (and so the tag) at that commit and uploads every file.
+3. Check the draft on the Releases page, then publish it: `gh release edit v0.6.0 --draft=false`.
+4. Copy it to the public repository LikeClockworkOrg/handoff-releases, where the download page
+   finds it ([website.md](website.md)): `scripts/mirror-release.sh v0.6.0`
+   (`.github/workflows/mirror.yml` does this on publishing when Actions can run).
+
+A release may carry only some platforms (0.5.1 was first Mac only): the download page takes each
+file from the newest release that has one.
+
+**Not built on a Mac:** the Windows `.msi` (WiX runs only on Windows). The `.exe` installer is
+what most people use; the MSI, for IT departments, stays at the last release that had one.
+`.github/workflows/release.yml` can still build everything, MSI included, when run by hand from
+the Actions tab; it no longer runs on a pushed tag.
+
+**What the builds are checked for.** Nothing here runs the Windows build; it was compared with
+CI's (same files in the installer, same DLLs imported). The Linux `.deb` installs on a clean
+Ubuntu 24.04 in Docker and its window draws on a virtual screen (`xvfb-run`).
+
+### Windows, cross-built (`scripts/windows-release.sh`)
+
+Needs, once: `brew install nsis llvm lld ninja` and `cargo install --locked cargo-xwin`. cargo-xwin
+downloads Microsoft's C runtime and Windows SDK once (accepting Microsoft's licence for them) to
+`~/Library/Caches/cargo-xwin`, and builds for the same target as CI, `x86_64-pc-windows-msvc`, with
+clang-cl and lld-link. whisper-rs-sys 0.15 decides what to link by the computer building it, so
+on a Mac it asks for its Mac-only `ggml-blas` library: the script gives the link an empty one.
+The installer is not code-signed (nor is CI's).
+
+### Linux, in Docker (`scripts/linux-release.sh`)
+
+Ubuntu 24.04 as amd64 (the image of `scripts/linux-ci.Dockerfile`), emulated with Rosetta, with
+four jobs so the release link fits in Docker's memory. Two things differ from a Linux machine:
+the build output lives in a Docker volume (`handoff-linux-amd64-target`) because linuxdeploy
+cannot replace its read-only files in a folder shared from the Mac, and linuxdeploy's AppImage
+plugin has its "AI" marker zeroed in its ELF header, without which the emulation will not run it.
 
 ## The bundled ffmpeg
 
@@ -72,10 +109,9 @@ xcrun notarytool store-credentials handoff --apple-id <your Apple ID email> --te
 It asks for an app-specific password (appleid.apple.com → Sign-In and Security). Then
 `scripts/mac-release.sh` leaves a ready DMG in `target/release/bundle/dmg/`, and
 `scripts/mac-release.sh x86_64-apple-darwin` one for Intel Macs in
-`target/x86_64-apple-darwin/release/bundle/dmg/`. While the release workflow has no Apple
-secrets its Mac builds are unsigned: replace them in the draft with the notarised ones
-(`gh release upload v<version> <dmg> --clobber`, the names match) and delete its
-`Handoff_*.app.tar.gz` files, which are the same unsigned apps.
+`target/x86_64-apple-darwin/release/bundle/dmg/`; `scripts/release-local.sh` runs both. If
+`notarytool` says "No Keychain password item found for profile: handoff", the stored login has
+gone (it did once, between 0.5.0 and 0.5.1): store it again as above.
 
 Notarisation needs the hardened runtime, which blocks the microphone unless the app asks for it:
 `src-tauri/Entitlements.plist` does, for voice notes. Add any new protected resource there.
