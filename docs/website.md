@@ -59,7 +59,9 @@ repository and the site say the same thing:
   still while scrolling moves through its four stages (Record, Check, Write, Export), then lets
   the page move on; the slider under the words follows, and choosing a stage scrolls to it. On a
   phone, or without the script, the stages simply follow one another.
-- **The download buttons** ask GitHub for the mirror's latest release when the page opens: the
+- **The download buttons** ask GitHub for the mirror's recent releases when the page opens, and
+  take each file from the newest release that has one (a Mac-only 0.5.1 leaves Windows and Linux
+  on 0.5.0, marked with their version in the list): the
   file for the visitor's computer (both Mac builds; only Chromium browsers can tell an Apple
   silicon Mac from an Intel one), every file with its size, and the SHA-256 checksums. Without
   JavaScript, or when GitHub cannot be reached or the visitor's address has used its 60 GitHub

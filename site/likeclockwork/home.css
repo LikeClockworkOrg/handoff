@@ -97,7 +97,7 @@
 .lc-strip__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
 .lc-strip__head h2 { font-size: var(--t-mid); line-height: 1.1; }
 .lc-strip__head a { font-size: var(--t-small); }
-.lc-strip ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px clamp(16px, 2vw, 32px); }
+.lc-strip ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px clamp(16px, 2vw, 32px); }
 .lc-strip li a { display: block; text-decoration: none; }
 .lc-strip__job { display: block; font-size: 16px; line-height: 1.45; max-width: 30ch; }
 .lc-strip__name { display: block; margin-bottom: 4px; font: 600 clamp(22px, 1.8vw, 28px)/1.15 var(--display); letter-spacing: -0.01em; }
@@ -210,6 +210,9 @@
   .lc-contact { padding: 40px 20px; }
 }
 
+@media (max-width: 1080px) {
+  .lc-strip ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 640px) {
   .lc-strip ul { grid-template-columns: 1fr; }
   .lc-contact { grid-template-columns: 1fr; }

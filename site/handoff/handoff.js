@@ -126,14 +126,14 @@
 
   // Downloads: the latest release of the public mirror, and the file for this computer.
   var KINDS = [
-    { key: 'mac-arm', re: /_aarch64\.dmg$/, os: 'Mac', label: 'Apple silicon (M1 and later)', kind: 'Disk image' },
-    { key: 'mac-intel', re: /_x64\.dmg$/, os: 'Mac', label: 'Intel', kind: 'Disk image' },
-    { key: 'win-exe', re: /-setup\.exe$/, os: 'Windows', label: 'Installer', kind: 'For most people' },
-    { key: 'win-msi', re: /\.msi$/, os: 'Windows', label: 'MSI package', kind: 'For IT to deploy' },
-    { key: 'linux-appimage', re: /\.AppImage$/, os: 'Linux', label: 'AppImage', kind: 'Runs on most distributions' },
+    { key: 'mac-arm', re: /_aarch64\.dmg$/, os: 'Mac', label: 'Apple silicon (M1 and later)', kind: 'disk image' },
+    { key: 'mac-intel', re: /_x64\.dmg$/, os: 'Mac', label: 'Intel', kind: 'disk image' },
+    { key: 'win-exe', re: /-setup\.exe$/, os: 'Windows', label: 'Installer', kind: 'for most people' },
+    { key: 'win-msi', re: /\.msi$/, os: 'Windows', label: 'MSI package', kind: 'for IT to deploy' },
+    { key: 'linux-appimage', re: /\.AppImage$/, os: 'Linux', label: 'AppImage', kind: 'runs on most distributions' },
     { key: 'linux-deb', re: /\.deb$/, os: 'Linux', label: '.deb', kind: 'Debian, Ubuntu' },
     { key: 'linux-rpm', re: /\.rpm$/, os: 'Linux', label: '.rpm', kind: 'Fedora, openSUSE' },
-    { key: 'video', re: /whats-new\.mp4$/, os: 'Video', label: "What's new", kind: 'About a minute' }
+    { key: 'video', re: /whats-new\.mp4$/, os: 'Video', label: "What's new", kind: 'about a minute' }
   ];
   function size(b) { return (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB'; }
   // The platform the browser reports, then its user agent; phones and tablets get the list.
@@ -158,13 +158,21 @@
     }, function () { return null; });
   }
 
-  function render(release, chip) {
-    var files = {};
-    release.assets.forEach(function (a) {
-      KINDS.forEach(function (k) { if (k.re.test(a.name) && !files[k.key]) files[k.key] = a; });
+  // Each file comes from the newest release that has one: a release for only some computers (a
+  // Mac fix, say) leaves the others on the release before it.
+  function render(releases, chip) {
+    releases = releases.filter(function (r) { return !r.draft && !r.prerelease; });
+    if (!releases.length) return;
+    var files = {}, from = {};
+    releases.forEach(function (r) {
+      r.assets.forEach(function (a) {
+        KINDS.forEach(function (k) {
+          if (k.re.test(a.name) && !files[k.key]) { files[k.key] = a; from[k.key] = r; }
+        });
+      });
     });
-    var version = release.tag_name.replace(/^v/, '');
-    var date = new Date(release.published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    var newest = releases[0];
+    function versionOf(r) { return r.tag_name.replace(/^v/, ''); }
     var os = platform(), main = null, label = 'Download Handoff', alt = null, note = '', hint = '';
 
     if (os === 'mac') {
@@ -192,6 +200,11 @@
       a.href = alt.href; a.textContent = alt.text; a.hidden = false;
       if (alt.open) a.addEventListener('click', openList);
     });
+    var mainKey = null;
+    KINDS.forEach(function (k) { if (main && files[k.key] === main) mainKey = k.key; });
+    var release = mainKey ? from[mainKey] : newest;
+    var version = versionOf(release);
+    var date = new Date(release.published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     all('[data-dl="meta"]').forEach(function (m) {
       m.textContent = '';
       m.appendChild(document.createTextNode('Free. Version ' + version + ', ' + date + (main ? ', ' + note + ', ' + size(main.size) : '') + '. '));
@@ -206,8 +219,9 @@
         if (!f) return;
         var tr = el('tr'), td = el('td');
         tr.appendChild(el('th', { scope: 'row' }, k.os));
-        td.appendChild(el('a', { href: f.browser_download_url }, k.label));
-        td.appendChild(el('span', { class: 'ho-kind' }, ', ' + k.kind.charAt(0).toLowerCase() + k.kind.slice(1)));
+        var older = from[k.key] !== newest && k.key !== 'video';
+        td.appendChild(el('a', { href: f.browser_download_url }, k.label + (older ? ' (version ' + versionOf(from[k.key]) + ')' : '')));
+        td.appendChild(el('span', { class: 'ho-kind' }, ', ' + k.kind));
         tr.appendChild(td);
         tr.appendChild(el('td', null, size(f.size)));
         rows.appendChild(tr);
@@ -228,7 +242,7 @@
 
   if (window.fetch) {
     Promise.all([
-      fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+      fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=20', { headers: { Accept: 'application/vnd.github+json' } })
         .then(function (r) { if (!r.ok) throw new Error('GitHub answered ' + r.status); return r.json(); }),
       macChip()
     ]).then(function (v) { render(v[0], v[1]); }, function () { /* the links to the releases page stay */ });
