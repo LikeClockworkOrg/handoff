@@ -14,7 +14,7 @@ need for the pilot; the full [user guide](user-guide.md) has the rest.
 
 ## Installing
 
-1. Open `Handoff_0.5.0_aarch64.dmg` (or `Handoff_0.5.0_x64.dmg` on an Intel Mac) and drag Handoff to Applications.
+1. Open `Handoff_0.5.1_aarch64.dmg` (or `Handoff_0.5.1_x64.dmg` on an Intel Mac) and drag Handoff to Applications.
 2. Open Handoff from Applications. It is signed and checked by Apple, so it opens like any other
    app.
 3. On the **Settings** tab, press **Grant** for Screen Recording, Accessibility and Input
