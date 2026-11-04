@@ -1,8 +1,9 @@
 name: Release
 
+# Releases are built on a Mac with scripts/release-local.sh (docs/releasing.md). This workflow
+# stays for a run by hand from the Actions tab; it no longer runs on a pushed tag, where it would
+# upload unsigned Mac builds over the notarised ones of the same name.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 jobs:
