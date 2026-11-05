@@ -6,22 +6,38 @@
 #
 # Needs, once (see docs/releasing.md):
 #   - a "Developer ID Application" certificate in the keychain;
-#   - notarisation credentials stored as the keychain profile "handoff" (or $HANDOFF_NOTARY_PROFILE):
-#     xcrun notarytool store-credentials handoff --apple-id <email> --team-id <team>
+#   - notarisation credentials, either of:
+#     an App Store Connect API key: ASC_KEY_PATH (the .p8 file), ASC_KEY_ID and ASC_ISSUER_ID, set
+#       or read from ~/.config/appstoreconnect/env (or $HANDOFF_NOTARY_ENV); needs no keychain;
+#     the keychain profile "handoff" (or $HANDOFF_NOTARY_PROFILE):
+#       xcrun notarytool store-credentials handoff --apple-id <email> --team-id <team>
 #
 # The DMG is notarised and the ticket stapled to it, so it opens without a warning even offline.
 set -eu
 cd "$(dirname "$0")/.."
 
-profile=${HANDOFF_NOTARY_PROFILE:-handoff}
+env_file=${HANDOFF_NOTARY_ENV:-$HOME/.config/appstoreconnect/env}
+if [ -z "${ASC_KEY_ID:-}" ] && [ -f "$env_file" ]; then
+  set -a; . "$env_file"; set +a
+fi
+if [ -n "${ASC_KEY_ID:-}" ]; then
+  # The key is read from its file by notarytool; nothing secret is printed.
+  [ -f "${ASC_KEY_PATH:-}" ] || { echo "error: ASC_KEY_PATH is not a file" >&2; exit 1; }
+  notary() { xcrun notarytool "$@" --key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "${ASC_ISSUER_ID:?}"; }
+  creds="the App Store Connect API key $ASC_KEY_ID"
+else
+  profile=${HANDOFF_NOTARY_PROFILE:-handoff}
+  notary() { xcrun notarytool "$@" --keychain-profile "$profile"; }
+  creds="the keychain profile \"$profile\""
+fi
 identity=${HANDOFF_SIGNING_IDENTITY:-$(security find-identity -v -p codesigning \
   | sed -En 's/^ *[0-9]+\) [0-9A-F]+ "(Developer ID Application: .*)"$/\1/p' | head -n 1)}
 case "$identity" in
   "Developer ID Application:"*) ;;
   *) echo "error: no Developer ID Application certificate in the keychain" >&2; exit 1 ;;
 esac
-xcrun notarytool history --keychain-profile "$profile" >/dev/null \
-  || { echo "error: no notarisation credentials in the keychain profile \"$profile\"" >&2; exit 1; }
+notary history >/dev/null \
+  || { echo "error: notarisation credentials not accepted: $creds" >&2; exit 1; }
 
 # Only the app from Tauri: its DMG step drives Finder and can fail to unmount ("Resource busy").
 target=${1:-}
@@ -48,13 +64,13 @@ hdiutil create -volname Handoff -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$
 codesign --force --sign "$identity" --timestamp "$dmg"
 
 echo "Notarising $dmg (usually a few minutes)…"
-xcrun notarytool submit "$dmg" --keychain-profile "$profile" --wait --output-format json \
+notary submit "$dmg" --wait --output-format json \
   > "$out/notarisation.json"
 status=$(sed -En 's/.*"status" *: *"([^"]+)".*/\1/p' "$out/notarisation.json")
 if [ "$status" != "Accepted" ]; then
   id=$(sed -En 's/.*"id" *: *"([^"]+)".*/\1/p' "$out/notarisation.json")
   echo "error: notarisation $status" >&2
-  [ -n "$id" ] && xcrun notarytool log "$id" --keychain-profile "$profile" >&2
+  [ -n "$id" ] && notary log "$id" >&2
   exit 1
 fi
 xcrun stapler staple "$dmg"
