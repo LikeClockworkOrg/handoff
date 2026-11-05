@@ -99,19 +99,37 @@ Apple Development one; notarising a local build is not needed for your own Mac.
 
 `scripts/mac-release.sh` builds the DMG on this Mac (for its own architecture), signs it with
 the Developer ID certificate, notarises it, staples the ticket and checks it with `spctl`. It
-needs the certificate in the keychain and the notarisation login stored once, in your own
-Terminal so the password stays out of logs and chats:
+needs the certificate in the keychain and one of two notarisation logins:
 
-```
-xcrun notarytool store-credentials handoff --apple-id <your Apple ID email> --team-id <team ID>
-```
+- **An App Store Connect API key** (used since 0.5.1). Create one in App Store Connect → Users and
+  Access → Integrations → Team Keys (role Developer is enough) and keep the `.p8` file, its key ID
+  and the issuer ID in `~/.config/appstoreconnect/` with an `env` file:
 
-It asks for an app-specific password (appleid.apple.com → Sign-In and Security). Then
-`scripts/mac-release.sh` leaves a ready DMG in `target/release/bundle/dmg/`, and
+  ```
+  ASC_KEY_PATH=/Users/<you>/.config/appstoreconnect/AuthKey_<key ID>.p8
+  ASC_KEY_ID=<key ID>
+  ASC_ISSUER_ID=<issuer ID>
+  ```
+
+  The script reads that file (or `$HANDOFF_NOTARY_ENV`, or the three variables if already set).
+  The key does not depend on your Apple ID password and needs no keychain, so it also works from a
+  shell that cannot unlock the keychain (as a Claude Code session may not). Make the folder and files
+  readable only by you (`chmod 700`, `chmod 600`).
+- **A keychain profile**, used when there is no key: store it once, in your own Terminal so the
+  password stays out of logs and chats:
+
+  ```
+  xcrun notarytool store-credentials handoff --apple-id <your Apple ID email> --team-id <team ID>
+  ```
+
+  It asks for an app-specific password (appleid.apple.com → Sign-In and Security). If
+  `notarytool` later says "No Keychain password item found for profile: handoff", the stored
+  login has gone or this shell cannot read the keychain (seen between 0.5.0 and 0.5.1): store it
+  again in your own Terminal, or switch to a key.
+
+Then `scripts/mac-release.sh` leaves a ready DMG in `target/release/bundle/dmg/`, and
 `scripts/mac-release.sh x86_64-apple-darwin` one for Intel Macs in
-`target/x86_64-apple-darwin/release/bundle/dmg/`; `scripts/release-local.sh` runs both. If
-`notarytool` says "No Keychain password item found for profile: handoff", the stored login has
-gone (it did once, between 0.5.0 and 0.5.1): store it again as above.
+`target/x86_64-apple-darwin/release/bundle/dmg/`; `scripts/release-local.sh` runs both.
 
 Notarisation needs the hardened runtime, which blocks the microphone unless the app asks for it:
 `src-tauri/Entitlements.plist` does, for voice notes. Add any new protected resource there.
