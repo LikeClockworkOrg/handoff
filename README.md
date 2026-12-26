@@ -213,4 +213,9 @@ a report with it.
 
 ## Licence
 
-MIT.
+[Apache License 2.0](LICENSE). Use, change and share Handoff's code, at work too. If you pass on the code or something
+built from it, changed or not, you must include the licence and the credit in [NOTICE](NOTICE), for example in your app's
+credits, its documentation or a `NOTICE` file of its own.
+
+Versions up to 0.5.1 were released under the MIT licence. The bundled fonts and ffmpeg have their own licences:
+[docs/third-party.md](docs/third-party.md).

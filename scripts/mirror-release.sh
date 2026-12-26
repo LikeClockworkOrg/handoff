@@ -29,7 +29,7 @@ prerelease=$(src_gh release view "$tag" -R "$src" --json isPrerelease -q .isPrer
 latest=$(src_gh release view -R "$src" --json tagName -q .tagName)
 [ "$tag" = "$latest" ] && is_latest=true || is_latest=false
 
-# The notes, without what only this private repository can show: pictures served from it (the
+# The notes, without what only this repository can show: pictures served from it (the
 # what's-new animation) would be broken images there. The video is mirrored instead.
 src_gh release view "$tag" -R "$src" --json body -q .body |
   sed -e '/^!\[[^]]*\](https:\/\/github\.com\/LikeClockworkOrg\/handoff\//d' \
