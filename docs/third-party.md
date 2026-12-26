@@ -1,6 +1,6 @@
 # Third-party software shipped with Handoff
 
-Handoff itself is under the MIT licence (`LICENSE`). Its Rust and JavaScript dependencies keep
+Handoff itself is under the Apache License 2.0 (`LICENSE`, with the credit to keep in `NOTICE`). Its Rust and JavaScript dependencies keep
 their own licences, listed in `Cargo.lock` and `package-lock.json`.
 
 ## Fonts

@@ -129,7 +129,7 @@ encoder later if size, licensing or quality call for it.
   -crf 23 -pix_fmt yuv420p -movflags +faststart overview.mp4`. Built without any network
   protocol, it cannot reach the network (`docs/network.md` says so).
 - **Licence:** ffmpeg built with x264 is GPL. As a separate program it sits beside Handoff
-  (MIT) rather than inside it; each release carries the exact source of the ffmpeg and x264 it
+  (Apache 2.0) rather than inside it; each release carries the exact source of the ffmpeg and x264 it
   ships and their licences, listed in `docs/third-party.md` and in the app's About box. Encoding
   H.264 is covered by the AVC patent pool's free allowance (the first 100,000 copies a year); to
   be looked at again before a wide release, and one reason the interface keeps a platform

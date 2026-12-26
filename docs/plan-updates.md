@@ -45,7 +45,7 @@ testers on old versions are the bigger risk now.
   an update, so the same care as the Apple certificate.
 - **Where it looks:** the public mirror (see [website.md](website.md)),
   `https://github.com/LikeClockworkOrg/handoff-releases/releases/latest/download/latest.json`.
-  The private repository cannot be read by the app any more than by a web page.
+  The app reads the releases repository, as the web page does.
   `scripts/mirror-release.sh` writes `latest.json` itself, from the signature files, with the
   mirror's addresses, after uploading everything else, so the app never sees a version whose
   files are not there yet. Pre-releases are never "latest", which leaves room for a beta

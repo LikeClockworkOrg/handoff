@@ -83,7 +83,7 @@ def doc_html(src, docs_base):
         name = pathlib.PurePosixPath(path).name
         if name in SLUG_OF:
             return f"[{text}]({docs_base}/{SLUG_OF[name]}/" + (f"#{anchor}" if anchor else "") + ")"
-        return text  # a file in the private repository: keep the words, drop the link
+        return text  # a file only in the repository: keep the words, drop the link
 
     md = re.sub(r"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)", link, md)
     body = MD.render(md)

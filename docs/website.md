@@ -12,6 +12,9 @@ themselves (Handoff, [pdffill](https://pdf.likeclockwork.org/) and
 "More on the way": a new tool is another `<article class="lc-product">` in it, and a line in the
 home page's strip.
 
+The home page has moved on since: its current source is `main-site/` in the `likeclockwork-games` repository, and the
+copy here must not be put live over it.
+
 Their source is `site/likeclockwork/`: `page.html` (the home page, the WordPress page `home`, set
 as the front page), `products.html` (the page `products`), `home.css` and `home.js` for both, `net.js` for every page, and
 `img/` with the screenshots (`CREDITS.md`). The Elementor page the home page replaced
@@ -39,7 +42,7 @@ repository and the site say the same thing:
 - **The files.** `site/handoff/page.html` is the product page's content; `handoff.css` and
   `handoff.js` are its styles and script (the docs pages use the same styles); `img/` holds its
   pictures, all of them Handoff itself (`site/handoff/CREDITS.md`). `site/build.py` assembles the
-  pages, the home and Products pages included: links between docs point at the site's pages, links to anything else in this private
+  pages, the home and Products pages included: links between docs point at the site's pages, links to anything else in this
   repository become plain text.
 - **WordPress.** The site runs in Docker on the media server (`ssh media`; WordPress in
   `wordpress-wordpress-1`, with WP-CLI as `wp`; files in `/opt/apps/wordpress`). The pages use
@@ -47,7 +50,7 @@ repository and the site say the same thing:
   pictures live in `/wp-content/uploads/handoff/` (the home and Products pages' in
   `/wp-content/uploads/likeclockwork/`), because WordPress turns
   `&&` in a page's own script into `&#038;&#038;`.
-- **Downloads.** The repository is private, so a web page cannot read its releases. Each published
+- **Downloads.** The page reads the releases repository, kept from when this one was private. Each published
   release is copied to the public repository
   [LikeClockworkOrg/handoff-releases](https://github.com/LikeClockworkOrg/handoff-releases)
   (installers, the what's-new video, update files once there are any, the notes; no code) by
